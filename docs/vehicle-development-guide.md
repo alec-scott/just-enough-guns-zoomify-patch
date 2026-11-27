@@ -530,6 +530,22 @@ physically; parts that stop working when hit.
 - **Budget the work per tick** (per vehicle and per level), and let unfinished work slow the vehicle smoothly:
   ease a speed limit down as the load rises and back as it clears. Don't zero the speed while work is pending; that
   reads as stop-start. Stop dead only against something the tool cannot work.
+- **A parked vehicle costs the server a tick too, so shared per-tick work is gated** (server-cost test
+  `VehicleServerCostClientGameTest`; 2026-11-27, order `.team/2026-11-27-lav25-lavad/04-cost.md`):
+  - *Ammo counts* (`DATA_RIFLE_AMMO`, the selected weapon's counts, the flare count) are recomputed every tick while
+    anyone is aboard or a reload runs, and for a crewless vehicle only when its hold changed (`ammoStateDirty`, set by
+    the inventory's `setChanged`) or every 20 ticks as a safety net. A vehicle with its **own ammunition store**
+    (`ammoContainer(weapon)` override, like the Chinook's door-gun cans) must mark the base dirty when that store
+    changes, or sync explicitly; otherwise an unattended change waits up to 20 ticks.
+  - *Seeker lock*: the full target search (a box over the whole lock range) runs once per 4 ticks while the seek key is
+    held. The held target is re-validated **every tick**, whatever the search cadence: alive, lockable by the
+    weapon's profile, in range, inside the lock cone, not hidden by smoke and not behind a block
+    (`canSeeMissileTarget`). A new seeker rule must go into that re-validation too, or a held lock outlives it by up
+    to 3 ticks (`VehicleMissileLockClientGameTest` drops a lock with a wall and with smoke on the tick after a search).
+  - To judge a change like this use counts (ammo recomputes and searches per 600 ticks, hooked in `src/gametest`), not
+    only microseconds: run-to-run noise on this machine is bigger than the effect.
+    A test that calls `vehicle.tick()` by hand must do `vehicle.tickCount++` first, as the level does: tick() alone
+    leaves `tickCount` at 0 and every "every N ticks" gate then misbehaves.
 - **Work that spans ticks must give the same result as work done in one.** Remember what the vehicle changed
   recently (the bulldozer keeps its cut positions for 5 s) so its own fresh holes are not mistaken for the world's.
 - **Never leave anything that would block the vehicle following its own work.** The bulldozer always clears its

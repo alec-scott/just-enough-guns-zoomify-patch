@@ -142,6 +142,8 @@
       "ttv.migami.jeg.gametest.AircraftLongRangeClientGameTest",
       "ttv.migami.jeg.gametest.AircraftFarSoundClientGameTest",
       "ttv.migami.jeg.gametest.MultiplayerGunAudioClientGameTest",
+      "ttv.migami.jeg.gametest.VehicleServerCostClientGameTest",
+      "ttv.migami.jeg.gametest.VehicleMissileLockClientGameTest",
       "ttv.migami.jeg.gametest.BulldozerAudioClientGameTest",
       "ttv.migami.jeg.gametest.BulldozerClientGameTest"
     ]

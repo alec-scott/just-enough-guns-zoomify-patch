@@ -474,7 +474,21 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** The A-10 model's wheel radius, in blocks. */
     private static final double JET_WHEEL_RADIUS = 0.11D;
 
-    private final SimpleContainer inventory = new SimpleContainer(VehicleMenu.MAX_VEHICLE_SLOT_COUNT);
+    private final SimpleContainer inventory = new SimpleContainer(VehicleMenu.MAX_VEHICLE_SLOT_COUNT) {
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            VehicleEntity.this.ammoStateDirty = true;
+        }
+    };
+    /**
+     * The per-tick ammo sync's safety net (tick()) runs every tick only while someone is aboard or a reload runs; a
+     * parked, crewless vehicle recomputes when its hold changed and otherwise every {@link #AMMO_SAFETY_SYNC_TICKS}
+     * (the events that fire, reload, load and unload sync at once on their own).
+     */
+    private boolean ammoStateDirty = true;
+    private int ammoStateSyncTick = -100;
+    private static final int AMMO_SAFETY_SYNC_TICKS = 20;
     private final AnimatableInstanceCache geckoCache = GeckoLibUtil.createInstanceCache(this);
     private final CompoundTag persistentData = new CompoundTag();
     private final Map<UUID, Integer> seatAssignments = new HashMap<>();
@@ -1318,6 +1332,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     public boolean hasMissileLock() {
         return this.entityData.get(DATA_MISSILE_LOCKED);
+    }
+
+    /** The entity id the missile lock is on, -1 for none. */
+    public int missileLockTargetId() {
+        return this.entityData.get(DATA_MISSILE_LOCK_TARGET);
     }
 
     public String activeWarningMessageKey() {
@@ -2385,9 +2404,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             this.tickAutoRepair();
             this.tickRecentDismountStateSync();
             this.tickDriverStateSync();
-            this.entityData.set(DATA_RIFLE_AMMO, this.countRifleAmmo());
-            this.syncSelectedWeaponAmmoState();
-            this.entityData.set(DATA_FLARE_AMMO, this.countAmmo(FLARE_AMMO));
+            if (this.ammoStateDue()) {
+                this.entityData.set(DATA_RIFLE_AMMO, this.countRifleAmmo());
+                this.syncSelectedWeaponAmmoState();
+                this.entityData.set(DATA_FLARE_AMMO, this.countAmmo(FLARE_AMMO));
+            }
             this.entityData.set(DATA_DECOY_COOLDOWN, this.decoyCooldown);
         } else if (this.shouldRunClientPrediction()) {
             VehicleType type = this.vehicleData().defaults().vehicleType();
@@ -3911,14 +3932,53 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (shooter != null && weapon != null && weapon.guided() && VehicleMissileProfile.get(weapon.weaponId()).usesLockOn()) {
             Vec3 direction = shooter.getViewVector(1.0F).normalize();
             if (direction.lengthSqr() >= 1.0E-4D) {
-                target = this.findLookTarget(shooter, direction, this.seekRange(), this.seekMinDot(), VehicleMissileProfile.get(weapon.weaponId()));
+                VehicleMissileProfile profile = VehicleMissileProfile.get(weapon.weaponId());
+                if (this.tickCount >= this.nextLockQueryTick) {
+                    // The search is a box over the whole lock range: made every few ticks, the result held between.
+                    this.nextLockQueryTick = this.tickCount + LOCK_QUERY_INTERVAL_TICKS;
+                    target = this.findLookTarget(shooter, direction, this.seekRange(), this.seekMinDot(), profile);
+                } else {
+                    target = this.heldLockTarget(shooter, direction, profile);
+                }
             }
+        } else {
+            this.nextLockQueryTick = 0;
         }
         this.entityData.set(DATA_MISSILE_LOCKED, target != null);
         this.entityData.set(DATA_MISSILE_LOCK_TARGET, target == null ? -1 : target.getId());
         if (this.shouldWarnSeekTarget() && target != null && this.tickCount % VEHICLE_WARNING_SOUND_INTERVAL_TICKS == 0) {
             this.warnSeekTarget(target);
         }
+    }
+
+    /** The lock search runs at most this often while the seek key is held. */
+    private static final int LOCK_QUERY_INTERVAL_TICKS = 4;
+    private int nextLockQueryTick;
+
+    /**
+     * The lock found by the last search, kept between searches while it still holds: alive, still lockable, within
+     * range, inside the lock cone of where the shooter looks now and not hidden by smoke or a block. Otherwise the lock
+     * drops at once.
+     */
+    @Nullable
+    private Entity heldLockTarget(LivingEntity shooter, Vec3 direction, VehicleMissileProfile profile) {
+        int id = this.entityData.get(DATA_MISSILE_LOCK_TARGET);
+        if (id < 0) {
+            return null;
+        }
+        Entity held = this.level().getEntity(id);
+        if (held == null || !held.isAlive() || !(held instanceof VehicleDecoyEntity || profile.canLock(held, shooter, this))) {
+            return null;
+        }
+        Vec3 eye = shooter.getEyePosition();
+        Vec3 center = held instanceof LivingEntity living ? living.getEyePosition() : held.position().add(0.0D, held.getBbHeight() * 0.5D, 0.0D);
+        Vec3 toTarget = center.subtract(eye);
+        double distance = toTarget.length();
+        if (distance <= 0.0D || distance > this.seekRange() || toTarget.normalize().dot(direction) <= this.seekMinDot()) {
+            return null;
+        }
+        // Smoke and cover are checked every tick like the full search does (one small query and one ray on this target).
+        return this.canSeeMissileTarget(eye, center, held) ? held : null;
     }
 
     private void warnSeekTarget(Entity target) {
@@ -4829,6 +4889,20 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return input.fire()
                 || input.reload()
                 || input.seekTarget();
+    }
+
+    /**
+     * Whether this tick's ammo counts need recomputing: always with a passenger aboard (a HUD reads them) or a reload
+     * running, and when the vehicle's hold changed; a parked, crewless vehicle otherwise every few ticks.
+     */
+    private boolean ammoStateDue() {
+        if (this.ammoStateDirty || !this.getPassengers().isEmpty() || !this.reloadTicksByWeaponSlot.isEmpty()
+                || this.tickCount - this.ammoStateSyncTick >= AMMO_SAFETY_SYNC_TICKS) {
+            this.ammoStateDirty = false;
+            this.ammoStateSyncTick = this.tickCount;
+            return true;
+        }
+        return false;
     }
 
     private int countRifleAmmo() {

@@ -3,7 +3,8 @@
   "package": "ttv.migami.jeg.gametest.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "WindowNoFocusMixin"
+    "WindowNoFocusMixin",
+    "VehicleEntityCostMixin"
   ],
   "injectors": {
     "defaultRequire": 1
