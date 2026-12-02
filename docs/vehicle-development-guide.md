@@ -542,6 +542,25 @@ physically; parts that stop working when hit.
     weapon's profile, in range, inside the lock cone, not hidden by smoke and not behind a block
     (`canSeeMissileTarget`). A new seeker rule must go into that re-validation too, or a held lock outlives it by up
     to 3 ticks (`VehicleMissileLockClientGameTest` drops a lock with a wall and with smoke on the tick after a search).
+  - *Hold-fire lock* (the A-10's Mavericks, `VehicleMissileProfile#holdLockTicks`; 2026-11-30): with fire held and neither
+    the seek key nor the pod on the target, `VehicleEntity.holdLockAllowsLaunch` builds the lock on what the mark is on
+    (the seeker's cone, range, cover rules and 4-tick search; `heldTarget` re-validates it every tick, so one rule serves
+    both locks), or on the ground point under the mark when nothing is, and lets the missile go when the count is
+    complete; the lock builds beside the weapon's fire interval, and the missile is `setFireAndForget` (it follows its
+    target to where it was last, a point lock flies to the point). Any change to what the seeker may lock goes through
+    `heldTarget`. Letting go, or losing the lock, restarts the count (`holdLockTouched` clears it on the first tick the
+    hook is not reached). One missile per pull: `holdLockSpent` is set at the launch and stays until fire is let go, so a
+    held trigger does not empty the rails on one target. An empty or reloading gun returns before the hook, so it builds no
+    lock (select a loaded gun in a test). The HUD ring and range (`VehicleHudOverlay.renderHoldLock`) read three synced values
+    (`holdLockProgress`, `holdLockTargetId`, `holdLockPoint`), changed only on change.
+    **A lock can reach farther than the client can see.** Ground vehicles are tracked to clients only out to 224 blocks
+    (`clientTrackingRange(14)`), and the Maverick seeker reaches 400. So `holdLockPoint` also carries the target's centre
+    while the lock is on an entity, kept up each tick by the server and sent only when it moves. The HUD
+    (`holdLockDrawPoint`) draws on the entity when the client has it and on that point when it doesn't (round 2,
+    2026-12-02). Any HUD mark for a long-range lock needs the same: never draw only from `level.getEntity(id)`.
+    In a test or play-test, a target set down where an earlier missile struck sits in the crater, and from the cockpit
+    the near rim hides it at long range (a nearly flat line of sight), so the lock never forms. Fill the ground back or
+    move the target (`A10MaverickLockClientGameTest.respawnTank`).
   - To judge a change like this use counts (ammo recomputes and searches per 600 ticks, hooked in `src/gametest`), not
     only microseconds: run-to-run noise on this machine is bigger than the effect.
     A test that calls `vehicle.tick()` by hand must do `vehicle.tickCount++` first, as the level does: tick() alone

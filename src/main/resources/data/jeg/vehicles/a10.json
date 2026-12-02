@@ -66,7 +66,7 @@
     {"weapon": "jeg:vehicle_agm65g_missile", "ammo": "jeg:large_anti_ground_missile", "energy_cost": 2, "guided": true, "seat": 0, "muzzle": {"x": 6.63, "y": 1.5, "z": 1.6, "mirror": true}}
   ],
   "destroy": {"explodes": true, "explosion_power": 4.0},
-  "seek": {"range": 256.0, "angle": 14.0, "warns_target": true},
+  "seek": {"range": 400.0, "angle": 14.0, "warns_target": true},
   "armor": {
     "fallback": {"rating": 8.0, "undermatch_multiplier": 0.12, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.12, "part_damage_multiplier": 0.9},
     "parts": {

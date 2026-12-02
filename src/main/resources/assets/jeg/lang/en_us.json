@@ -654,6 +654,7 @@
   "hud.jeg.vehicle.seek_prompt": "Hold %s to seek",
   "hud.jeg.vehicle.locking": "MISSILE SEEK",
   "hud.jeg.vehicle.locked": "MISSILE LOCK",
+  "hud.jeg.vehicle.hold_lock_prompt": "Hold %s on a target to lock and fire, or %s to seek",
   "hud.jeg.vehicle.parts": "Damage E:%s L:%s R:%s T:%s",
   "hud.jeg.vehicle.parts_compact": "Part damage",
   "key.jeg.vehicle_switch_weapon": "Vehicle Switch Weapon",

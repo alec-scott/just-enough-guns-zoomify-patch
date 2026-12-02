@@ -627,6 +627,7 @@
   "hud.jeg.vehicle.seek_prompt": "按住%s锁定目标",
   "hud.jeg.vehicle.locking": "导弹搜索",
   "hud.jeg.vehicle.locked": "导弹锁定",
+  "hud.jeg.vehicle.hold_lock_prompt": "对准目标按住%s锁定并发射，或按住%s搜索",
   "hud.jeg.vehicle.parts": "Damage E:%s L:%s R:%s T:%s",
   "hud.jeg.vehicle.parts_compact": "部件受损",
   "key.jeg.vehicle_switch_weapon": "Vehicle Switch Weapon",

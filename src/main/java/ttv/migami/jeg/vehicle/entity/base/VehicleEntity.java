@@ -187,6 +187,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final EntityDataAccessor<Integer> DATA_DECOY_COOLDOWN = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_MISSILE_LOCKED = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_MISSILE_LOCK_TARGET = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
+    /** The Mavericks' hold-fire lock: ticks built so far, the entity it is on (-1: a point), and that point (y below -1e8: none). */
+    private static final EntityDataAccessor<Integer> DATA_HOLD_LOCK_PROGRESS = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_HOLD_LOCK_TARGET = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<org.joml.Vector3fc> DATA_HOLD_LOCK_POINT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<String> DATA_WARNING_MESSAGE = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> DATA_WARNING_UNTIL_TICK = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_LEFT_WHEEL_DAMAGED = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
@@ -947,6 +951,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         builder.define(DATA_DECOY_COOLDOWN, 0);
         builder.define(DATA_MISSILE_LOCKED, false);
         builder.define(DATA_MISSILE_LOCK_TARGET, -1);
+        builder.define(DATA_HOLD_LOCK_PROGRESS, 0);
+        builder.define(DATA_HOLD_LOCK_TARGET, -1);
+        builder.define(DATA_HOLD_LOCK_POINT, new org.joml.Vector3f(0.0F, NO_HOLD_POINT_Y, 0.0F));
         builder.define(DATA_WARNING_MESSAGE, "");
         builder.define(DATA_WARNING_UNTIL_TICK, 0);
         builder.define(DATA_LEFT_WHEEL_DAMAGED, false);
@@ -1346,6 +1353,32 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** The entity id the missile lock is on, -1 for none. */
     public int missileLockTargetId() {
         return this.entityData.get(DATA_MISSILE_LOCK_TARGET);
+    }
+
+    /** Ticks the selected weapon's hold-fire lock takes (0: this weapon is not locked by holding fire). */
+    public int selectedWeaponHoldLockTicks(Entity passenger) {
+        VehicleWeaponInfo weapon = this.selectedWeapon(passenger);
+        return weapon != null && weapon.guided() && this.isJet() ? VehicleMissileProfile.get(weapon.weaponId()).holdLockTicks() : 0;
+    }
+
+    /** Ticks of the hold-fire lock built so far (0: none; the weapon's lock time: locked). */
+    public int holdLockProgress() {
+        return this.entityData.get(DATA_HOLD_LOCK_PROGRESS);
+    }
+
+    /** The entity id the hold-fire lock is on, -1 when it is on a point of the ground (holdLockPoint) or none. */
+    public int holdLockTargetId() {
+        return this.entityData.get(DATA_HOLD_LOCK_TARGET);
+    }
+
+    /**
+     * Where the hold-fire lock is: the point of the ground, or the centre of the entity it is on (kept up by the server each
+     * tick, for a target beyond the client's tracking range); null when there is none.
+     */
+    @Nullable
+    public Vec3 holdLockPoint() {
+        org.joml.Vector3fc point = this.entityData.get(DATA_HOLD_LOCK_POINT);
+        return point.y() < NO_HOLD_POINT_Y * 0.5F ? null : new Vec3(point.x(), point.y(), point.z());
     }
 
     public String activeWarningMessageKey() {
@@ -3517,8 +3550,14 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             anyFiring[0] = true;
             activeFireWeaponSlot[0] = this.selectedVehicleWeaponIndex(shooter);
         }
+        this.holdLockTouched = false;
         if (this.tryFireVehicleWeapon(shooter, selectedWeapon, this.weaponFireInput, this.seekInput, -1)) {
             anyFiring[0] = true;
+        }
+        if (!this.holdLockTouched) {
+            // Fire let go of (or another weapon, or nobody at the trigger): the count starts again, and the next pull may launch.
+            this.clearHoldLock();
+            this.holdLockSpent = false;
         }
 
         this.aiWeaponControlBySeat.entrySet().removeIf(entry -> {
@@ -3544,6 +3583,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         int selectedSlot = shooter == null ? -1 : this.selectedVehicleWeaponIndex(shooter);
         // Only this weapon's own reload holds it back: another one reloading in the background does not.
         if (!fireInput || shooter == null || selectedWeapon == null || this.isWeaponSlotReloading(selectedSlot) || !this.canFireWeapon(selectedWeapon)) {
+            return false;
+        }
+        // The Mavericks lock by holding fire: the lock builds here, alongside the weapon's own fire interval (so a held lock
+        // goes at once when it is ready), and nothing leaves until it is complete.
+        if (!this.holdLockAllowsLaunch(shooter, selectedWeapon, seekInput, aiSeatIndex)) {
             return false;
         }
         if (this.weaponFireCooldown(selectedSlot, aiSeatIndex) > 0 || this.isTurretDamaged()) {
@@ -3974,6 +4018,151 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         );
     }
 
+    // ---- The Mavericks' hold-fire lock (VehicleMissileProfile#holdLockTicks; the A-10's AGM-65 1.0 s, the AGM-65G 1.5 s).
+
+    private static final float NO_HOLD_POINT_Y = -1.0E9F;
+    /** The ground point a lock holds is this far in front of the surface the mark meets, so the missile arrives in the block. */
+    private static final double HOLD_POINT_DEPTH = 0.3D;
+    /** Nearer than this a mark on the ground is not a target (the cockpit's own nose and strip). */
+    private static final double HOLD_POINT_MIN_RANGE = 24.0D;
+    private int holdLockProgress;
+    private int holdLockEntityId = -1;
+    @Nullable
+    private Vec3 holdLockPoint;
+    private boolean holdLockTouched;
+    /** A hold-fire lock has launched its missile: nothing builds again until fire has been let go (one missile per trigger pull). */
+    private boolean holdLockSpent;
+
+    /** The hold-fire lock's server state as text, for tests. */
+    public String holdLockDebug() {
+        return "progress " + this.holdLockProgress + " entity " + this.holdLockEntityId + " point " + this.holdLockPoint + " spent " + this.holdLockSpent
+                + " fireInput " + this.weaponFireInput + " seekInput " + this.seekInput + " controller " + this.weaponControllerId
+                + " selected " + (this.weaponController() == null ? "none" : String.valueOf(this.selectedVehicleWeaponId(this.weaponController())));
+    }
+    private int nextHoldLockQueryTick;
+
+    /**
+     * Server, each tick fire is held with a Maverick selected: builds the lock on what the aiming mark is on (the same cone,
+     * range, smoke and cover rules and 4-tick search as the seek key; with no vehicle or creature under the mark, the
+     * ground point it meets), restarting it when the lock is lost or moves to something else. True once the lock is
+     * complete: the missile may leave. A launcher without a hold-fire lock, an AI's gun, and a seek key or pod already on
+     * the target all return true at once.
+     */
+    private boolean holdLockAllowsLaunch(@Nullable LivingEntity shooter, @Nullable VehicleWeaponInfo weapon, boolean seekInput, int aiSeatIndex) {
+        if (aiSeatIndex >= 0 || shooter == null || weapon == null || !weapon.guided() || !this.isJet()) {
+            return true;
+        }
+        VehicleMissileProfile profile = VehicleMissileProfile.get(weapon.weaponId());
+        int needed = profile.holdLockTicks();
+        if (needed <= 0) {
+            return true;
+        }
+        if (seekInput || this.freshAimPoint(shooter) != null) {
+            this.clearHoldLock();
+            return true;
+        }
+        this.holdLockTouched = true;
+        if (this.holdLockSpent) {
+            return false;
+        }
+        this.tickHoldLockTarget(shooter, profile);
+        if (this.holdLockEntityId < 0 && this.holdLockPoint == null) {
+            return false;
+        }
+        if (this.holdLockProgress < needed) {
+            this.setHoldLock(this.holdLockEntityId, this.holdLockPoint, this.holdLockProgress + 1);
+        }
+        return this.holdLockProgress >= needed;
+    }
+
+    private void tickHoldLockTarget(LivingEntity shooter, VehicleMissileProfile profile) {
+        Vec3 view = shooter.getViewVector(1.0F).normalize();
+        if (view.lengthSqr() < 1.0E-4D) {
+            this.clearHoldLock();
+            return;
+        }
+        Entity held = this.holdLockEntityId < 0 ? null : this.heldTarget(this.holdLockEntityId, shooter, view, profile);
+        boolean pointHeld = held == null && this.holdLockEntityId < 0 && this.holdLockPoint != null && this.holdPointStillUnderMark(shooter, view);
+        if (held != null) {
+            // A lock on an entity holds without a search, as the seek key's does. The synced point follows the target's
+            // centre: beyond its tracking range (224 blocks for a ground vehicle) the client has no entity to draw the ring at.
+            this.syncHoldLockPoint(holdLockCentre(held));
+            return;
+        }
+        if (!pointHeld) {
+            this.setHoldLock(-1, null, 0);
+        }
+        if (this.tickCount < this.nextHoldLockQueryTick) {
+            return;
+        }
+        this.nextHoldLockQueryTick = this.tickCount + LOCK_QUERY_INTERVAL_TICKS;
+        // A vehicle or creature under the mark wins over the ground (also over a point held a moment ago).
+        Entity found = this.findLookTarget(shooter, view, this.seekRange(), this.seekMinDot(), profile);
+        if (found != null) {
+            this.setHoldLock(found.getId(), null, 0);
+        } else if (!pointHeld) {
+            Vec3 point = this.groundPointUnderMark(shooter, view);
+            if (point != null) {
+                this.setHoldLock(-1, point, 0);
+            }
+        }
+    }
+
+    /** The point of the ground the mark meets within the lock range (a block in line of sight), a little inside the surface. */
+    @Nullable
+    private Vec3 groundPointUnderMark(LivingEntity shooter, Vec3 view) {
+        Vec3 eye = shooter.getEyePosition();
+        HitResult hit = this.level().clip(new ClipContext(eye, eye.add(view.scale(this.seekRange())), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(eye) < HOLD_POINT_MIN_RANGE) {
+            return null;
+        }
+        return hit.getLocation().add(view.scale(HOLD_POINT_DEPTH));
+    }
+
+    /** A point lock holds while the mark stays inside the lock cone and range and the point is still in line of sight. */
+    private boolean holdPointStillUnderMark(LivingEntity shooter, Vec3 view) {
+        Vec3 eye = shooter.getEyePosition();
+        Vec3 toPoint = this.holdLockPoint.subtract(eye);
+        double distance = toPoint.length();
+        if (distance < 1.0D || distance > this.seekRange() || toPoint.normalize().dot(view) <= this.seekMinDot()) {
+            return false;
+        }
+        Vec3 stop = eye.add(toPoint.scale((distance - 1.0D) / distance));
+        return this.level().clip(new ClipContext(eye, stop, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS;
+    }
+
+    private void setHoldLock(int entityId, @Nullable Vec3 point, int progress) {
+        this.holdLockEntityId = entityId;
+        this.holdLockPoint = point;
+        this.holdLockProgress = progress;
+        this.entityData.set(DATA_HOLD_LOCK_PROGRESS, progress);
+        this.entityData.set(DATA_HOLD_LOCK_TARGET, entityId);
+        Vec3 shown = point;
+        if (shown == null && entityId >= 0) {
+            Entity target = this.level().getEntity(entityId);
+            shown = target == null ? null : holdLockCentre(target);
+        }
+        this.syncHoldLockPoint(shown);
+    }
+
+    /** Where the HUD draws a hold-fire lock on an entity: the middle of its box (VehicleHudOverlay.holdLockDrawPoint). */
+    public static Vec3 holdLockCentre(Entity target) {
+        return target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+    }
+
+    /** The synced lock point; the data only goes out when it moved (a parked target's sends nothing). */
+    private void syncHoldLockPoint(@Nullable Vec3 point) {
+        this.entityData.set(DATA_HOLD_LOCK_POINT, point == null ? new org.joml.Vector3f(0.0F, NO_HOLD_POINT_Y, 0.0F)
+                : new org.joml.Vector3f((float) point.x, (float) point.y, (float) point.z));
+    }
+
+    private void clearHoldLock() {
+        if (this.holdLockProgress != 0 || this.holdLockEntityId >= 0 || this.holdLockPoint != null) {
+            this.setHoldLock(-1, null, 0);
+        }
+        this.nextHoldLockQueryTick = 0;
+    }
+
     private void tickMissileLock() {
         if (!this.hasVehicleWeapons()) {
             this.entityData.set(DATA_MISSILE_LOCKED, false);
@@ -4016,7 +4205,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      */
     @Nullable
     private Entity heldLockTarget(LivingEntity shooter, Vec3 direction, VehicleMissileProfile profile) {
-        int id = this.entityData.get(DATA_MISSILE_LOCK_TARGET);
+        return this.heldTarget(this.entityData.get(DATA_MISSILE_LOCK_TARGET), shooter, direction, profile);
+    }
+
+    /** {@link #heldLockTarget} for the lock on entity {@code id} (the seek key's, or the hold-fire lock's). */
+    @Nullable
+    private Entity heldTarget(int id, LivingEntity shooter, Vec3 direction, VehicleMissileProfile profile) {
         if (id < 0) {
             return null;
         }
@@ -4133,7 +4327,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         Vec3 designated = this.isJet() ? this.freshAimPoint(shooter) : null;
         Vec3 seekDirection = this.isJet() ? shooter.getViewVector(1.0F).normalize() : direction;
         Entity target = null;
-        if (profile.usesLockOn()) {
+        // A Maverick whose hold-fire lock is complete (neither the seek key nor the pod on it) goes to that lock.
+        boolean fromHoldLock = designated == null && !seekInput && profile.locksByHoldingFire() && this.holdLockProgress >= profile.holdLockTicks();
+        Vec3 holdPoint = null;
+        if (fromHoldLock) {
+            target = this.holdLockEntityId >= 0 ? this.level().getEntity(this.holdLockEntityId) : null;
+            holdPoint = target == null ? this.holdLockPoint : null;
+        } else if (profile.usesLockOn()) {
             target = designated != null
                     ? this.findDesignatedTarget(shooter, designated, profile)
                     : seekInput ? this.findLookTarget(shooter, seekDirection, this.seekRange(), this.seekMinDot(), profile) : null;
@@ -4144,6 +4344,15 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             if (target == null) {
                 missile.setTargetPoint(designated);
             }
+        }
+        if (fromHoldLock) {
+            // Fire and forget: it flies to this lock whatever the pilot does from now on.
+            missile.setFireAndForget();
+            this.holdLockSpent = true;
+            if (holdPoint != null) {
+                missile.setTargetPoint(holdPoint);
+            }
+            this.clearHoldLock();
         }
         this.onMissileLaunched(missile, shooter, weapon);
         this.level().addFreshEntity(missile);

@@ -20,8 +20,15 @@ public record VehicleMissileProfile(
         float explosionPower,
         double blastRadius,
         float vehicleDamage,
-        float livingDamage
+        float livingDamage,
+        int holdLockTicks
 ) {
+    /** A launcher that is not locked by holding fire (every one but the A-10's Mavericks). */
+    public VehicleMissileProfile(GuidanceMode guidanceMode, TargetMode targetMode, int lifeTicks, double maxSpeed, double turnRate,
+                                 float explosionPower, double blastRadius, float vehicleDamage, float livingDamage) {
+        this(guidanceMode, targetMode, lifeTicks, maxSpeed, turnRate, explosionPower, blastRadius, vehicleDamage, livingDamage, 0);
+    }
+
     private static final VehicleMissileProfile DEFAULT = new VehicleMissileProfile(
             GuidanceMode.LOCK_ON,
             TargetMode.ANY_LIVING,
@@ -93,28 +100,32 @@ public record VehicleMissileProfile(
                     600.0F,
                     110.0F
             ),
-            // The A-10's Mavericks: fire-and-forget, locked on with the seek key, launched from a fast jet.
+            // The A-10's Mavericks: fire-and-forget, locked by holding fire (1.0 s; the G 1.5 s) or with the seek key or the
+            // pod, launched from a fast jet. About twice as fast as before (7.5 and 6.5 blocks a tick, a real Maverick is
+            // ~300 m/s), the turn rate up to match, the life set so the reach is still at least the old 760 and 750 blocks.
             Reference.id("vehicle_agm65_missile"), new VehicleMissileProfile(
                     GuidanceMode.LOCK_ON,
                     TargetMode.GROUND_ENTITY,
-                    200,
-                    3.8D,
-                    0.13D,
+                    120,
+                    7.5D,
+                    0.35D,
                     7.5F,
                     10.0D,
                     260.0F,
-                    90.0F
+                    90.0F,
+                    20
             ),
             Reference.id("vehicle_agm65g_missile"), new VehicleMissileProfile(
                     GuidanceMode.LOCK_ON,
                     TargetMode.GROUND_ENTITY,
-                    220,
-                    3.4D,
-                    0.11D,
+                    130,
+                    6.5D,
+                    0.3D,
                     14.0F,
                     24.0D,
                     600.0F,
-                    110.0F
+                    110.0F,
+                    30
             ),
             Reference.id("vehicle_9m336_missile"), new VehicleMissileProfile(
                     GuidanceMode.LOCK_ON,
@@ -135,6 +146,11 @@ public record VehicleMissileProfile(
 
     public boolean usesLockOn() {
         return this.guidanceMode == GuidanceMode.LOCK_ON;
+    }
+
+    /** Whether holding fire builds this missile's lock (the A-10's Mavericks), and how many ticks it takes. */
+    public boolean locksByHoldingFire() {
+        return this.holdLockTicks > 0;
     }
 
     public boolean usesWireGuidance() {

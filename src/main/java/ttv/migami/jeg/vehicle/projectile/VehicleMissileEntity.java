@@ -94,6 +94,11 @@ public final class VehicleMissileEntity extends Entity {
      * homing on a vehicle or creature under it, else the spot; once the pilot looks away it flies on to the last one.
      */
     private boolean podGuided;
+    /**
+     * Launched on a hold-fire lock (VehicleEntity.holdLockAllowsLaunch): it flies to the target as it moves, or to the locked
+     * point, whatever the pilot does after; if the target dies or goes it flies on to where it was last.
+     */
+    private boolean fireAndForget;
     private static final double POD_LOCK_RADIUS = 7.0D;
     private Identifier weaponId = Reference.id("vehicle_bmp2_missile");
     private final FarFlight farFlight = new FarFlight();
@@ -120,6 +125,10 @@ public final class VehicleMissileEntity extends Entity {
 
     public void setPodGuided() {
         this.podGuided = true;
+    }
+
+    public void setFireAndForget() {
+        this.fireAndForget = true;
     }
 
     /**
@@ -347,7 +356,12 @@ public final class VehicleMissileEntity extends Entity {
                 || (target != null && profile.canContinueTracking(target, owner, ownerVehicle) && !VehicleDecoyEntity.isSmokeBlockingTarget(target));
         if (profile.usesLockOn() && target != null && validTarget) {
             this.warnTrackedTarget(target);
-            Vec3 desired = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D).subtract(this.position()).normalize().scale(profile.maxSpeed());
+            Vec3 targetCentre = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+            if (this.fireAndForget) {
+                // Where it was last, for when it is gone.
+                this.targetPoint = targetCentre;
+            }
+            Vec3 desired = targetCentre.subtract(this.position()).normalize().scale(profile.maxSpeed());
             this.setDeltaMovement(this.getDeltaMovement().scale(1.0D - profile.turnRate()).add(desired.scale(profile.turnRate())));
             if (this.distanceToSqr(target) < 1.4D) {
                 if (target instanceof VehicleEntity) {

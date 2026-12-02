@@ -134,6 +134,7 @@
       "ttv.migami.jeg.gametest.MinigunCoolTraceClientGameTest",
       "ttv.migami.jeg.gametest.A10TaxiClientGameTest",
       "ttv.migami.jeg.gametest.A10PodStrikeClientGameTest",
+      "ttv.migami.jeg.gametest.A10MaverickLockClientGameTest",
       "ttv.migami.jeg.gametest.A10RotateClientGameTest",
       "ttv.migami.jeg.gametest.BushPlaneClientGameTest",
       "ttv.migami.jeg.gametest.A10FlaresClientGameTest",

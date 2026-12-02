@@ -138,6 +138,9 @@ public final class VehicleHudOverlay {
             if (jetPilot && !pod && !minecraft.options.getCameraType().isFirstPerson()) {
                 renderJetGunMarker(guiGraphics, minecraft, vehicle);
             }
+            if (jetPilot && !pod) {
+                renderHoldLock(guiGraphics, minecraft, vehicle);
+            }
         }
         if (hmd) {
             HelicopterHmd.render(guiGraphics, minecraft, vehicle);
@@ -212,10 +215,16 @@ public final class VehicleHudOverlay {
                 boolean seeking = VehicleClientState.isRidingVehicle()
                         && VehicleClientState.vehicleId() == vehicle.getId()
                         && VehicleClientState.seekDown();
-                Component lock = seeking
-                        ? Component.translatable(vehicle.hasMissileLock() ? "hud.jeg.vehicle.locked" : "hud.jeg.vehicle.locking")
+                // A Maverick locks by holding fire (the ring on the target is drawn by renderHoldLock); the seek key still works.
+                int holdTicks = vehicle.selectedWeaponHoldLockTicks(mc.player);
+                boolean holdLocking = holdTicks > 0 && vehicle.holdLockProgress() > 0;
+                boolean locked = seeking ? vehicle.hasMissileLock() : holdLocking && vehicle.holdLockProgress() >= holdTicks;
+                Component lock = seeking || holdLocking
+                        ? Component.translatable(locked ? "hud.jeg.vehicle.locked" : "hud.jeg.vehicle.locking")
+                        : holdTicks > 0
+                        ? Component.translatable("hud.jeg.vehicle.hold_lock_prompt", HudKit.keyName(mc.options.keyAttack), HudKit.keyName(KeyBindings.VEHICLE_SEEK))
                         : Component.translatable("hud.jeg.vehicle.seek_prompt", HudKit.keyName(KeyBindings.VEHICLE_SEEK));
-                panel.note(HudKit.ICON_TARGET, lock, seeking ? vehicle.hasMissileLock() ? HudKit.BAD : HudKit.WARN : HudKit.INFO);
+                panel.note(HudKit.ICON_TARGET, lock, seeking || holdLocking ? locked ? HudKit.BAD : HudKit.WARN : HudKit.INFO);
             }
         }
         if (showDecoyStatus(vehicle)) {
@@ -1123,6 +1132,92 @@ public final class VehicleHudOverlay {
         pose.rotate(bank * Mth.DEG_TO_RAD);
         preciseBlit(guiGraphics, CROSSHAIR_THIRD_CAMERA, -12.0F, -12.0F, 24, 24, 0.0F, 0.0F, 64.0F, 64.0F, 64.0F, 64.0F);
         pose.popMatrix();
+    }
+
+    /** A lock's range as the HUD says it: metres under a kilometre ("850 m"), else kilometres to one decimal ("1.2 km"). */
+    public static String lockRange(double metres) {
+        if (metres < 999.5D) {
+            return String.format(Locale.ROOT, "%d m", Math.round(metres));
+        }
+        return String.format(Locale.ROOT, "%.1f km", metres / 1000.0D);
+    }
+
+    /** The tick the lock tone last sounded (the tones are paced by game ticks, not frames). */
+    private static long holdLockToneTick = Long.MIN_VALUE;
+
+    /**
+     * The Mavericks' hold-fire lock (VehicleEntity.holdLockAllowsLaunch): a ring of dots closes in on the target, or the
+     * point of ground, over the lock time with a rising tone, and goes solid with a steady one when locked. The range to it
+     * is beside it, updated every frame. Drawn in the HUD's own smooth dots and font.
+     */
+    /**
+     * Where the hold-fire lock's ring goes: on the target entity when this client has it (smooth), else at the point the
+     * server syncs (the ground point, or the target's centre beyond the client's tracking range); null with no lock point.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static net.minecraft.world.phys.Vec3 holdLockDrawPoint(Minecraft minecraft, VehicleEntity jet) {
+        Entity target = jet.holdLockTargetId() >= 0 && minecraft.level != null ? minecraft.level.getEntity(jet.holdLockTargetId()) : null;
+        return target != null ? VehicleEntity.holdLockCentre(target) : jet.holdLockPoint();
+    }
+
+    private static void renderHoldLock(GuiGraphicsExtractor guiGraphics, Minecraft minecraft, VehicleEntity jet) {
+        int needed = jet.selectedWeaponHoldLockTicks(minecraft.player);
+        int progress = jet.holdLockProgress();
+        if (needed <= 0 || progress <= 0 || minecraft.level == null) {
+            holdLockToneTick = Long.MIN_VALUE;
+            return;
+        }
+        net.minecraft.world.phys.Vec3 point = holdLockDrawPoint(minecraft, jet);
+        if (point == null) {
+            return;
+        }
+        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        net.minecraft.client.Camera camera = minecraft.gameRenderer.getMainCamera();
+        net.minecraft.world.phys.Vec3 eye = camera.position();
+        org.joml.Vector3f local = new org.joml.Vector3f((float) (point.x - eye.x), (float) (point.y - eye.y), (float) (point.z - eye.z));
+        camera.rotation().conjugate(new org.joml.Quaternionf()).transform(local);
+        if (local.z >= -0.5F) {
+            return;
+        }
+        float x = local.x / -local.z;
+        float y = local.y / -local.z;
+        if (!camera.isDetached()) {
+            // The cockpit view's roll goes on after the camera (VehicleGameRendererMixin): turn the point with it.
+            float roll = jet.cameraRoll(partialTick) * Mth.DEG_TO_RAD;
+            float rx = x * Mth.cos(roll) - y * Mth.sin(roll);
+            y = x * Mth.sin(roll) + y * Mth.cos(roll);
+            x = rx;
+        }
+        float width = guiGraphics.guiWidth();
+        float height = guiGraphics.guiHeight();
+        float tanHalf = (float) Math.tan(Math.toRadians(camera.getFov() * 0.5D));
+        float screenX = width * 0.5F + x / (tanHalf * width / height) * width * 0.5F;
+        float screenY = height * 0.5F - y / tanHalf * height * 0.5F;
+        float t = Mth.clamp((progress + partialTick) / needed, 0.0F, 1.0F);
+        boolean locked = progress >= needed;
+        float radius = locked ? 11.0F : Mth.lerp(t, 42.0F, 11.0F);
+        int colour = locked ? 0xF0FF4A4A : 0xF0FFD24A;
+        int dots = locked ? 24 : 16;
+        float scale = HudKit.scale(minecraft);
+        var pose = guiGraphics.pose();
+        pose.pushMatrix();
+        pose.translate(screenX, screenY);
+        pose.scale(scale, scale);
+        for (int i = 0; i < dots; i++) {
+            double a = i * Math.PI * 2.0D / dots;
+            HudKit.dot(guiGraphics, (int) Math.round(Math.cos(a) * radius) - 1, (int) Math.round(Math.sin(a) * radius) - 1, colour);
+        }
+        double metres = jet.position().distanceTo(point);
+        HudKit.centred(guiGraphics, minecraft.font, HudKit.hud(lockRange(metres)), 0, (int) radius + 6, colour);
+        pose.popMatrix();
+        // The tones: quickening and rising while the lock builds, steady once it holds (for the user's ears).
+        long now = minecraft.level.getGameTime();
+        int interval = locked ? 10 : Math.max(2, Math.round(Mth.lerp(t, 8.0F, 2.0F)));
+        if (now - holdLockToneTick >= interval) {
+            holdLockToneTick = now;
+            var tone = locked ? ttv.migami.jeg.vehicle.util.VehicleSoundHelper.lockedWarning() : ttv.migami.jeg.vehicle.util.VehicleSoundHelper.lockingWarning();
+            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(tone, locked ? 1.0F : 0.8F + 0.6F * t, 0.7F));
+        }
     }
 
     private static final int POD_TEXT = 0xFFE4EEE4;
