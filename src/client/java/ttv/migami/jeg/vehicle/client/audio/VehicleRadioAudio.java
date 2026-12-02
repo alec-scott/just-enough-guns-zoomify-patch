@@ -58,6 +58,9 @@ public final class VehicleRadioAudio {
     /** Ticks between attempts to restart a radio whose sound the engine dropped. */
     private static final int RESTART_RETRY_TICKS = 20;
     private static long clientTick;
+    /** Boost for a radio straight behind the listener (see {@link #rearCompensation}). */
+    private static final double REAR_COMP_STEREO_DB = 3.4D;
+    private static final double REAR_COMP_HRTF_DB = 2.0D;
 
     private static final Vec3[] ROOM_DIRS = {
             new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1),
@@ -277,6 +280,30 @@ public final class VehicleRadioAudio {
     public static long decodedFrames(int entityId) {
         ActiveRadio active = ACTIVE.get(entityId);
         return active == null ? 0L : active.stream.decodedFrames();
+    }
+
+    /**
+     * Gain that cancels OpenAL's front/back level difference, so a radio sounds as loud behind the listener as in
+     * front of it (turning your head beside a parked vehicle must not fade the music). OpenAL Soft 1.25 plays a source
+     * straight behind 3.4 dB quieter on plain stereo panning; with Directional Audio (HRTF) the drop is smaller and
+     * varies by band (about -1 dB at 300 Hz, -2 dB at 3 kHz, -2.6 dB K-weighted on pink noise), measured through its
+     * loopback device and in the game's own output. The drop grows with the source's rearward component to the power
+     * 1.5 (side-on is untouched), which matches the measured curve within 0.3 dB.
+     */
+    static float rearCompensation(Minecraft mc, Vec3 listenerPos, Vec3 speakerPos) {
+        Vec3 to = speakerPos.subtract(listenerPos);
+        double len = to.length();
+        if (len < 0.5D) {
+            return 1.0F;
+        }
+        var camera = mc.gameRenderer.getMainCamera();
+        Vec3 look = Vec3.directionFromRotation(camera.xRot(), camera.yRot());
+        double back = Math.max(0.0D, -to.dot(look) / len);
+        if (back <= 0.0D) {
+            return 1.0F;
+        }
+        double fullDb = mc.options.directionalAudio().get() ? REAR_COMP_HRTF_DB : REAR_COMP_STEREO_DB;
+        return (float) Math.pow(10.0D, fullDb * Math.pow(back, 1.5D) / 20.0D);
     }
 
     private static float chinookOpenFactor(ChinookEntity chinook) {
@@ -700,6 +727,10 @@ public final class VehicleRadioAudio {
                 double maxRange = VehicleRadioManager.maxAudibleRange(this.active.paMode);
                 float rangeEdge = (float) Mth.clamp((maxRange - distance) / Math.max(24.0D, maxRange * 0.18D), 0.0D, 1.0D);
                 targetVol = AircraftSoundRange.volume(distance, this.active.externalLoudness) * occAtten * rangeEdge * clientMaster;
+            }
+
+            if (!this.relative) {
+                targetVol *= rearCompensation(mc, listenerPos, new Vec3(this.x, this.y, this.z));
             }
 
             this.active.smoothedOcclusion = Mth.lerp(0.28F, this.active.smoothedOcclusion, this.active.rawOcclusion);

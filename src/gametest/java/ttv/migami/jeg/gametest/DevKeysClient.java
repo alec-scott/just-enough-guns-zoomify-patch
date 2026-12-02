@@ -67,6 +67,7 @@ public final class DevKeysClient implements ClientModInitializer {
     public void onInitializeClient() {
         ChinookDevTools.init();
         BlastDevTools.init();
+        RadioDevTools.init();
         // The window opens unfocused (WindowNoFocusMixin), out of the user's way: don't stop for the pause menu while it
         // stays that way.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
