@@ -873,6 +873,27 @@ A client predicts a vehicle's movement only while its player drives it. Two hand
 - **Taking the controls.** The client's flight model kept what it held when that player last flew: back in the pilot's
   seat from the co-pilot's, the nose snapped 10 degrees down and the aircraft lurched off at its old speed. Seed the
   model from the vehicle as it is when prediction starts (`VehicleEntity.seedHelicopterPrediction`).
+  Seeding only the client is not enough (the CH-47 re-boarded mid-flight pointed down and rubber-banded, 2026-11-28):
+  the server keeps flying its own hidden state (thrust tilt, aim, lift trim, yaw rate), so the two fly different
+  aircraft and the server pulls the client back every sync. **The takeover is one server event both sides start from.**
+  When the controlling passenger becomes a player (from nobody, an AI or another player: track the player's UUID, not
+  "somebody is flying"), `tickServerHelicopterMovement` seeds the shared attitude state (`seedHelicopterAttitude`: aim 0;
+  thrust tilt, shown tilt and camera tilt from the hull's pitch; bank from its roll; spring velocities, lift and yaw rate
+  0; engines kept) and sends one takeover state (`NetworkHandler.broadcastTakeoverVehicleState`, the ordinary state
+  payload with the new pilot's entity id). That client, in `beginHelicopterTakeover`, drops the dismount suppression
+  (`dismountLerpSuppressionTicks`: a re-board inside a second used to wait it out and seed from a pose the server's flight had
+  left) and seeds from the packet's pitch and roll, at once if it already flies the helicopter and otherwise when it starts
+  to (the passenger list can arrive after the state); only the hull on show starts from where this client had it drawn,
+  because it has watched the hull three ticks late and a nose still falling 2.5 degrees a tick would otherwise snap
+  4 degrees. Everyone else takes it as an ordinary state. A game test's `tick rate` does not make the server lag (the
+  harness runs the ticks in step), so it cannot stand in for network delay. When the pilot gets
+  up, the mouse aim goes back to level (`releasePilotControls`), or the autopilot's hover held the nose down at the aim
+  the pilot had left it.
+- **A correction must reach the prediction's own state.** The pilot's client sets its hull from its flight state every
+  tick, so a correction that only moved the hull was undone on the next tick and came again with each sync. An accepted
+  correction (`syncAuthoritativeState`, weighty helicopter) carries the server's pitch and roll into the flight state
+  (`carryCorrectionIntoPrediction`: shown tilt, thrust tilt, bank, and zeroed spring velocities). Any new hidden state a
+  vehicle's prediction keeps must be reseeded on takeover and reconciled on correction.
 - **Leaving them in flight.** Forty forced state syncs after the pilot got up each set the position and the previous
   position together, so the aircraft (and the camera of anyone in its cabin) stood still between ticks and jumped on
   each: a 20 Hz judder for two seconds. A helicopter that flies on for its crew hands over with one sync that eases;

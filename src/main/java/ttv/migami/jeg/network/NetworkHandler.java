@@ -48,6 +48,7 @@ import ttv.migami.jeg.vehicle.network.VehicleInputPayload;
 import ttv.migami.jeg.vehicle.network.VehicleOpenMenuPayload;
 import ttv.migami.jeg.vehicle.network.VehicleSeatAssignmentsPayload;
 import ttv.migami.jeg.vehicle.network.VehicleStatePayload;
+import ttv.migami.jeg.vehicle.network.VehicleTakeoverPayload;
 
 public final class NetworkHandler {
     private NetworkHandler() {}
@@ -101,6 +102,7 @@ public final class NetworkHandler {
         PayloadTypeRegistry.clientboundPlay().register(VehicleDataSyncPayload.TYPE, VehicleDataSyncPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VehicleAssemblyRecipeSyncPayload.TYPE, VehicleAssemblyRecipeSyncPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VehicleStatePayload.TYPE, VehicleStatePayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(VehicleTakeoverPayload.TYPE, VehicleTakeoverPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VehicleSeatAssignmentsPayload.TYPE, VehicleSeatAssignmentsPayload.STREAM_CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(ShootRequestPayload.TYPE, (payload, context) -> {
@@ -529,20 +531,43 @@ public final class NetworkHandler {
                 forceApply,
                 vehicle.roll()
         ));
+        statePacketsSent++;
     }
 
-    private static void syncVehicleStateToTrackingPlayers(VehicleEntity vehicle, boolean forceApply) {
+    private static int statePacketsSent;
+    private static int takeoverPacketsSent;
+
+    /** Vehicle state packets sent so far (a test counts what one broadcast sends to each player). */
+    public static int statePacketsSent() {
+        return statePacketsSent;
+    }
+
+    /** Takeover packets sent so far (a test pins one per change of pilot). */
+    public static int takeoverPacketsSent() {
+        return takeoverPacketsSent;
+    }
+
+    /**
+     * Calls {@code action} once for everyone who is shown a vehicle's state: its trackers, then the players within 64 blocks
+     * that are not trackers. No collection is built (this runs every other tick for every driven vehicle).
+     */
+    private static void forEachStateRecipient(VehicleEntity vehicle, java.util.function.Consumer<ServerPlayer> action) {
         if (!(vehicle.level() instanceof ServerLevel level)) {
             return;
         }
-        for (ServerPlayer player : PlayerLookup.tracking(vehicle)) {
-            syncVehicleState(player, vehicle, forceApply);
+        java.util.Collection<ServerPlayer> trackers = PlayerLookup.tracking(vehicle);
+        for (ServerPlayer player : trackers) {
+            action.accept(player);
         }
         for (ServerPlayer player : PlayerLookup.level(level)) {
-            if (player.distanceToSqr(vehicle) <= 4096.0D) {
-                syncVehicleState(player, vehicle, forceApply);
+            if (player.distanceToSqr(vehicle) <= 4096.0D && !trackers.contains(player)) {
+                action.accept(player);
             }
         }
+    }
+
+    private static void syncVehicleStateToTrackingPlayers(VehicleEntity vehicle, boolean forceApply) {
+        forEachStateRecipient(vehicle, player -> syncVehicleState(player, vehicle, forceApply));
     }
 
     public static void sendVehicleState(ServerPlayer player, VehicleEntity vehicle) {
@@ -559,6 +584,26 @@ public final class NetworkHandler {
 
     public static void broadcastForcedVehicleState(VehicleEntity vehicle) {
         syncVehicleStateToTrackingPlayers(vehicle, true);
+    }
+
+    /**
+     * A player became a helicopter's pilot: the new pilot gets the whole state the server seeded its flight from, once, as
+     * a takeover (VehicleEntity.beginHelicopterTakeover); everyone else who sees the helicopter gets the ordinary state,
+     * each player once. A pilot whose client cannot receive the takeover gets the ordinary state like the rest.
+     */
+    public static void broadcastTakeoverVehicleState(VehicleEntity vehicle, ServerPlayer pilot) {
+        boolean takeover = ServerPlayNetworking.canSend(pilot, VehicleTakeoverPayload.TYPE);
+        forEachStateRecipient(vehicle, player -> {
+            if (!takeover || player != pilot) {
+                syncVehicleState(player, vehicle, false);
+            }
+        });
+        if (takeover) {
+            ServerPlayNetworking.send(pilot, new VehicleTakeoverPayload(vehicle.getId(), vehicle.getX(), vehicle.getY(), vehicle.getZ(),
+                    vehicle.getDeltaMovement().x, vehicle.getDeltaMovement().y, vehicle.getDeltaMovement().z,
+                    vehicle.getYRot(), vehicle.getXRot(), vehicle.roll()));
+            takeoverPacketsSent++;
+        }
     }
 
     public static void broadcastVehicleSeatAssignments(VehicleEntity vehicle) {

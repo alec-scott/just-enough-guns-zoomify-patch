@@ -589,6 +589,15 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private double swayStrafeSpeed;
     /** On a client: whether it was predicting this vehicle's movement last tick (seedHelicopterPrediction on taking over). */
     private boolean clientPredicting;
+    /** On the server: the player who held a helicopter's controls last tick (a change starts a takeover, seedHelicopterAttitude). */
+    @Nullable
+    private UUID helicopterPilotId;
+    /** On a client: the attitude the server seeded the new pilot's flight from (beginHelicopterTakeover), until it is used. */
+    private float takeoverPitch;
+    private float takeoverRoll;
+    private int takeoverUntil = -1;
+    /** Test hook: server states applied to this predicting client as corrections (HelicopterReboardClientGameTest). */
+    private int predictionCorrections;
     private float heliTiltPitch;
     private float heliTiltPitchVelocity;
     private float heliTiltRoll;
@@ -1582,6 +1591,41 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** Idling on the ground (idlesOnGround), as this side's flight model last ran. */
     public boolean helicopterGroundIdle() {
         return this.idlesOnGround() && this.onGround() && this.engineStartOver;
+    }
+
+    /** Test hook: how many server states were applied to this predicting client as corrections. */
+    public int predictionCorrections() {
+        return this.predictionCorrections;
+    }
+
+    /** Test hook: whether this client is flying the helicopter itself (predicting) right now. */
+    public boolean isClientPredicting() {
+        return this.clientPredicting && this.shouldRunClientPrediction();
+    }
+
+    /**
+     * Test hook (HelicopterReboardClientGameTest): knocks this predicting client's flight state off the server's, as a
+     * missed tick or a lag spike would: the hull pitched and rolled, its thrust tilt and bank with it, moved sideways.
+     */
+    public void perturbPredictionForTest(float pitch, float roll, double sideways) {
+        this.setXRot(this.getXRot() + pitch);
+        this.heliShownTilt += pitch;
+        this.heliTiltPitch += pitch;
+        this.setRoll(this.roll() + roll);
+        this.heliTiltRoll += roll;
+        this.setPos(this.getX() + sideways, this.getY(), this.getZ());
+    }
+
+    /** Test hook: the pilot's mouse aim (degrees, positive nose down) and the aim as shown on the hull. */
+    public float helicopterBankDebug() {
+        return this.heliTiltRoll;
+    }
+
+    /** Test hook: leaves the roll out of a correction's carry into the flight state (the test shows its check then fails). */
+    public static volatile boolean rollCarryDisabledForTest;
+
+    public float[] helicopterAimDebug() {
+        return new float[]{this.pilotAimPitch, this.heliShownAim, this.heliTiltPitch, this.heliShownTilt};
     }
 
     /** The rotor flight model's state, for dev probes (ChinookDevTools). */
@@ -3138,9 +3182,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.clearControlState(true);
     }
 
-    /** Only the pilot's hands come off the controls; the engines run on for the autopilot. */
+    /**
+     * Only the pilot's hands come off the controls; the engines run on for the autopilot. The mouse aim goes back to
+     * level too: left at 30 degrees nose down, the autopilot hovered on with the nose down (the user's CH-47, 2026-11-28).
+     */
     private void releasePilotControls() {
         this.input = VehicleInput.EMPTY;
+        this.pilotAimPitch = 0.0F;
         this.weaponFireInput = false;
         this.seekInput = false;
         this.entityData.set(DATA_WEAPON_FIRING, false);
@@ -3260,6 +3308,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.setDeltaMovement(motionX, motionY, motionZ);
         this.setYRot(yaw);
         this.setXRot(pitch);
+        if (this.level().isClientSide() && !forceApply && this.shouldRunClientPrediction()) {
+            this.predictionCorrections++;
+            if (this.vehicleData().defaults().vehicleType() == VehicleType.HELICOPTER && Config.helicopterFlight().weightyFlight()) {
+                this.carryCorrectionIntoPrediction(pitch, roll);
+            }
+        }
         if (this.isJet()) {
             this.setRoll(roll);
             this.rollO = roll;
@@ -6792,7 +6846,26 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     private void tickServerHelicopterMovement(EngineInfo engine) {
+        Entity controller = this.getControllingPassenger();
+        UUID pilotId = controller instanceof Player player ? player.getUUID() : null;
+        ServerPlayer takeoverPilot = null;
+        if (pilotId != null && !pilotId.equals(this.helicopterPilotId) && controller instanceof ServerPlayer pilot) {
+            // A player takes the controls (from nobody, an AI or another player): the new pilot's client starts its flight
+            // state afresh, so the server starts this one afresh, from the same values, and sends them as one takeover
+            // state. Otherwise the two fly different aircraft from here on, and the client is pulled back every sync.
+            this.seedHelicopterAttitude(this.getXRot(), this.roll());
+            takeoverPilot = pilot;
+        }
+        this.helicopterPilotId = pilotId;
         this.tickHelicopterMovement(engine, true);
+        if (takeoverPilot != null) {
+            // After this tick's movement: the client applies it at the start of its next tick, then flies that tick itself,
+            // so it lands where the server's flight is (sent before the move it was always a tick behind).
+            // The two seeds differ by that one tick: the server seeded its attitude from the pitch and roll before this
+            // move, the client seeds its own from the values after it, so the hidden spring and lift state is one tick
+            // apart. Measured (HelicopterReboardClientGameTest): position within 0.005 block, no corrections; it does not matter.
+            NetworkHandler.broadcastTakeoverVehicleState(this, takeoverPilot);
+        }
     }
 
     private void tickHelicopterMovement(EngineInfo engine, boolean consumeEnergy) {
@@ -6807,6 +6880,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 && this.engineStartOver && !this.isLowHealthDecayActive();
         if (autopilot) {
             this.input = VehicleInput.EMPTY;
+            // No pilot's mouse to aim from: the aim eases back to level (heliShownAim follows it).
+            this.pilotAimPitch = 0.0F;
         }
         // Anything outside pulling on the airframe (a load on a sling: ChinookSling#pull) acts before the controls answer.
         this.heliExternalPull = this.externalAcceleration();
@@ -7277,6 +7352,37 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 : -WEIGHTY_HULL_MAX_NOSE_UP * (1.0F - (float) Math.exp(tilt / WEIGHTY_HULL_MAX_NOSE_UP));
     }
 
+    /**
+     * The thrust tilt whose shown hull attitude is {@code shown}: the inverse of {@link #softenedNoseUp}, with its ends
+     * saturated, not exact over the whole range (a shown nose-down above 10.89 degrees gives 10.89 of tilt, a nose-up
+     * below -9.9 gives -9.9). Used to carry a correction into the prediction, where the hull is within them.
+     */
+    private static float unsoftenedNoseUp(float shown) {
+        if (shown >= 0.0F) {
+            float ratio = Math.min(shown / HULL_CRUISE_NOSE_DOWN, 0.99F);
+            return HULL_CRUISE_NOSE_DOWN * 0.5F * (float) Math.log((1.0F + ratio) / (1.0F - ratio));
+        }
+        return WEIGHTY_HULL_MAX_NOSE_UP * (float) Math.log(Math.max(1.0F + shown / WEIGHTY_HULL_MAX_NOSE_UP, 0.01F));
+    }
+
+    /**
+     * A correction the predicting pilot's client accepted put the hull on the server's pitch and roll; the next tick sets
+     * both again from the flight state, so the state takes them over too, or the correction is undone at once and comes
+     * again with every sync (the rubber band). The thrust tilt and bank follow the hull they show; the sway on top of
+     * the bank (spring and velocity) starts again from rest.
+     */
+    private void carryCorrectionIntoPrediction(float pitch, float roll) {
+        this.heliShownTilt = pitch - this.heliShownAim;
+        this.heliTiltPitch = unsoftenedNoseUp(this.heliShownTilt);
+        this.heliTiltPitchVelocity = 0.0F;
+        if (!Float.isNaN(roll) && !rollCarryDisabledForTest) {
+            this.setRoll(roll);
+            this.heliTiltRoll = Mth.wrapDegrees(roll);
+            this.heliTiltRollVelocity = 0.0F;
+            this.rollVelocity = 0.0F;
+        }
+    }
+
     /** The drawn hull's nose-down attitude approaches this at full forward thrust, degrees. */
     private static final float HULL_CRUISE_NOSE_DOWN = 11.0F;
 
@@ -7320,11 +7426,77 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * off at its old speed (the user's report, 2026-11-25: "the screen and whole chopper starts jumping around").
      */
     private void seedHelicopterPrediction() {
-        float pitch = this.getXRot();
+        // Taking over: from the attitude the server seeded this pilot's flight from, when its takeover state has arrived.
+        boolean takeover = this.tickCount <= this.takeoverUntil;
+        this.takeoverUntil = -1;
+        this.seedHelicopterAttitude(takeover ? this.takeoverPitch : this.getXRot(), takeover ? this.takeoverRoll : this.roll());
+        if (takeover) {
+            // The hull on show eases from where it is drawn (this client has watched it a few ticks late: with the nose
+            // still moving, the server's pitch is several degrees from it) instead of jumping to the server's.
+            this.heliShownTilt = this.getXRot();
+        }
+        float progress = this.helicopterStartupProgress();
+        this.engineStart = progress > 0.0F;
+        this.engineStartOver = progress >= 1.0F;
+        if (this.engineStartOver) {
+            this.enginePower = Math.max(this.enginePower, HELICOPTER_HOVER_POWER);
+        }
+        this.groundTicks = 0;
+        this.groundShutdownTicks = 0;
+    }
+
+    /**
+     * The new pilot's client, as the server's takeover state for it arrives (NetworkHandler.broadcastTakeoverVehicleState,
+     * sent when a player becomes the controlling passenger): drops the suppression a dismount left (a re-board within a
+     * second used to wait it out, then seed from a pose the server's flight had long left) and seeds the flight state from
+     * the values the server seeded its own from, at once if this client already flies the helicopter and otherwise when
+     * it starts to (the passengers can arrive after this state).
+     */
+    public void beginHelicopterTakeover(double x, double y, double z, double motionX, double motionY, double motionZ, float yaw, float pitch, float roll) {
+        if (this.vehicleData().defaults().vehicleType() != VehicleType.HELICOPTER) {
+            return;
+        }
+        // The whole state goes to the simulation (an observer's copy can be a tick or two behind, and a turning helicopter
+        // has a heading and a velocity it has since left); the drawn pose eases from where it was drawn, a real jump snaps.
+        double fromX = this.getX(), fromY = this.getY(), fromZ = this.getZ();
+        float fromYaw = this.getYRot(), fromPitch = this.getXRot();
+        boolean ease = this.position().distanceToSqr(x, y, z) < 36.0D;
+        this.setPos(x, y, z);
+        this.setDeltaMovement(motionX, motionY, motionZ);
+        this.setYRot(yaw);
+        // The pitch goes to the flight state as its attitude (below) and the hull on show eases from where it is drawn to
+        // it (this client has watched the nose a few ticks late: setting the server's pitch outright showed as a step).
+        this.setRoll(roll);
+        this.updateVehicleBoundingBox();
+        this.yRotO = ease ? fromYaw : yaw;
+        this.xo = ease ? fromX : x;
+        this.yo = ease ? fromY : y;
+        this.zo = ease ? fromZ : z;
+        this.needsSync = true;
+        this.dismountLerpSuppressionTicks = 0;
+        this.takeoverPitch = pitch;
+        this.takeoverRoll = roll;
+        this.takeoverUntil = this.tickCount + TAKEOVER_SEED_WINDOW_TICKS;
+        if (this.shouldRunClientPrediction()) {
+            this.seedHelicopterPrediction();
+            this.clientPredicting = true;
+        }
+    }
+
+    /** How long a takeover state waits for this client to start flying the helicopter, ticks. */
+    private static final int TAKEOVER_SEED_WINDOW_TICKS = 60;
+
+    /**
+     * The attitude part of a pilot's flight state, at rest on the hull as it is: the thrust tilt, the aim, the sway,
+     * the yaw rate, the lift trim. Both sides run it when a player takes the controls, from the same pitch and roll: the
+     * server as the player becomes the controlling passenger, the pilot's client from that takeover state.
+     */
+    private void seedHelicopterAttitude(float pitch, float roll) {
         this.heliTiltPitch = pitch;
         this.heliShownTilt = pitch;
         this.heliTiltPitchVelocity = 0.0F;
-        this.heliTiltRoll = this.roll();
+        this.heliTiltRoll = roll;
+        this.rollVelocity = 0.0F;
         this.heliTiltRollVelocity = 0.0F;
         this.heliShownAim = 0.0F;
         this.pilotAimPitch = 0.0F;
@@ -7334,14 +7506,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.manualRolling = false;
         this.holdTick = 0;
         this.holdPowerTick = 0;
-        float progress = this.helicopterStartupProgress();
-        this.engineStart = progress > 0.0F;
-        this.engineStartOver = progress >= 1.0F;
-        if (this.engineStartOver) {
-            this.enginePower = Math.max(this.enginePower, HELICOPTER_HOVER_POWER);
-        }
-        this.groundTicks = 0;
-        this.groundShutdownTicks = 0;
     }
 
     private void settleWeightyHelicopterState() {

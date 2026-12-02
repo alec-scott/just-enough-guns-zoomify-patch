@@ -29,6 +29,7 @@ import ttv.migami.jeg.vehicle.network.VehicleInputPayload;
 import ttv.migami.jeg.vehicle.network.VehicleOpenMenuPayload;
 import ttv.migami.jeg.vehicle.network.VehicleSeatAssignmentsPayload;
 import ttv.migami.jeg.vehicle.network.VehicleStatePayload;
+import ttv.migami.jeg.vehicle.network.VehicleTakeoverPayload;
 
 public final class ClientNetworkHandler {
     private ClientNetworkHandler() {}
@@ -123,6 +124,19 @@ public final class ClientNetworkHandler {
                 if (entity instanceof VehicleEntity vehicle) {
                     float roll = Float.isNaN(payload.roll()) ? vehicle.roll() : payload.roll();
                     vehicle.syncAuthoritativeState(payload.x(), payload.y(), payload.z(), payload.motionX(), payload.motionY(), payload.motionZ(), payload.yaw(), payload.pitch(), roll, payload.forceApply());
+                }
+            });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(VehicleTakeoverPayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> {
+                if (context.client().level == null) {
+                    return;
+                }
+                // This player is the pilot now: the whole state the server's flight was seeded from.
+                if (context.client().level.getEntity(payload.vehicleId()) instanceof VehicleEntity vehicle) {
+                    vehicle.beginHelicopterTakeover(payload.x(), payload.y(), payload.z(), payload.motionX(), payload.motionY(), payload.motionZ(),
+                            payload.yaw(), payload.pitch(), Float.isNaN(payload.roll()) ? vehicle.roll() : payload.roll());
                 }
             });
         });

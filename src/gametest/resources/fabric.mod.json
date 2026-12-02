@@ -23,6 +23,7 @@
       "ttv.migami.jeg.gametest.Ch47SetDownLoadClientGameTest",
       "ttv.migami.jeg.gametest.Ch47SoundClientGameTest",
       "ttv.migami.jeg.gametest.Ch47CrewHoverClientGameTest",
+      "ttv.migami.jeg.gametest.HelicopterReboardClientGameTest",
       "ttv.migami.jeg.gametest.Ch47GroundIdleCrewClientGameTest",
       "ttv.migami.jeg.gametest.Ch47SlingRopeClientGameTest",
       "ttv.migami.jeg.gametest.Ch47FlightFeelClientGameTest",

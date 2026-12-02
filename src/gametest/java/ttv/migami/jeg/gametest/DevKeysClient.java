@@ -37,6 +37,31 @@ public final class DevKeysClient implements ClientModInitializer {
     private static double stickX;
     private static double stickY;
     private static int stickTicks;
+    /** Ticks left for /jegmouse, and the count since it started. */
+    private static int mouseTicks;
+    private static int mouseTick;
+    private static final org.slf4j.Logger MOUSE_LOG = org.slf4j.LoggerFactory.getLogger("jeg-devkeys");
+
+    private static void logMouse(Minecraft minecraft) {
+        if (mouseTicks <= 0) {
+            mouseTick = 0;
+            return;
+        }
+        mouseTicks--;
+        if (mouseTick++ % 10 != 0 || minecraft.player == null) {
+            return;
+        }
+        var player = minecraft.player;
+        String hull = player.getVehicle() instanceof ttv.migami.jeg.vehicle.entity.base.VehicleEntity vehicle
+                ? String.format(java.util.Locale.ROOT, "seat %d hull %.2f", vehicle.getSeatIndex(player), vehicle.getXRot()) : "not aboard";
+        MOUSE_LOG.info(String.format(java.util.Locale.ROOT,
+                "[jegmouse] t%d cursor %.1f,%.1f dY %.3f lerpY %.4f grabbed %s focused %s screen %s view %.2f/%.2f %s camera %s",
+                mouseTick - 1, minecraft.mouseHandler.xpos(), minecraft.mouseHandler.ypos(),
+                ttv.migami.jeg.vehicle.client.VehicleClientState.mouseDeltaY(), ttv.migami.jeg.vehicle.client.VehicleClientState.mouseLerpY(),
+                minecraft.mouseHandler.isMouseGrabbed(), minecraft.isWindowActive(),
+                minecraft.screen == null ? "-" : minecraft.screen.getClass().getSimpleName(),
+                player.getXRot(), player.xRotO, hull, minecraft.options.getCameraType()));
+    }
 
     @Override
     public void onInitializeClient() {
@@ -108,7 +133,18 @@ public final class DevKeysClient implements ClientModInitializer {
                             player.getYRot(), player.getXRot(), Minecraft.getInstance().options.getCameraType())));
                     return 1;
                 })));
+        // /jegmouse <ticks>: logs what the pilot's client makes of the mouse every 10 ticks ([jegmouse] lines), for the
+        // AH-6 pitch drift (2026-12-02): cursor, the per-tick delta and the smoothed stick, focus and grab, the view and hull pitch.
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+                LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegmouse")
+                        .then(RequiredArgumentBuilder.<FabricClientCommandSource, Integer>argument("ticks", IntegerArgumentType.integer(1, 2400))
+                                .executes(context -> {
+                                    mouseTicks = IntegerArgumentType.getInteger(context, "ticks");
+                                    context.getSource().sendFeedback(Component.literal("Logging the mouse for " + mouseTicks + " ticks"));
+                                    return 1;
+                                }))));
         ClientTickEvents.START_CLIENT_TICK.register(DevKeysClient::moveCursor);
+        ClientTickEvents.END_CLIENT_TICK.register(DevKeysClient::logMouse);
         ClientTickEvents.END_CLIENT_TICK.register(DevKeysClient::tick);
         ClientTickEvents.END_CLIENT_TICK.register(DevKeysClient::sampleFps);
     }
