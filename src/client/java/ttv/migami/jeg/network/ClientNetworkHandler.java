@@ -66,6 +66,12 @@ public final class ClientNetworkHandler {
         ClientPlayNetworking.registerGlobalReceiver(ttv.migami.jeg.network.AircraftTrackPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> ttv.migami.jeg.vehicle.client.audio.FarAircraftAudio.track(payload));
         });
+        ClientPlayNetworking.registerGlobalReceiver(ttv.migami.jeg.vehicle.radio.RadioStatePayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> ttv.migami.jeg.vehicle.client.audio.VehicleRadioAudio.onState(payload));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(ttv.migami.jeg.vehicle.radio.RadioAudioFramePayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> ttv.migami.jeg.vehicle.client.audio.VehicleRadioAudio.onAudioFrame(payload));
+        });
         ClientPlayNetworking.registerGlobalReceiver(CameraShakePayload.TYPE, (payload, context) -> {
             context.client().execute(() -> GunCameraSwayHandler.addShake(payload.strength()));
         });

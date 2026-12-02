@@ -48,20 +48,44 @@ public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
     protected void init() {
         super.init();
         VehicleInputHandler.clearPendingVehicleInventoryClicks();
+        this.moduleIcons.clear();
+        int sideX = this.leftPos + this.imageWidth + 2;
+        int sideY = this.topPos;
         // Aboard a field support vehicle, the hold has one button: the Fit-out console. Each module's own screen (a
         // furnace, the beacon) opens only by clicking it in the room, one at a time.
         if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.getVehicle() instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity truck) {
             // One button beside the hold's top right corner: labelled when the screen has room, else an icon (name on hover).
-            int bx = this.leftPos + this.imageWidth + 2, by = this.topPos, size = 20;
+            int size = 20;
             int id = truck.getId();
             Component label = Component.translatable("gui.jeg.support_fit.title");
             int labelled = this.font.width(label) + 10;
-            boolean room = this.width - bx - 2 >= labelled;
-            this.moduleIcons.clear();
+            boolean room = this.width - sideX - 2 >= labelled;
             this.addRenderableWidget(net.minecraft.client.gui.components.Button.builder(room ? label : Component.empty(),
                     b -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new ttv.migami.jeg.vehicle.network.SupportModulePayload(id, -1)))
-                    .bounds(bx, by, room ? labelled : size, size).tooltip(net.minecraft.client.gui.components.Tooltip.create(label)).build());
-            if (!room) this.moduleIcons.add(new ModuleIcon(new ItemStack(Items.SMITHING_TABLE), bx + 2, by + 2));
+                    .bounds(sideX, sideY, room ? labelled : size, size).tooltip(net.minecraft.client.gui.components.Tooltip.create(label)).build());
+            if (!room) this.moduleIcons.add(new ModuleIcon(new ItemStack(Items.SMITHING_TABLE), sideX + 2, sideY + 2));
+            sideY += size + 3;
+        }
+        // Vehicle Radio deck button beside the hold (available for every live vehicle).
+        VehicleEntity vehicle = this.menu.vehicle();
+        if (vehicle != null && !vehicle.isWrecked() && !(vehicle instanceof ttv.migami.jeg.vehicle.entity.AutoDefenceEntity)) {
+            int size = 20;
+            int id = vehicle.getId();
+            Component label = Component.translatable("gui.jeg.radio.button");
+            int labelled = this.font.width(label) + 10;
+            boolean room = this.width - sideX - 2 >= labelled;
+            this.addRenderableWidget(net.minecraft.client.gui.components.Button.builder(room ? label : Component.empty(),
+                    b -> {
+                        // Close the hold properly first (tells the server), or its menu stays open behind the radio.
+                        if (this.minecraft != null && this.minecraft.player != null) {
+                            this.minecraft.player.closeContainer();
+                        }
+                        VehicleRadioScreen.open(id);
+                    })
+                    .bounds(sideX, sideY, room ? labelled : size, size)
+                    .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.jeg.radio.tooltip", KeyBindings.VEHICLE_RADIO.getTranslatedKeyMessage())))
+                    .build());
+            if (!room) this.moduleIcons.add(new ModuleIcon(new ItemStack(Items.JUKEBOX), sideX + 2, sideY + 2));
         }
         // A base defence's automatic mode, on a switch beside the hold: it was only on a key nobody found (review,
         // 2026-11-18). On automatic it engages hostile mobs by itself and needs no ammunition.

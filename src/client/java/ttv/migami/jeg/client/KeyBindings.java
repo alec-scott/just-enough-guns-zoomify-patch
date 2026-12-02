@@ -120,6 +120,28 @@ public final class KeyBindings {
             CATEGORY
     );
 
+    public static final KeyMapping VEHICLE_RADIO = new KeyMapping(
+            "key.jeg.vehicle_radio",
+            InputConstants.Type.KEYSYM,
+            // Beside the [ and ] radio keys. Not K: the yftm pack binds K to Iris's shader toggle.
+            GLFW.GLFW_KEY_BACKSLASH,
+            CATEGORY
+    );
+
+    public static final KeyMapping VEHICLE_RADIO_NEXT = new KeyMapping(
+            "key.jeg.vehicle_radio_next",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_RIGHT_BRACKET,
+            CATEGORY
+    );
+
+    public static final KeyMapping VEHICLE_RADIO_PLAY_PAUSE = new KeyMapping(
+            "key.jeg.vehicle_radio_play_pause",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_LEFT_BRACKET,
+            CATEGORY
+    );
+
     public static void init() {
         if (initialised) {
             return;
@@ -140,6 +162,9 @@ public final class KeyBindings {
         KeyMappingHelper.registerKeyMapping(VEHICLE_DISMOUNT);
         KeyMappingHelper.registerKeyMapping(VEHICLE_PLAYER_INVENTORY);
         KeyMappingHelper.registerKeyMapping(VEHICLE_TOW);
+        KeyMappingHelper.registerKeyMapping(VEHICLE_RADIO);
+        KeyMappingHelper.registerKeyMapping(VEHICLE_RADIO_NEXT);
+        KeyMappingHelper.registerKeyMapping(VEHICLE_RADIO_PLAY_PAUSE);
     }
 
     /** Names of Zoomify's zoom keys; Zoomify binds zoom to C by default, the same key as vehicle free look. */

@@ -17,6 +17,9 @@ repositories {
     maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
     // LambDynamicLights' API (its jar on Modrinth nests it, so it cannot be compiled against from there).
     maven { url = 'https://maven.gegy.dev/releases/' }
+    // Lavalink YouTube source manager for vehicle radio streaming.
+    maven { url = 'https://maven.lavalink.dev/releases' }
+    maven { url = 'https://maven.lavalink.dev/snapshots' }
 }
 
 dependencies {
@@ -28,6 +31,36 @@ dependencies {
     implementation "com.electronwill.night-config:core:3.8.1"
     include "com.electronwill.night-config:toml:3.8.1"
     include "com.electronwill.night-config:core:3.8.1"
+    // Vehicle radio: server-side streaming (YouTube / Spotify-mirrored / HTTP) and pure-Java Opus codec.
+    implementation("dev.arbjerg:lavaplayer:2.2.7") {
+        exclude group: 'org.slf4j'
+        exclude group: 'commons-io'
+        exclude group: 'com.google.guava'
+        exclude group: 'com.google.code.gson'
+    }
+    implementation("dev.lavalink.youtube:v2:e41dd95f8bd134b51e75080fb28cc805fecb431a-SNAPSHOT") {
+        exclude group: 'org.slf4j'
+        exclude group: 'org.jetbrains', module: 'annotations'
+    }
+    implementation "io.github.jaredmdobson:concentus:1.0.2"
+    include "dev.arbjerg:lavaplayer:2.2.7"
+    include "dev.arbjerg:lavaplayer-natives:2.2.7"
+    include "dev.arbjerg:lava-common:2.2.7"
+    include "dev.lavalink.youtube:v2:e41dd95f8bd134b51e75080fb28cc805fecb431a-SNAPSHOT"
+    include "dev.lavalink.youtube:common:e41dd95f8bd134b51e75080fb28cc805fecb431a-SNAPSHOT"
+    include "io.github.jaredmdobson:concentus:1.0.2"
+    include "org.mozilla:rhino-engine:1.7.15"
+    include "org.mozilla:rhino:1.7.15"
+    include "org.jsoup:jsoup:1.16.1"
+    include "net.iharder:base64:2.3.9"
+    include "org.json:json:20240303"
+    include "com.grack:nanojson:1.7"
+    include "org.apache.httpcomponents:httpclient:4.5.14"
+    include "org.apache.httpcomponents:httpcore:4.4.16"
+    include "commons-logging:commons-logging:1.2"
+    include "com.fasterxml.jackson.core:jackson-core:2.15.2"
+    include "com.fasterxml.jackson.core:jackson-databind:2.15.2"
+    include "com.fasterxml.jackson.core:jackson-annotations:2.15.2"
     compileOnly files("${gradle.gradleUserHomeDir}/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-clientonly-deobf/${project.minecraft_version}/minecraft-clientonly-deobf-${project.minecraft_version}.jar")
     compileOnly "com.google.code.findbugs:jsr305:3.0.2"
     // Inventory Profiles Next's API (in the yftm pack), for @IPNIgnore on screens its sort buttons would break.

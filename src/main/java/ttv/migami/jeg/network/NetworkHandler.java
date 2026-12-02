@@ -104,6 +104,17 @@ public final class NetworkHandler {
         PayloadTypeRegistry.clientboundPlay().register(VehicleStatePayload.TYPE, VehicleStatePayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VehicleTakeoverPayload.TYPE, VehicleTakeoverPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(VehicleSeatAssignmentsPayload.TYPE, VehicleSeatAssignmentsPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ttv.migami.jeg.vehicle.radio.RadioActionPayload.TYPE, ttv.migami.jeg.vehicle.radio.RadioActionPayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ttv.migami.jeg.vehicle.radio.RadioClientAudioPayload.TYPE, ttv.migami.jeg.vehicle.radio.RadioClientAudioPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ttv.migami.jeg.vehicle.radio.RadioStatePayload.TYPE, ttv.migami.jeg.vehicle.radio.RadioStatePayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ttv.migami.jeg.vehicle.radio.RadioAudioFramePayload.TYPE, ttv.migami.jeg.vehicle.radio.RadioAudioFramePayload.STREAM_CODEC);
+
+        ServerPlayNetworking.registerGlobalReceiver(ttv.migami.jeg.vehicle.radio.RadioActionPayload.TYPE, (payload, context) -> {
+            context.server().execute(() -> ttv.migami.jeg.vehicle.radio.VehicleRadioManager.handleAction(context.player(), payload));
+        });
+        ServerPlayNetworking.registerGlobalReceiver(ttv.migami.jeg.vehicle.radio.RadioClientAudioPayload.TYPE, (payload, context) -> {
+            context.server().execute(() -> ttv.migami.jeg.vehicle.radio.VehicleRadioManager.handleClientAudio(context.player(), payload));
+        });
 
         ServerPlayNetworking.registerGlobalReceiver(ShootRequestPayload.TYPE, (payload, context) -> {
             context.server().execute(() -> handleShootRequest(payload, context.player()));

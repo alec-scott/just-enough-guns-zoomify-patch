@@ -376,6 +376,7 @@ public final class FabricClientBootstrap {
             ttv.migami.jeg.vehicle.client.audio.Ch47CabinAudio.tick(client);
             ttv.migami.jeg.vehicle.client.audio.JetAudio.tick(client);
             ttv.migami.jeg.vehicle.client.audio.FarAircraftAudio.tick(client);
+            ttv.migami.jeg.vehicle.client.audio.VehicleRadioAudio.tick(client);
             ttv.migami.jeg.vehicle.client.render.AircraftLights.tick(client);
             ttv.migami.jeg.vehicle.client.audio.BulldozerAudio.tick(client);
             ttv.migami.jeg.vehicle.client.audio.SupportAudio.tick(client);
@@ -409,6 +410,7 @@ public final class FabricClientBootstrap {
                 VEHICLE_FIRE_SOUNDS.clear();
             }
             VehicleInputHandler.tick(client);
+            tickVehicleRadioKeys(client);
             suppressSwingAnimation(client);
         });
 
@@ -416,6 +418,7 @@ public final class FabricClientBootstrap {
             ttv.migami.jeg.vehicle.client.audio.HelicopterEngineAudio.clear(client);
             ttv.migami.jeg.vehicle.client.audio.JetAudio.clear(client);
             ttv.migami.jeg.vehicle.client.audio.FarAircraftAudio.clear(client);
+            ttv.migami.jeg.vehicle.client.audio.VehicleRadioAudio.clear(client);
             ttv.migami.jeg.vehicle.client.audio.BulldozerAudio.clear(client);
             ttv.migami.jeg.vehicle.client.audio.SupportAudio.clear(client);
             VehicleRotaryGunAudio.clear(client);
@@ -455,6 +458,60 @@ public final class FabricClientBootstrap {
         }
 
         swapOffhandHeldLastTick = swapDown;
+    }
+
+    private static void tickVehicleRadioKeys(Minecraft client) {
+        if (client.player == null || client.level == null || client.screen != null) {
+            return;
+        }
+        int vehicleId = activeRadioVehicleId(client);
+        if (vehicleId < 0) {
+            while (KeyBindings.VEHICLE_RADIO.consumeClick()) {}
+            while (KeyBindings.VEHICLE_RADIO_NEXT.consumeClick()) {}
+            while (KeyBindings.VEHICLE_RADIO_PLAY_PAUSE.consumeClick()) {}
+            return;
+        }
+        if (KeyBindings.VEHICLE_RADIO.consumeClick()) {
+            ttv.migami.jeg.vehicle.client.screen.VehicleRadioScreen.open(vehicleId);
+            return;
+        }
+        if (KeyBindings.VEHICLE_RADIO_NEXT.consumeClick()) {
+            if (ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer.isBroadcastingVehicle(vehicleId)) {
+                ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer.nextTrack();
+            } else {
+                net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                        ttv.migami.jeg.vehicle.radio.RadioActionPayload.simple(vehicleId, ttv.migami.jeg.vehicle.radio.RadioActionPayload.Action.SKIP_NEXT));
+            }
+            client.gui.setOverlayMessage(net.minecraft.network.chat.Component.translatable("message.jeg.radio.skipping"), false);
+        }
+        if (KeyBindings.VEHICLE_RADIO_PLAY_PAUSE.consumeClick()) {
+            if (ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer.isBroadcastingVehicle(vehicleId)) {
+                ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer.togglePlayPause();
+            } else {
+                net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                        ttv.migami.jeg.vehicle.radio.RadioActionPayload.simple(vehicleId, ttv.migami.jeg.vehicle.radio.RadioActionPayload.Action.PLAY_PAUSE));
+            }
+            client.gui.setOverlayMessage(net.minecraft.network.chat.Component.translatable("message.jeg.radio.toggled"), false);
+        }
+    }
+
+    private static int activeRadioVehicleId(Minecraft client) {
+        if (client.player == null || client.level == null) return -1;
+        if (client.player.getRootVehicle() instanceof VehicleEntity v && !v.isWrecked()
+                && !(v instanceof ttv.migami.jeg.vehicle.entity.AutoDefenceEntity)) {
+            return v.getId();
+        }
+        int cabinId = ttv.migami.jeg.vehicle.cabin.CabinClient.aboardVehicle();
+        if (cabinId >= 0 && client.level.getEntity(cabinId) instanceof VehicleEntity v && !v.isWrecked()) {
+            return v.getId();
+        }
+        // Standing beside a vehicle and looking at it (within 6 blocks).
+        if (client.crosshairPickEntity instanceof VehicleEntity v && !v.isWrecked()
+                && !(v instanceof ttv.migami.jeg.vehicle.entity.AutoDefenceEntity)
+                && client.player.distanceToSqr(v) <= 36.0D) {
+            return v.getId();
+        }
+        return -1;
     }
 
     /**

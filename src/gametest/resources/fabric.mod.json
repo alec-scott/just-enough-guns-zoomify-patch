@@ -149,6 +149,8 @@
       "ttv.migami.jeg.gametest.VehicleMissileLockClientGameTest",
       "ttv.migami.jeg.gametest.Lav25HitboxClientGameTest",
       "ttv.migami.jeg.gametest.Lav25ClientGameTest",
+      "ttv.migami.jeg.gametest.VehicleRadioClientGameTest",
+      "ttv.migami.jeg.gametest.VehicleRadioGuardsClientGameTest",
       "ttv.migami.jeg.gametest.BulldozerAudioClientGameTest",
       "ttv.migami.jeg.gametest.BulldozerClientGameTest"
     ]

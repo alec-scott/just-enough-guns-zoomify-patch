@@ -8749,7 +8749,33 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             seat.putString(TAG_SEAT_PASSENGER, assignment.getKey().toString());
             seat.putInt(TAG_SEAT_INDEX, assignment.getValue());
         }
+        // Always saved: a volume or inside/PA choice made before any link is loaded must survive a reload too.
+        output.putString("RadioSourceUrl", this.radioSourceUrl);
+        output.putFloat("RadioVolume", this.radioVolume);
+        output.putBoolean("RadioShuffle", this.radioShuffle);
+        output.putInt("RadioRepeatMode", this.radioRepeatMode);
+        output.putBoolean("RadioPaMode", this.radioPaMode);
         ContainerHelper.saveAllItems(output.child(TAG_ITEMS), this.inventory.getItems());
+    }
+
+    private String radioSourceUrl = "";
+    private float radioVolume = 0.85F;
+    private boolean radioShuffle = false;
+    private int radioRepeatMode = ttv.migami.jeg.vehicle.radio.RadioStatePayload.REPEAT_QUEUE;
+    private boolean radioPaMode = false;
+
+    public String radioSourceUrl() { return this.radioSourceUrl; }
+    public float radioVolume() { return this.radioVolume; }
+    public boolean radioShuffle() { return this.radioShuffle; }
+    public int radioRepeatMode() { return this.radioRepeatMode; }
+    public boolean radioPaMode() { return this.radioPaMode; }
+
+    public void setRadioSettings(String sourceUrl, float volume, boolean shuffle, int repeatMode, boolean paMode) {
+        this.radioSourceUrl = sourceUrl == null ? "" : sourceUrl;
+        this.radioVolume = Mth.clamp(volume, 0.0F, 1.0F);
+        this.radioShuffle = shuffle;
+        this.radioRepeatMode = Math.floorMod(repeatMode, 3);
+        this.radioPaMode = paMode;
     }
 
     @Override
@@ -8795,6 +8821,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         input.read(TAG_PERSISTENT_DATA, CompoundTag.CODEC).ifPresent(this.persistentData::merge);
         this.readSeatAssignments(input);
         this.syncPartDamageFlags();
+        this.radioSourceUrl = input.getStringOr("RadioSourceUrl", "");
+        this.radioVolume = Mth.clamp(input.getFloatOr("RadioVolume", 0.85F), 0.0F, 1.0F);
+        this.radioShuffle = input.getBooleanOr("RadioShuffle", false);
+        this.radioRepeatMode = Math.floorMod(input.getIntOr("RadioRepeatMode", ttv.migami.jeg.vehicle.radio.RadioStatePayload.REPEAT_QUEUE), 3);
+        this.radioPaMode = input.getBooleanOr("RadioPaMode", false);
         input.child(TAG_ITEMS).ifPresent(items -> ContainerHelper.loadAllItems(items, this.inventory.getItems()));
         this.syncSelectedWeaponAmmoState();
     }

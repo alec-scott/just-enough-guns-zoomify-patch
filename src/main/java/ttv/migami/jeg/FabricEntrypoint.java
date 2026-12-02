@@ -84,8 +84,12 @@ public final class FabricEntrypoint implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> FactionEventTicker.onServerTick(new ServerTickEvent.Post(server)));
         ServerTickEvents.END_SERVER_TICK.register(server -> ttv.migami.jeg.vehicle.projectile.DistantTerrainRefresh.onServerTick());
         ServerTickEvents.END_SERVER_TICK.register(ttv.migami.jeg.vehicle.projectile.SecondaryBlasts::onServerTick);
+        ServerTickEvents.END_SERVER_TICK.register(ttv.migami.jeg.vehicle.radio.VehicleRadioManager::onServerTick);
         ttv.migami.jeg.vehicle.support.SupportBunks.register();
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server -> ttv.migami.jeg.vehicle.projectile.SecondaryBlasts.clear());
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            ttv.migami.jeg.vehicle.projectile.SecondaryBlasts.clear();
+            ttv.migami.jeg.vehicle.radio.VehicleRadioManager.shutdown();
+        });
 
         // Bridge commonly used event-style handlers used by shared code.
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -96,6 +100,7 @@ public final class FabricEntrypoint implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             GunEvents.onPlayerLogout(new PlayerEvent.PlayerLoggedOutEvent(handler.player));
             SquadWipeTracker.forget(handler.player);
+            ttv.migami.jeg.vehicle.radio.VehicleRadioManager.onPlayerDisconnect(handler.player);
         });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             LivingIncomingDamageEvent event = new LivingIncomingDamageEvent(entity, source, amount);

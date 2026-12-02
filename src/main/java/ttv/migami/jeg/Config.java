@@ -26,6 +26,8 @@ public final class Config {
     public static final ModConfigSpec.DoubleValue DYNAMIC_CROSSHAIR_DOT_THRESHOLD;
     public static final ModConfigSpec.BooleanValue HIDE_ATTACHMENT_CONFIG_BUTTON;
     public static final ModConfigSpec.StringValue ATTACHMENT_BUTTON_ALIGNMENT;
+    public static final ModConfigSpec.DoubleValue VEHICLE_RADIO_CLIENT_VOLUME;
+    public static final ModConfigSpec.DoubleValue VEHICLE_RADIO_DOPPLER_STRENGTH;
 
     public static final ModConfigSpec.DoubleValue TERROR_PHANTOM_NATURAL_CHANCE;
     public static final ModConfigSpec.DoubleValue TERROR_PHANTOM_MAX_CHANCE;
@@ -88,6 +90,15 @@ public final class Config {
     public static final ModConfigSpec.DoubleValue HELICOPTER_TILT_SINK;
     public static final ModConfigSpec.BooleanValue HELICOPTER_BARREL_ROLLS;
     public static final ModConfigSpec.BooleanValue HELICOPTER_GUN_BREAKS_FOLIAGE;
+    public static final ModConfigSpec.BooleanValue VEHICLE_RADIO_ENABLED;
+    public static final ModConfigSpec.BooleanValue VEHICLE_RADIO_CLIENT_STREAM_ENABLED;
+    public static final ModConfigSpec.IntValue VEHICLE_RADIO_MAX_ACTIVE;
+    public static final ModConfigSpec.IntValue VEHICLE_RADIO_PA_MAX_RANGE;
+    public static final ModConfigSpec.StringValue VEHICLE_RADIO_SPOTIFY_CLIENT_ID;
+    public static final ModConfigSpec.StringValue VEHICLE_RADIO_SPOTIFY_CLIENT_SECRET;
+    public static final ModConfigSpec.StringValue VEHICLE_RADIO_SPOTIFY_TOKEN_ENDPOINT;
+    public static final ModConfigSpec.StringValue VEHICLE_RADIO_YOUTUBE_OAUTH_TOKEN;
+    public static final ModConfigSpec.StringValue VEHICLE_RADIO_YTDLP_PATH;
     public static final ModConfigSpec.IntValue BULLET_LIFETIME_SECONDS;
     public static final ModConfigSpec.BooleanValue UI_SHOW_CROSSHAIR;
     public static final ModConfigSpec.BooleanValue UI_SHOW_HIT_FEEDBACK;
@@ -141,6 +152,12 @@ public final class Config {
         ATTACHMENT_BUTTON_ALIGNMENT = clientBuilder
                 .comment("Attachment-screen button alignment: left or right.")
                 .define("attachmentButtonAlignment", "right");
+        VEHICLE_RADIO_CLIENT_VOLUME = clientBuilder
+                .comment("Client master volume multiplier (0.0 to 1.0) for vehicle radios, scaled on top of the Jukebox/Records slider.")
+                .defineInRange("vehicleRadioVolume", 1.0D, 0.0D, 1.0D);
+        VEHICLE_RADIO_DOPPLER_STRENGTH = clientBuilder
+                .comment("Strength of high-speed exterior flyby Doppler pitch shift on vehicle radios (0.0 = off, 1.0 = natural default).")
+                .defineInRange("vehicleRadioDopplerStrength", 1.0D, 0.0D, 1.5D);
         clientBuilder.pop();
         CLIENT_SPEC = clientBuilder.build();
 
@@ -389,6 +406,36 @@ public final class Config {
         HELICOPTER_GUN_BREAKS_FOLIAGE = serverBuilder
                 .comment("If true, enough rounds from a helicopter's gun break leaves, grass, flowers, crops and glass.")
                 .define("gunBreaksFoliage", true);
+        serverBuilder.pop();
+        serverBuilder.push("radio");
+        VEHICLE_RADIO_ENABLED = serverBuilder
+                .comment("If true, players can stream Spotify, YouTube, SoundCloud, or direct HTTP radio links from vehicles.")
+                .define("enabled", true);
+        VEHICLE_RADIO_CLIENT_STREAM_ENABLED = serverBuilder
+                .comment("If true, Windows players can broadcast live audio directly from their local Spotify desktop app through a vehicle radio.")
+                .define("allowClientAppStream", true);
+        VEHICLE_RADIO_MAX_ACTIVE = serverBuilder
+                .comment("Maximum number of vehicles allowed to stream radio audio simultaneously across the server.")
+                .defineInRange("maxActiveRadios", 6, 1, 32);
+        VEHICLE_RADIO_PA_MAX_RANGE = serverBuilder
+                .comment("Maximum block distance a vehicle's external PA speaker mode can be heard from (cab stereo is capped at 128).")
+                .defineInRange("paMaxRange", 512, 64, 1024);
+        VEHICLE_RADIO_SPOTIFY_CLIENT_ID = serverBuilder
+                .comment("Optional Spotify Developer Client ID for full paginated playlist resolution and ISRC matching. Leave blank to use the built-in embed fallback.")
+                .define("spotifyClientId", "");
+        VEHICLE_RADIO_SPOTIFY_CLIENT_SECRET = serverBuilder
+                .comment("Optional Spotify Developer Client Secret paired with spotifyClientId.")
+                .define("spotifyClientSecret", "");
+        VEHICLE_RADIO_SPOTIFY_TOKEN_ENDPOINT = serverBuilder
+                .comment("Optional custom anonymous Spotify token endpoint URL (returns JSON with accessToken) for editorial playlists.")
+                .define("spotifyTokenEndpoint", "");
+        VEHICLE_RADIO_YOUTUBE_OAUTH_TOKEN = serverBuilder
+                .comment("Optional YouTube OAuth2 refresh token for LavaPlayer's TV client if YouTube demands login on this server IP.")
+                .define("youtubeOauthRefreshToken", "");
+        VEHICLE_RADIO_YTDLP_PATH = serverBuilder
+                .comment("Executable name or full path of a yt-dlp the server admin installed, used as a fallback when YouTube "
+                        + "rotates player ciphers. Blank (the default) turns the fallback off. Nothing is ever downloaded.")
+                .define("ytdlpPath", "");
         serverBuilder.pop();
         serverBuilder.pop();
 
