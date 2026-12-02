@@ -54,6 +54,7 @@
       "ttv.migami.jeg.gametest.Hpj11ClientGameTest",
       "ttv.migami.jeg.gametest.SentryClientGameTest",
       "ttv.migami.jeg.gametest.SentryWallClientGameTest",
+      "ttv.migami.jeg.gametest.DefenceBlockSafetyClientGameTest",
       "ttv.migami.jeg.gametest.VehicleGunReachClientGameTest",
       "ttv.migami.jeg.gametest.GroundVehicleSoundClientGameTest",
       "ttv.migami.jeg.gametest.ArmourNightLightsClientGameTest",
@@ -146,6 +147,8 @@
       "ttv.migami.jeg.gametest.MultiplayerGunAudioClientGameTest",
       "ttv.migami.jeg.gametest.VehicleServerCostClientGameTest",
       "ttv.migami.jeg.gametest.VehicleMissileLockClientGameTest",
+      "ttv.migami.jeg.gametest.Lav25HitboxClientGameTest",
+      "ttv.migami.jeg.gametest.Lav25ClientGameTest",
       "ttv.migami.jeg.gametest.BulldozerAudioClientGameTest",
       "ttv.migami.jeg.gametest.BulldozerClientGameTest"
     ]

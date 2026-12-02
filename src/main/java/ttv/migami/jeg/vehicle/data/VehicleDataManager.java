@@ -365,7 +365,13 @@ public final class VehicleDataManager {
         if (object.has("steer")) {
             GsonHelper.getAsJsonArray(object, "steer").forEach(bone -> steer.add(bone.getAsString()));
         }
-        return new WheelInfo(List.copyOf(roll), List.copyOf(steer), getFloat(object, "wheelbase", 2.5F));
+        java.util.Map<String, Float> ratio = new java.util.HashMap<>();
+        if (object.has("steer_ratio")) {
+            for (var entry : GsonHelper.getAsJsonObject(object, "steer_ratio").entrySet()) {
+                ratio.put(entry.getKey(), entry.getValue().getAsFloat());
+            }
+        }
+        return new WheelInfo(List.copyOf(roll), List.copyOf(steer), getFloat(object, "wheelbase", 2.5F), java.util.Map.copyOf(ratio));
     }
 
     /** A fixed-wing aircraft's own flight settings ("aircraft"; AircraftInfo), or the A-10's when absent. */

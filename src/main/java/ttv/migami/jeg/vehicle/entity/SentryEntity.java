@@ -13,7 +13,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.Reference;
+import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.init.ModSounds;
+import ttv.migami.jeg.vehicle.data.subdata.VehicleWeaponInfo;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
@@ -45,6 +47,12 @@ public final class SentryEntity extends AutoDefenceEntity {
             return 0;
         }
         return 1;
+    }
+
+    /** Its rounds break no blocks, on automatic or manned: it guards a base's torches and garden. */
+    @Override
+    protected void configureVehicleRound(BulletEntity bullet, VehicleWeaponInfo weapon) {
+        bullet.setNoBlockDamage();
     }
 
     @Override

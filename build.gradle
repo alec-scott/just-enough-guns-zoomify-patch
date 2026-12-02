@@ -67,10 +67,12 @@ fabricApi {
 // tests), for trying changes by hand in build/run/packClient. Build a world first (AircraftSandboxSetup), then:
 // ./gradlew runPackClient -PwithPack -Pminecraft_version=26.1.2 -Pfabric_version=0.155.3+26.1.2 -Ploader_version=0.20.1 --args="--quickPlaySingleplayer AircraftTest"
 // It fetches the same shader pack and resource packs as the pack game tests and switches them on.
-// The pack ships three shader packs; the user plays with Photon (their Prism instances' iris.properties), so that is the
-// default. -PpackShaders=reimagined or =unbound picks one of the Complementary packs instead; =photonYftm the pack's
-// Photon fork (github.com/Marco-Cigna/photon, entity shadows off by default). Its file name is the same in every release
-// (Iris keys settings to it): delete build/run/packClient/shaderpacks/photon-yftm.zip to fetch a newer one.
+// The pack ships three shader packs; the user plays with Photon (their Prism instances' iris.properties), and the pack's
+// Photon is the user's fork (github.com/Marco-Cigna/photon, entity shadows off by default, the Voxy translucent fix), so
+// that is the default (since 2026-12-02: stock 1.3b hid the A-10's nozzle glow over Voxy terrain, a fault players never
+// see). -PpackShaders=photon picks stock Photon 1.3b; =reimagined or =unbound one of the Complementary packs. The fork's
+// file name is the same in every release (Iris keys settings to it): delete build/run/packClient/shaderpacks/photon-yftm.zip
+// to fetch a newer one.
 def packShaderPacks = [
         photon    : ["photon_v1.3b.zip",
                      "https://cdn.modrinth.com/data/lLqFfGNs/versions/gUv7fBPN/photon_v1.3b.zip"],
@@ -81,7 +83,7 @@ def packShaderPacks = [
         unbound   : ["ComplementaryUnbound_r5.9.3.zip",
                      "https://cdn.modrinth.com/data/R6NEzAwj/versions/B1kyfoUZ/ComplementaryUnbound_r5.9.3.zip"]
 ]
-def packShadersChoice = (project.findProperty("packShaders") ?: "photon").toString()
+def packShadersChoice = (project.findProperty("packShaders") ?: "photonYftm").toString()
 if (!packShaderPacks.containsKey(packShadersChoice)) {
     throw new GradleException("-PpackShaders must be one of " + packShaderPacks.keySet() + ", not " + packShadersChoice)
 }
@@ -100,27 +102,54 @@ loom {
             runDir = "build/run/packClient"
             ideConfigGenerated = false
         }
+        packClient2 {
+            client()
+            name = "Pack Client 2"
+            source sourceSets.gametest
+            runDir = "build/run/packClient2"
+            programArgs "--username", "Player2"
+            ideConfigGenerated = false
+        }
     }
 }
-tasks.matching { it.name == "runPackClient" }.configureEach {
+tasks.matching { it.name in ["runPackClient", "runPackClient2"] }.configureEach {
+    def isSecond = it.name == "runPackClient2"
     doFirst {
-        def runDir = file("build/run/packClient")
-        def fetch = { File target, String url ->
+        def primaryDir = file("build/run/packClient")
+        def runDir = isSecond ? file("build/run/packClient2") : primaryDir
+        def fetch = { File target, String url, File cached ->
             if (!target.exists()) {
                 target.parentFile.mkdirs()
-                new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
+                if (cached != null && cached.exists()) {
+                    target.bytes = cached.bytes
+                } else {
+                    new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
+                }
             }
         }
         def (shaderName, shaderUrl) = packShaderPack
-        fetch(new File(runDir, "shaderpacks/" + shaderName), shaderUrl)
-        packResourcePacks.each { name, url -> fetch(new File(runDir, "resourcepacks/" + name), url) }
+        fetch(new File(runDir, "shaderpacks/" + shaderName), shaderUrl,
+                isSecond ? new File(primaryDir, "shaderpacks/" + shaderName) : null)
+        packResourcePacks.each { name, url ->
+            fetch(new File(runDir, "resourcepacks/" + name), url,
+                    isSecond ? new File(primaryDir, "resourcepacks/" + name) : null)
+        }
+        if (isSecond) {
+            def opts2 = new File(runDir, "options.txt")
+            def opts1 = new File(primaryDir, "options.txt")
+            if (!opts2.exists() && opts1.exists()) {
+                opts2.parentFile.mkdirs()
+                opts2.text = opts1.text
+            }
+        }
         // Shaders on with the pack's shader pack, and the resource packs on, keeping whatever else was set in game.
         def setLines = { File file, String separator, Map<String, String> values ->
             def lines = file.exists() ? file.readLines().findAll { line -> !values.keySet().any { line.startsWith(it + separator) } } : []
             file.parentFile.mkdirs()
             file.text = (lines + values.collect { key, value -> key + separator + value }).join(System.lineSeparator()) + System.lineSeparator()
         }
-        setLines(new File(runDir, "config/iris.properties"), "=", [enableShaders: "true", shaderPack: shaderName])
+        def shadersEnabled = !(project.findProperty("packExclude") ?: "").toString().split(",").collect { it.trim() }.contains("shaders")
+        setLines(new File(runDir, "config/iris.properties"), "=", [enableShaders: shadersEnabled.toString(), shaderPack: shaderName])
         def shaderSettings = file("src/gametest/resources/pack-config/shaderpacks/" + shaderName + ".txt")
         if (shaderSettings.exists()) {
             new File(runDir, "shaderpacks/" + shaderName + ".txt").text = shaderSettings.text
@@ -139,6 +168,10 @@ tasks.matching { it.name == "runPackClient" }.configureEach {
         setLines(new File(runDir, "options.txt"), ":",
                 [resourcePacks: "[\"vanilla\",\"fabric\"," + packResourcePacks.keySet().collect { "\"file/" + it + "\"" }.join(",") + "]"])
     }
+}
+// Pack clients run in build/run/packClient(2), not clientGameTest — don't wipe clientGameTest while a test is running.
+tasks.matching { it.name == "deleteGameTestRunDir" }.configureEach {
+    onlyIf { gradle.startParameter.taskNames.any { it.contains("GameTest") } }
 }
 
 // Let an AI agent play the pack client: -PwithMcp adds mcpfabric (https://github.com/denfry/mcpfabric), which serves

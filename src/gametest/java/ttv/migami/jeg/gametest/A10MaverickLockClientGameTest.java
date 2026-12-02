@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.init.ModEntities;
+import ttv.migami.jeg.vehicle.client.MaverickLockTone;
 import ttv.migami.jeg.vehicle.client.overlay.VehicleHudOverlay;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
@@ -125,7 +126,9 @@ public class A10MaverickLockClientGameTest implements FabricClientGameTest {
             LOG.info("[a10-lock] tank: {}", tankInfo);
             float healthBefore = this.health(server, tank[0]);
             Vec3[] tankCentreNow = {server.computeOnServer(s -> VehicleEntity.holdLockCentre(s.overworld().getEntity(tank[0])))};
+            context.runOnClient(mc -> MaverickLockTone.resetLog());
             Run run = this.shoot(context, server, tick -> tick < 28 ? tankCentre : AWAY, 400, 200, tick -> { }, true);
+            this.checkTones(context, report, failures, "AGM-65", 20, true);
             float healthAfter = this.health(server, tank[0]);
             // Round 2: the tank is beyond the client's tracking range (224 blocks for a ground vehicle), yet the ring and the range
             // are drawn: at the centre the server syncs.
@@ -147,7 +150,9 @@ public class A10MaverickLockClientGameTest implements FabricClientGameTest {
 
             // 2. Let go at half a second: nothing leaves, the count is gone.
             tank[0] = this.respawnTank(server, tank[0], 0.5D, TANK_Z);
+            context.runOnClient(mc -> MaverickLockTone.resetLog());
             run = this.shoot(context, server, tick -> tankCentre, 10, 60, tick -> { }, false);
+            this.checkTones(context, report, failures, "let go at 0.5 s", 10, false);
             report.append(String.format(Locale.ROOT, "let go at 10 ticks: missiles %d, progress after %d%n", run.missiles, run.progressAfterRelease));
             check(run.missiles == 0, "a missile left although fire was let go at 0.5 s", failures);
             check(run.progressAfterRelease == 0, "the lock count should be gone after letting go, it is " + run.progressAfterRelease, failures);
@@ -252,6 +257,20 @@ public class A10MaverickLockClientGameTest implements FabricClientGameTest {
             run = this.shoot(context, server, tick -> tankCentre, 100, 140, tick -> { }, false);
             report.append(String.format(Locale.ROOT, "fire held 100 ticks: %d missile(s)%n", run.missiles));
             check(run.missiles == 1, "fire held for 5 s must launch exactly one missile, it launched " + run.missiles, failures);
+
+            // 8. The tones do not need the HUD: F1 on, the same lock, the same beeps and steady tone.
+            context.waitTicks(200);
+            try {
+                context.runOnClient(mc -> {
+                    mc.options.hideGui = true;
+                    MaverickLockTone.resetLog();
+                });
+                tank[0] = this.respawnTank(server, tank[0], 0.5D, TANK_Z);
+                this.shoot(context, server, tick -> tankCentre, 400, 120, tick -> { }, true);
+                this.checkTones(context, report, failures, "HUD hidden", 20, true);
+            } finally {
+                context.runOnClient(mc -> mc.options.hideGui = false);
+            }
         }
         LOG.info("{}", report);
         if (failures.length() > 0) {
@@ -260,6 +279,38 @@ public class A10MaverickLockClientGameTest implements FabricClientGameTest {
     }
 
     // ---- Helpers.
+
+    /**
+     * The tones the pilot's client played since the log was reset: beeps start with the lock, each gap no longer than the
+     * one before and the last clearly shorter than the first (they quicken), none after fire is let go (a lock that never
+     * completes ends within the lock's own length), and the steady tone starts once and is off again when the missile has
+     * left. {@code locks}: whether the lock completes in this scene.
+     */
+    private void checkTones(ClientGameTestContext context, StringBuilder report, StringBuilder failures, String scene, int needed, boolean locks) {
+        long[] beeps = context.computeOnClient(mc -> MaverickLockTone.beepTicks());
+        int starts = context.computeOnClient(mc -> MaverickLockTone.lockedToneStarts());
+        boolean active = context.computeOnClient(mc -> MaverickLockTone.lockedToneActive());
+        StringBuilder gaps = new StringBuilder();
+        boolean quickening = true;
+        for (int i = 1; i < beeps.length; i++) {
+            long gap = beeps[i] - beeps[i - 1];
+            gaps.append(gap).append(' ');
+            quickening &= i == 1 || gap <= beeps[i - 1] - beeps[i - 2];
+        }
+        report.append(String.format(Locale.ROOT, "tones, %s: %d beeps (gaps in ticks: %s), steady tone started %d times, playing now %s%n",
+                scene, beeps.length, gaps.toString().trim(), starts, active));
+        check(beeps.length >= 1, scene + ": no beep sounded when the lock began", failures);
+        if (locks) {
+            check(beeps.length >= 4 && beeps.length <= 8, scene + ": a " + needed + "-tick lock should beep 4 to 8 times, it beeped " + beeps.length, failures);
+            check(quickening && beeps.length >= 3 && beeps[beeps.length - 1] - beeps[beeps.length - 2] < beeps[1] - beeps[0],
+                    scene + ": the beeps should come quicker as the lock builds (gaps " + gaps.toString().trim() + ")", failures);
+            check(starts == 1, scene + ": the steady tone should start once at the lock, it started " + starts + " times", failures);
+            check(!active, scene + ": the steady tone is still playing after the missile left", failures);
+        } else {
+            check(beeps.length >= 1 && beeps.length <= 3 && beeps[beeps.length - 1] - beeps[0] <= needed + 2, scene + ": beeps went on after fire was let go (" + gaps.toString().trim() + ")", failures);
+            check(starts == 0 && !active, scene + ": the steady tone played although the lock never completed", failures);
+        }
+    }
 
     private String selectedWeapon(ClientGameTestContext context) {
         return context.computeOnClient(mc -> vehicle(mc) == null || vehicle(mc).selectedVehicleWeaponId(mc.player) == null ? "none"

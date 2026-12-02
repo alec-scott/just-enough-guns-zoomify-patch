@@ -90,6 +90,8 @@ public class Mi28GunnerAimClientGameTest implements FabricClientGameTest {
             this.fire(context, server, shots, report, "level", 0.0F);
             this.fire(context, server, shots, report, "nose-down-25", 25.0F);
             this.fire(context, server, shots, report, "nose-up-20", -20.0F);
+            this.fireThirdPerson(context, server, shots, report);
+            context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
             // Pylon weapons are bolted to the wings: with the gunner (and chin turret) looking 35 degrees off the nose,
             // every pylon muzzle must stay where the data puts it in hull space; only the chin gun swings round.
@@ -172,6 +174,70 @@ public class Mi28GunnerAimClientGameTest implements FabricClientGameTest {
         context.takeScreenshot("mi28_boresight_" + label);
         context.getInput().releaseKey(options -> options.keyUse);
         context.waitTicks(5);
+    }
+
+    /**
+     * The gunner aims and fires from the chase camera (F5) too (the user, 2026-12-02): the camera must orbit with their
+     * view, not stay locked behind the airframe looking down the nose, and the rounds must fly the way they look.
+     */
+    private void fireThirdPerson(ClientGameTestContext context, TestServerContext server, List<Shot> shots, StringBuilder report) {
+        // The three first-person bursts empty the belt and the hold's 64 rounds: refill and reload (5 s).
+        server.runOnServer(minecraftServer -> {
+            for (Entity entity : minecraftServer.overworld().getAllEntities()) {
+                if (entity instanceof VehicleEntity vehicle) {
+                    vehicle.vehicleInventory().setItem(0, new ItemStack(BuiltInRegistries.ITEM.getValue(Reference.id("rifle_ammo")), 64));
+                }
+            }
+        });
+        context.waitTicks(2);
+        context.getInput().pressKey(KeyBindings.RELOAD);
+        context.waitTicks(130);
+        context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        for (int tick = 0; tick < 5; tick++) {
+            this.pose(context, server, 0.0F);
+            context.waitTick();
+        }
+        synchronized (shots) {
+            shots.clear();
+        }
+        context.getInput().holdKey(options -> options.keyAttack);
+        for (int tick = 0; tick < VehicleEntity.ROTARY_GUN_SPOOL_TICKS + 12; tick++) {
+            this.pose(context, server, 0.0F);
+            if (tick == 20) {
+                context.takeScreenshot("mi28_gunner_third_person");
+            }
+            context.waitTick();
+        }
+        context.getInput().releaseKey(options -> options.keyAttack);
+        this.pose(context, server, 0.0F);
+        context.waitTicks(1);
+        float vehicleYaw = context.computeOnClient(mc -> vehicle(mc).getYRot());
+        float cameraYaw = context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot());
+        float cameraPitch = context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().xRot());
+        context.waitTicks(5);
+        List<Shot> fired;
+        synchronized (shots) {
+            fired = new ArrayList<>(shots);
+        }
+        if (fired.isEmpty()) {
+            throw new AssertionError("No MI-28 rounds fired from the chase camera");
+        }
+        float cameraOff = net.minecraft.util.Mth.wrapDegrees(cameraYaw - vehicleYaw);
+        report.append(String.format("third-person: camera yaw off nose=%.1f pitch=%.1f (gunner looks %.1f, %.1f) shots=%d%n",
+                cameraOff, cameraPitch, LOOK_YAW, LOOK_PITCH, fired.size()));
+        if (Math.abs(cameraOff - LOOK_YAW) > 1.0F || Math.abs(cameraPitch - LOOK_PITCH) > 1.0F) {
+            throw new AssertionError("The gunner's chase camera must turn with their view: camera yaw " + cameraOff
+                    + " deg off the nose, pitch " + cameraPitch + "; gunner " + LOOK_YAW + ", " + LOOK_PITCH);
+        }
+        for (Shot shot : fired) {
+            Vec3 v = shot.velocity();
+            // Heading of the round off the nose (Minecraft yaw: -atan2(x, z)).
+            float heading = net.minecraft.util.Mth.wrapDegrees((float) Math.toDegrees(-Math.atan2(v.x, v.z)) - vehicleYaw);
+            report.append(String.format("   third-person round heading off nose=%.1f%n", heading));
+            if (Math.abs(heading - LOOK_YAW) > 8.0F) {
+                throw new AssertionError("A chase-camera round flew " + heading + " deg off the nose; the gunner aimed " + LOOK_YAW);
+            }
+        }
     }
 
     /** Holds the gunner's view and the hull pitch in place on both sides each tick. */

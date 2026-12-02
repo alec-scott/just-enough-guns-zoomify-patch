@@ -81,7 +81,8 @@ public class GrenadeEntity extends TimedThrowableItemProjectile {
         float visualPower = Math.max(1.2F, this.explosionPower * 0.5F);
         ServerLevel serverLevel = (ServerLevel) this.level();
         // The realistic blast, not the classic JEG burst (the user's review, 2026-11-18).
-        ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode(serverLevel, this, null, this.position(), visualPower, false, interaction);
+        ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode(serverLevel, this, null, this.position(), visualPower, false, interaction,
+                this.getDeltaMovement());
         this.applyBalancedBlastDamage();
         this.igniteNearby();
     }

@@ -14,10 +14,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.Config;
+import ttv.migami.jeg.init.ModTags;
 
 /**
  * A helicopter's gun tears up what is flimsy: enough rounds strip leaves and glass, and cut through grass, flowers, crops and
- * the like. Anything sturdier stops the check, so rounds do not chew through walls to reach what is behind them.
+ * the like (the tag jeg:vehicle_gun_cuts; torches, lanterns, rails and the rest of what people build are not in it).
+ * Anything sturdier stops the check, so rounds do not chew through walls to reach what is behind them. A round with
+ * {@code BulletEntity#setNoBlockDamage} (the sentry's, the HPJ-11's) never gets here.
  */
 public final class VehicleGunBlockDamage {
     private static final double STEP = 0.5D;
@@ -80,7 +83,9 @@ public final class VehicleGunBlockDamage {
         if (state.is(BlockTags.LEAVES) || state.is(BlockTags.IMPERMEABLE)) {
             return hardness <= MAX_LEAF_OR_GLASS_HARDNESS;
         }
-        return hardness <= MAX_PLANT_HARDNESS && state.getCollisionShape(level, position).isEmpty();
+        // Plants only (data/jeg/tags/block/vehicle_gun_cuts.json): a torch, lantern, rail, redstone, button or carpet is
+        // as soft and as open but is somebody's work, not growth.
+        return state.is(ModTags.Blocks.VEHICLE_GUN_CUTS) && hardness <= MAX_PLANT_HARDNESS && state.getCollisionShape(level, position).isEmpty();
     }
 
     private static void hit(ServerLevel level, BlockPos position, BlockState state, Entity owner, Entity bullet) {

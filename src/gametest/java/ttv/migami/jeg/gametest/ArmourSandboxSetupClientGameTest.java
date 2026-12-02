@@ -86,7 +86,7 @@ public class ArmourSandboxSetupClientGameTest implements FabricClientGameTest {
         Object[][] row = {
                 {ModEntities.MK42.get(), -70}, {ModEntities.BL132.get(), -56}, {ModEntities.TYPE63.get(), -44},
                 {ModEntities.HOWITZER.get(), -36}, {ModEntities.PLZ05.get(), -24}, {ModEntities.YX100.get(), -10},
-                {ModEntities.BMP2.get(), 4}, {ModEntities.LAV150.get(), 16}, {ModEntities.TRUCK.get(), 30},
+                {ModEntities.BMP2.get(), 4}, {ModEntities.LAV150.get(), 16}, {ModEntities.LAV25.get(), 23}, {ModEntities.TRUCK.get(), 30},
                 {ModEntities.MORTAR.get(), 42}, {ModEntities.TOW.get(), 48}, {ModEntities.HPJ11.get(), 54}, {ModEntities.SENTRY.get(), 62}};
         StringBuilder report = new StringBuilder();
         for (Object[] entry : row) {

@@ -96,6 +96,9 @@ public final class BallisticProtection {
             case "minigun" -> 3.00F;
             case "vehicle_20mm_cannon" -> 5.20F;
             case "vehicle_30mm_cannon" -> 9.80F;
+            // The M242: below the 2A42 (it is 25 mm), HE bursts on armour.
+            case "vehicle_25mm_cannon" -> 8.60F;
+            case "vehicle_25mm_cannon_he" -> 3.00F;
             // The BMP-2's HE belt: bursts on armour rather than going through it.
             case "vehicle_30mm_cannon_he" -> 3.20F;
             // The HPJ-11's 30 mm (proximity-fuzed): through aircraft and light vehicles, not a tank's front.

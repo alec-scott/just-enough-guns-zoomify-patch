@@ -76,6 +76,9 @@ public final class VehicleMissileEntity extends Entity {
     );
     /** Incendiary warheads: the MI-28 pilot's 9M-120 sets the ground around the blast alight. */
     private static final Set<Identifier> INCENDIARY = Set.of(Reference.id("vehicle_9m120_driver_missile"));
+    /** Anti-tank missiles with a shaped charge: their blast fires a jet straight ahead. */
+    private static final Set<Identifier> SHAPED_CHARGES = Set.of(Reference.id("vehicle_tow_missile"), Reference.id("vehicle_bmp2_missile"),
+            Reference.id("vehicle_9m120_driver_missile"), Reference.id("vehicle_9m120_passenger_missile"));
     private static final double INCENDIARY_RADIUS = 6.5D;
     private static final float INCENDIARY_COVERAGE = 0.55F;
     private static final int INCENDIARY_BURN_SECONDS = 8;
@@ -562,7 +565,10 @@ public final class VehicleMissileEntity extends Entity {
     private void spawnMissileExplosionEffects(ServerLevel serverLevel) {
         float power = this.profile().explosionPower();
         MissileBlastPayload blast = new MissileBlastPayload(this.position(), power, (float) this.profile().blastRadius(),
-                INCENDIARY.contains(this.weaponId), true);
+                INCENDIARY.contains(this.weaponId), true)
+                .moving(this.getDeltaMovement(), SHAPED_CHARGES.contains(this.weaponId) ? MissileBlastPayload.KIND_SHAPED : MissileBlastPayload.KIND_HE)
+                // The Mi-28's Kh-39 shows a slightly smaller shockwave than the A-10's AGM-65G (the user, 2026-12-02); same damage.
+                .withShockScale(Reference.id("vehicle_kh39_missile").equals(this.weaponId) ? 0.85F : 1.0F);
         for (ServerPlayer player : serverLevel.players()) {
             if (player.position().distanceToSqr(this.position()) < BLAST_VISIBLE_RANGE * BLAST_VISIBLE_RANGE
                     && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {

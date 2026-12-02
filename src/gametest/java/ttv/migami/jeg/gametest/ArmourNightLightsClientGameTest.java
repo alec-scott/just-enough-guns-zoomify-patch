@@ -35,7 +35,7 @@ public class ArmourNightLightsClientGameTest implements FabricClientGameTest {
             server.runCommand("gamerule advance_time false");
             server.runCommand("gamemode spectator @a");
             server.runCommand("time set midnight");
-            server.runCommand("tp @a 2.5 -55 -24 0 10");
+            server.runCommand("tp @a 6.5 -55 -30 0 10");
             context.runOnClient(mc -> {
                 mc.options.setCameraType(CameraType.FIRST_PERSON);
                 mc.options.hideGui = true;
@@ -45,7 +45,7 @@ public class ArmourNightLightsClientGameTest implements FabricClientGameTest {
                 var level = s.overworld();
                 Object[][] spawns = {{ModEntities.BMP2.get(), -13.5D, true}, {ModEntities.PLZ05.get(), -5.5D, true},
                         {ModEntities.YX100.get(), 2.5D, true}, {ModEntities.LAV150.get(), 10.5D, true},
-                        {ModEntities.YX100.get(), 18.5D, false}};
+                        {ModEntities.LAV25.get(), 18.5D, true}, {ModEntities.YX100.get(), 26.5D, false}};
                 int[] out = new int[spawns.length];
                 for (int i = 0; i < spawns.length; i++) {
                     @SuppressWarnings("unchecked")
@@ -75,11 +75,11 @@ public class ArmourNightLightsClientGameTest implements FabricClientGameTest {
             context.waitTicks(60);
             context.takeScreenshot("armour_lights_day");
             float[][] day = context.computeOnClient(mc -> this.levels(mc, ids));
-            String[] names = {"BMP-2", "PLZ-05", "YX-100", "LAV-150", "uncrewed YX-100"};
+            String[] names = {"BMP-2", "PLZ-05", "YX-100", "LAV-150", "LAV-25", "uncrewed YX-100"};
             for (int i = 0; i < ids.length; i++) {
                 LOGGER.info(String.format(Locale.ROOT, "[armour-lights] %s: powered %s/%s, beam night %.2f, day %.2f",
                         names[i], night[i][0] > 0, day[i][0] > 0, night[i][1], day[i][1]));
-                boolean crewed = i < 4;
+                boolean crewed = i < 5;
                 if (crewed && (night[i][0] <= 0 || night[i][1] < 0.5F)) failures.append(names[i]).append(": not lit with its beam at night\n");
                 if (!crewed && (night[i][0] > 0 || night[i][1] > 0)) failures.append(names[i]).append(": lit with nobody at the controls\n");
                 if (day[i][1] > 0.01F) failures.append(names[i]).append(": beam on by day\n");

@@ -377,6 +377,28 @@ driver's input being synced, and backing through a turn steers the other way. A 
 one bone (GeckoLib rolls about X before it steers about Y). `Lav150WheelsClientGameTest` pins the roll per block and the
 steer's sign and size.
 
+**An 8x8 steers its front two axles by Ackermann** (the LAV-25, first). One angle for both axles scrubs the second axle's
+tyres at full lock. Add `"steer_ratio": {"<bone>": distance to the turn centre / "wheelbase"}` to the `"wheels"` block:
+the turn centre lies on the line through the rear pair (midway between axles 3 and 4 of a Piranha), `"wheelbase"` is
+the first steered axle's distance to it, and the refit writes both (`design/lav25/refit.py`, `steer_wheelbase` in
+`rig.json`). `WheelInfo.angleFor` gives each bone `atan(ratio x tan(first axle's angle))`; a bone without a ratio turns
+the whole angle, so every other wheeled vehicle is unchanged. The ratio is drawn only: the turning circle comes from
+`engine.steering_speed`, tuned in `Lav25ClientGameTest` to the real 15.5 m (radius 7.75 blocks, measured at a held
+0.15 blocks/tick crawl; steering weakens with speed, so the same lock at 100 km/h turns on a far wider circle).
+
+**Measure a turning circle as arc over angle, at a held speed.** Never `hypot(end - start)` over `yaw difference`: the
+chord is shorter than the arc, and the yaw difference wraps past 180 degrees (the LAV-25's first "7.83" was a 21 m chord
+over 156 degrees, really about 10.9). Sum the per-tick horizontal distance and the unwrapped per-tick yaw change from the
+server entity over at least 180 degrees, after the speed has settled (`Lav25ClientGameTest` pulses the throttle to hold
+the crawl, since the keys are full throttle or none). `ArmourTurningClientGameTest`, `Lav150DriveClientGameTest`,
+`PickupClientGameTest` and `SupportInteriorClientGameTest` still use the chord form (their limits read low).
+
+**A data-configured vehicle opts into fitted shot hitboxes in `VehicleEntity.preciseHitbox()`** (a `switch` on the vehicle
+data id, as `"lav25"`): without it a shot is tested against the entity's whole envelope box, which catches rounds in the
+empty space beside the turret and in a turned hull's empty corners. Pin it as `Lav25HitboxClientGameTest` does: real
+rounds past the turret, past the nose and tail at 45 degrees, and into the turret turned 90 degrees, with the 25 mm, the
+M240 and a 70 mm rocket (the rocket flies BulletEntity's other entity-hit path), each ordinary and as a long-range round.
+
 **Driving bones from code (GeckoLib snapshots).**
 - Translations are in pixels in the authored sense: `setTranslateX(+16)` moves a bone 16 px to the vehicle's left
   (+X). This was checked on the FSV-6's slide-outs with a top-down screenshot. The A-10's fan code negates X inside a
@@ -454,6 +476,22 @@ vehicles, on slower CPUs, or around lit vehicles.
 half under a roof. Without shaders the pictures must match exactly; under Photon they are only logged, because two
 shots with everything off already differ in up to 0.5% of pixels (dithering, and the scene drifting between shots).
 The test also fails if the culling never ran, so a pass can't come from it doing nothing.
+
+**A model's draw cost is its faces (2026-11-29, the LAV-25).** Twelve parked vehicles of one type in view, pack client with
+Photon, `/jegfps 15` (RTX 3080, 1440p), the empty scene 1.9 ms: the LAV-150 (1,821 faces) added 0.70 ms per vehicle, the
+LAV-25 (2,882) 1.07 and the BMP-2 (3,352) 1.28, which is 0.37 to 0.38 ms for every thousand faces whatever the cube or bone
+count (the BMP-2 has 360 bones, the LAV-150 26). Judge a new model by its faces (`uv` keys across all its cubes), and keep
+it within 10% of the LAV-150's frame time before shipping. A game test can't show it (the game-test client is held to
+30 fps, so every type read 30.0); `design/playtest/draw_fps.py` drives `/jegfps` in the pack client, with `maxFps:260`,
+`enableVsync:false` and `inactivityFpsLimit:"minimized"` set in `options.txt`, alternating the types in one scene.
+`design/lav25/refit.py` cuts by face, not only by cube: `cull_cubes` draws the chassis from above and from just under
+the horizon (hull and wheels together so the hull hides what is behind it, the wheels rolled and steered, the doors left
+out because open they show the inside), the turret in rest and at both elevation limits, and deletes every `uv` face that
+no view shows in at least `MIN_PIXELS` pixels (four to a model unit; 24 is a 1.5 unit patch), then any cube left with no
+face. A quad whose texture has see-through texels hides nothing behind it. Recognisable small parts (muzzle brake, lamps,
+exhaust) keep their faces. That took the LAV-25 from 2,894 faces to 2,004 and its twelve-vehicle frame from 15.0 to
+10.7 ms (LAV-150: 9.75); the picture changes by under 0.7% of a view's pixels, all hairlines. The LODs use a size floor
+(3 units for LOD 1, 8 for LOD 2, wheels cut to their tyre plates); the LAV-150's are as thin.
 
 **Redrawing the model in a layer: draw the children too.** In GeckoLib 5.5 `GeoBone.render` draws only that bone's own
 cubes; its children come from `renderChildren`, and vehicle models keep their cubes in child bones under an empty root.
@@ -542,8 +580,10 @@ physically; parts that stop working when hit.
     weapon's profile, in range, inside the lock cone, not hidden by smoke and not behind a block
     (`canSeeMissileTarget`). A new seeker rule must go into that re-validation too, or a held lock outlives it by up
     to 3 ticks (`VehicleMissileLockClientGameTest` drops a lock with a wall and with smoke on the tick after a search).
-  - *Hold-fire lock* (the A-10's Mavericks, `VehicleMissileProfile#holdLockTicks`; 2026-11-30): with fire held and neither
-    the seek key nor the pod on the target, `VehicleEntity.holdLockAllowsLaunch` builds the lock on what the mark is on
+  - *Hold-fire lock* (the A-10's Mavericks, `VehicleMissileProfile#holdLockTicks`; 2026-11-30): with fire held and the
+    seek key not held, `VehicleEntity.holdLockAllowsLaunch` builds the lock on what the mark is on (from the cockpit the
+    view; zoomed into the targeting pod, the pod's crosshair point, since 2026-12-02: before, the pod fired at once and
+    steered the missile after launch; a pod lock is fire-and-forget like any other)
     (the seeker's cone, range, cover rules and 4-tick search; `heldTarget` re-validates it every tick, so one rule serves
     both locks), or on the ground point under the mark when nothing is, and lets the missile go when the count is
     complete; the lock builds beside the weapon's fire interval, and the missile is `setFireAndForget` (it follows its
@@ -928,6 +968,15 @@ a world heading, so in a turn the cockpit swung round a fixed view, and letting 
 it eases back over about a fifth of a second. This applies to every helicopter's driver seat with a pinned view
 (sensitivity 0, fixed camera). Jets keep their own free look: their view rolls with the hull.
 
+### A gunner's chase camera (2026-12-02)
+
+In an aircraft's F5 view the camera sits behind the airframe and follows its heading, which suits the pilot, whose
+mouse is the stick. A gunner aims with the mouse, and the aim point is taken from the camera, so the Mi-28's copilot
+could neither see where the gun pointed nor hit it: every round went where the nose pointed. Now every seat that isn't
+the pilot's and has a weapon orbits the chase camera with the player's view, as free look does
+(`VehicleCameraHandler.isGunnerChaseCamera`). The reversed F5 view is still the tail camera. A new aircraft with a gunner
+needs nothing extra; check its gunner in F5 (`Mi28GunnerAimClientGameTest` third-person pass).
+
 ### Light from lamps on long faces
 
 A vehicle's lamps light it by drawing it again, washed, with the light worked out at each face's corners. A long
@@ -1076,6 +1125,13 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
 
 ### Weapons
 
+- **Which blocks a vehicle gun breaks** (2026-12-01). A vehicle round cuts only plants on its way: `VehicleGunBlockDamage.isFlimsy`
+  requires the block tag `jeg:vehicle_gun_cuts` (vanilla flowers, saplings, crops, replaceable, cave vines and a few more).
+  Add a plant there; never loosen the test to "soft and open", which also takes torches, rails and redstone. A round that stops
+  right on a block still follows the tier table (`bulletproof_tier_*`), as a hand-held gun's does. A base defence (the sentry, the
+  HPJ-11) breaks nothing: set `bullet.setNoBlockDamage()` in the entity's `configureVehicleRound`, which both the manned and the
+  unmanned fire paths call. A test of "did the gun fire" must count rounds in flight, not reports: helicopter guns and the HPJ-11
+  are heard through a firing loop (`DefenceBlockSafetyClientGameTest`).
 - **A helicopter's crew-served guns are heard as what they are.** Every helicopter gun plays the minigun loop unless
   the vehicle names a report for it (`ownGunReport`). The CH-47's M240 door guns use `VehicleGunReports.DOOR_GUN` (a
   real 7.62 mm Negev's report, shot by shot), and with that they also fire the long-range rounds the ground guns do.
@@ -1139,6 +1195,12 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
 - **Lift a dismount point 0.1 off the ground.** Hulls sit a few hundredths into the ground, so a dismount point at the
   hull's own height overlaps the block below and is refused; the player then lands on the roof (the BMP-2's rear-door
   exit, first try).
+- **Give each seat its own dismount spot** (`"dismount"` in the seat): hull seats at the back doors, crew by their
+  hatches, on the side nearest the seat, and spread out so riders don't land on each other. When a spot is blocked or
+  can't be reached from the seat in a straight line (it's behind a wall), `getDismountLocationForPassenger` tries the
+  other seats' spots, nearest first, then the sides, then vanilla's roof spot. Until 2026-12-02 the dismount key dropped the
+  seat before the rider left (`forgetSeatAssignment` before `stopRiding`), so every seat used seat 0's spot; check
+  each seat's exit in the play-test (the LAV-25 is the worked example).
 - **Hatch seats ride the turret** (`seatRidesTurret(seat)`): their data position is in hull coordinates with the turret
   straight ahead, and turns with it. Put an open hatch's eye clear above what is in front of it: the PLZ-05's roof
   gunner first sat 0.07 blocks above the receiver, which filled the view.
@@ -1321,6 +1383,11 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   for real, leave the drawn version out under shaders (`ShaderPacks.inUse()`; spots light the ground through
   `LambDynamicLightsCompat`), as `VehicleLightsLayer` does for the pool. Check every light at night from outside with
   the user's shader pack: Photon by default (`-PpackShaders`), with their options from `pack-config/shaderpacks/`.
+- **`RenderTypes.lightning()` fades are lost under Photon.** A quad that fades only by vertex colour or alpha in the
+  lightning pass draws as a flat bar under Photon, and it culls back faces there, so a mirrored half wound the other
+  way disappears: the blast flash's lens streak showed as a one-sided grey bar across the sky (2026-12-02). Wind every
+  quad the same way, fade to black as well as to clear, and leave purely decorative glare out under shaders
+  (`ShaderPacks.inUse()`). The missile trail glow and the impact markers use the same pass: check them under Photon.
 - **Only white lamps light the world.** World light has no colour: vanilla's is warm and a shader pack tints all block
   light one colour, so the AH-6's red and green position lights lit the ground yellow-orange under Photon
   (2026-11-26). `AircraftLights.addLampSpots` passes only near-white lamps (`whiteLamp`) to LambDynamicLights; a
@@ -1359,6 +1426,12 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   the median and 99th-percentile frame time. Set `inactivityFpsLimit:"minimized"`, `maxFps:260` and
   `enableVsync:false` in `build/run/packClient/options.txt` first: mcpfabric's input doesn't count as a player's, so
   the game drops to 30 fps as if AFK.
+- **An enclosed driver's first-person camera is the seat's `zoom_camera` with `use_fixed_camera_pos`, not the seat.** Changing
+  the seat's height moved nothing (2026-11-29, the LAV-25): the camera copied from the LAV-150's draft sat inside the hull and
+  saw the glacis's black back. Put it where a head-out driver's eyes are (the LAV-25's is 0.3 above the roof over the hatch);
+  find the roof height at the seat from the model's `up` faces, and a turret seat's from the barrel (`"transform": "barrel"`,
+  the offsets relative to the trunnion). `/reload` re-reads the vehicle data (edit `build/resources/main` too, then summon
+  a new vehicle); `control.look` pins the view until the next look.
 - **Moving a bone about Y or Z: mind GeckoLib's mirrored X.** The model's +X (the pilot's right) is -X in the
   frame bones turn in, so a rotation about X keeps its sign but one about Y or Z is reversed: the bush plane's rudder
   turns into a right turn with a *negative* `setRotY`. Drive control surfaces from the attitude rates every client sees

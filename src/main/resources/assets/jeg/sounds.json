@@ -1449,6 +1449,24 @@
       }
     ]
   },
+  "vehicle.a10.maverick_seek_beep": {
+    "subtitle": "subtitle.jeg.vehicle.maverick_seek",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/a10/maverick_seek_beep",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.a10.maverick_lock_tone": {
+    "subtitle": "subtitle.jeg.vehicle.maverick_locked",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/a10/maverick_lock_tone",
+        "stream": false
+      }
+    ]
+  },
   "vehicle.a10.fire_distant": {
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
@@ -2448,6 +2466,110 @@
     "sounds": [
       {
         "name": "jeg:vehicle/yx100/engine"
+      }
+    ]
+  },
+  "vehicle.lav25.engine_idle": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/lav25/engine_idle"
+      }
+    ]
+  },
+  "vehicle.lav25.engine_load": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/lav25/engine_load"
+      }
+    ]
+  },
+  "vehicle.lav25.engine_cab_idle": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/lav25/engine_cab_idle"
+      }
+    ]
+  },
+  "vehicle.lav25.engine_cab": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/lav25/engine_cab"
+      }
+    ]
+  },
+  "vehicle.lav25.engine_distant": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/lav25/engine_distant"
+      }
+    ]
+  },
+  "vehicle.lav25.engine_start": {
+    "subtitle": "subtitle.jeg.vehicle.ground_engine_start",
+    "sounds": [{ "name": "jeg:vehicle/lav25/engine_start", "stream": false }]
+  },
+  "vehicle.lav25.engine_stop": {
+    "subtitle": "subtitle.jeg.vehicle.ground_engine_stop",
+    "sounds": [{ "name": "jeg:vehicle/lav25/engine_stop", "stream": false }]
+  },
+  "vehicle.lav25.engine_start_cab": {
+    "subtitle": "subtitle.jeg.vehicle.ground_engine_start",
+    "sounds": [{ "name": "jeg:vehicle/lav25/engine_start_cab", "stream": false }]
+  },
+  "vehicle.lav25.engine_stop_cab": {
+    "subtitle": "subtitle.jeg.vehicle.ground_engine_stop",
+    "sounds": [{ "name": "jeg:vehicle/lav25/engine_stop_cab", "stream": false }]
+  },
+  "vehicle.gun.25mm.fire": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/25mm/fire"
+      }
+    ]
+  },
+  "vehicle.gun.25mm.fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/25mm/fire_distant"
+      }
+    ]
+  },
+  "vehicle.gun.25mm.fire_interior": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/25mm/fire_interior"
+      }
+    ]
+  },
+  "vehicle.gun.m240.fire": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/m240/fire"
+      }
+    ]
+  },
+  "vehicle.gun.m240.fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/m240/fire_distant"
+      }
+    ]
+  },
+  "vehicle.gun.m240.fire_interior": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/m240/fire_interior"
       }
     ]
   },

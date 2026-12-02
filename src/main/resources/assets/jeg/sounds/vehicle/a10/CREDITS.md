@@ -27,6 +27,8 @@ looped or cut as described. The original recordings remain the work of their aut
   **oldestmillennial**, Freesound sound **538213**, https://freesound.org/people/oldestmillennial/sounds/538213/
   (**Creative Commons Attribution 3.0**, https://creativecommons.org/licenses/by/3.0/ ). Short squeals pitched down for
   the bigger wheels, two to a landing, over the gear's lock clunk (425273) and a scrub of tyres on tarmac (591079).
+- `maverick_seek_beep.ogg`, `maverick_lock_tone.ogg`: synthesised sine tones (no recording), made by
+  `design/a10/sound/make_maverick_tones.py`; the numbers are in that script. Project work, no third-party terms.
 - `fire.ogg` (the gun): from Superb Warfare (SBW); the original SBW attribution and CC BY-NC-SA 3.0 terms apply as
   documented in the project README. `gun_stop.ogg` is its last half second with an echo made from it.
 - `gun_reload_start.ogg` and `gun_reload_end.ogg`: the GAU-8 reloading, mixed from this mod's own reload sounds

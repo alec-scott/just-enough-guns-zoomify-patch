@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import ttv.migami.jeg.init.ModMenuTypes;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
+@org.anti_ad.mc.ipn.api.IPNIgnore
 public final class VehicleMenu extends AbstractContainerMenu {
     /**
      * What the client needs to build the menu: the hold's size and the bay feeding a vehicle's tool

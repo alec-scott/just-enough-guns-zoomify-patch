@@ -27,6 +27,8 @@ import ttv.migami.jeg.vehicle.client.VehicleInputHandler;
 import ttv.migami.jeg.vehicle.client.overlay.HudKit;
 import ttv.migami.jeg.vehicle.menu.VehicleMenu;
 
+/** A vehicle's hold is an ammo rack: the pack's Inventory Profiles Next buttons (sort, move all) are left off it, as off the support screens. */
+@org.anti_ad.mc.ipn.api.IPNIgnore
 public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
     private static final int TEXTURE_X_OFFSET = 8;
 

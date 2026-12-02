@@ -352,6 +352,14 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 float lid = HatchState.open(vehicle, vehicle.passengerForSeat(5) != null, partialTick) * 110.0F * Mth.DEG_TO_RAD;
                 swingAboutHingeZ(snapshots, "turret_hatch_left", lid, -5.1F, 41.82F, -10.2F, 42.3F);
             }
+            case "lav25" -> {
+                updateTurret(vehicle, partialTick, snapshots, -8.0F, 60.0F);
+                // The rear clamshell doors swing open on their outer hinges while someone boards or leaves (the pivots and
+                // hinges are model px of design/lav25/rig.json: the door bones' pivot sits on the hull's centre line).
+                float doors = VehicleDoors.open(vehicle, vehicle.getPassengers().size(), partialTick) * 100.0F * Mth.DEG_TO_RAD;
+                swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.8F, -16.3F, 45.6F);
+                swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.8F, 16.3F, 45.6F);
+            }
             case "mi28" -> {
                 updateTurret(vehicle, partialTick, snapshots, -70.0F, 30.0F);
                 updateHelicopterRotors(vehicle, partialTick, snapshots);
@@ -539,8 +547,9 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 snapshots.ifPresent(bone, snapshot -> snapshot.setRotX(angle));
             }
         }
-        float steer = -vehicle.wheelSteer(partialTick) * Mth.DEG_TO_RAD;
+        float steerDegrees = vehicle.wheelSteer(partialTick);
         for (String bone : wheels.steer()) {
+            float steer = -wheels.angleFor(bone, steerDegrees) * Mth.DEG_TO_RAD;
             snapshots.ifPresent(bone, snapshot -> snapshot.setRotY(steer));
         }
     }
@@ -568,6 +577,7 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             "plz05", new String[]{"base"},
             "yx100", new String[]{"hull"},
             "lav150", new String[]{"hull"},
+            "lav25", new String[]{"hull_root"},
             "pickup", new String[]{"body"},
             "pickup_hmg", new String[]{"body"},
             "pickup_rocket", new String[]{"body"},

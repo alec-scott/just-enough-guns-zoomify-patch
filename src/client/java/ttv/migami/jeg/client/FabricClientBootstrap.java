@@ -95,6 +95,7 @@ import ttv.migami.jeg.vehicle.client.render.Bmp2Renderer;
 import ttv.migami.jeg.vehicle.client.render.Hpj11Renderer;
 import ttv.migami.jeg.vehicle.client.render.LaserTowerRenderer;
 import ttv.migami.jeg.vehicle.client.render.Lav150Renderer;
+import ttv.migami.jeg.vehicle.client.render.Lav25Renderer;
 import ttv.migami.jeg.vehicle.client.render.Mi28Renderer;
 import ttv.migami.jeg.vehicle.client.render.SpeedboatRenderer;
 import ttv.migami.jeg.vehicle.client.render.Tom6Renderer;
@@ -306,6 +307,7 @@ public final class FabricClientBootstrap {
         EntityRendererRegistry.register(ModEntities.TEST_AIRCRAFT.get(), VehicleGeoRenderer::new);
         EntityRendererRegistry.register(ModEntities.TRUCK.get(), ttv.migami.jeg.vehicle.client.render.SupportVehicleRenderer::new);
         EntityRendererRegistry.register(ModEntities.LAV150.get(), Lav150Renderer::new);
+        EntityRendererRegistry.register(ModEntities.LAV25.get(), Lav25Renderer::new);
         EntityRendererRegistry.register(ModEntities.PICKUP.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup"));
         EntityRendererRegistry.register(ModEntities.PICKUP_HMG.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_hmg"));
         EntityRendererRegistry.register(ModEntities.PICKUP_ROCKET.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_rocket"));
@@ -363,6 +365,7 @@ public final class FabricClientBootstrap {
 
         ClientTickEvents.START_CLIENT_TICK.register(FabricClientBootstrap::handleOffhandSwapOverride);
         ClientTickEvents.START_CLIENT_TICK.register(ttv.migami.jeg.vehicle.client.ObserverMarker::tick);
+        ClientTickEvents.START_CLIENT_TICK.register(ttv.migami.jeg.vehicle.client.MaverickLockTone::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             GunRecoilHandler.tick();
             GunViewModelMotion.tick(client);

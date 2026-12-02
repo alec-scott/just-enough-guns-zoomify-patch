@@ -138,7 +138,8 @@ public final class VehicleHudOverlay {
             if (jetPilot && !pod && !minecraft.options.getCameraType().isFirstPerson()) {
                 renderJetGunMarker(guiGraphics, minecraft, vehicle);
             }
-            if (jetPilot && !pod) {
+            if (jetPilot) {
+                // The lock builds in the pod's view too, on what its crosshair is on.
                 renderHoldLock(guiGraphics, minecraft, vehicle);
             }
         }
@@ -515,7 +516,10 @@ public final class VehicleHudOverlay {
             // The 2A42's two feeds told apart at a glance (the user's review, 2026-11-19: "the same turret twice").
             case "vehicle_30mm_cannon" -> Reference.id("textures/overlay/vehicle/weapon/icons/cannon_30mm_ap.png");
             case "vehicle_30mm_cannon_he" -> Reference.id("textures/overlay/vehicle/weapon/icons/cannon_30mm_he.png");
-            case "vehicle_coax_machine_gun", "light_machine_gun" -> WEAPON_ICON_COAX_762;
+            // The LAV-25's M242: the same icons lettered 25 (design/lav25/make_icons.py).
+            case "vehicle_25mm_cannon" -> Reference.id("textures/overlay/vehicle/weapon/icons/cannon_25mm_ap.png");
+            case "vehicle_25mm_cannon_he" -> Reference.id("textures/overlay/vehicle/weapon/icons/cannon_25mm_he.png");
+            case "vehicle_coax_machine_gun", "vehicle_m240_machine_gun", "light_machine_gun" -> WEAPON_ICON_COAX_762;
             case "vehicle_gau8_cannon" -> Reference.id("textures/overlay/vehicle/weapon/icons/cannon_30mm.png");
             case "vehicle_agm65_missile" -> Reference.id("textures/overlay/vehicle/weapon/icons/agm_65d.png");
             case "vehicle_agm65g_missile" -> Reference.id("textures/overlay/vehicle/weapon/icons/agm_65g.png");
@@ -1142,13 +1146,11 @@ public final class VehicleHudOverlay {
         return String.format(Locale.ROOT, "%.1f km", metres / 1000.0D);
     }
 
-    /** The tick the lock tone last sounded (the tones are paced by game ticks, not frames). */
-    private static long holdLockToneTick = Long.MIN_VALUE;
-
     /**
      * The Mavericks' hold-fire lock (VehicleEntity.holdLockAllowsLaunch): a ring of dots closes in on the target, or the
-     * point of ground, over the lock time with a rising tone, and goes solid with a steady one when locked. The range to it
-     * is beside it, updated every frame. Drawn in the HUD's own smooth dots and font.
+     * point of ground, over the lock time, and goes solid when locked. The range to it is beside it, updated every frame.
+     * Drawn in the HUD's own smooth dots and font. The tones are not here: they sound from the client tick
+     * (MaverickLockTone), so they are there with the HUD hidden too.
      */
     /**
      * Where the hold-fire lock's ring goes: on the target entity when this client has it (smooth), else at the point the
@@ -1164,7 +1166,6 @@ public final class VehicleHudOverlay {
         int needed = jet.selectedWeaponHoldLockTicks(minecraft.player);
         int progress = jet.holdLockProgress();
         if (needed <= 0 || progress <= 0 || minecraft.level == null) {
-            holdLockToneTick = Long.MIN_VALUE;
             return;
         }
         net.minecraft.world.phys.Vec3 point = holdLockDrawPoint(minecraft, jet);
@@ -1181,8 +1182,9 @@ public final class VehicleHudOverlay {
         }
         float x = local.x / -local.z;
         float y = local.y / -local.z;
-        if (!camera.isDetached()) {
-            // The cockpit view's roll goes on after the camera (VehicleGameRendererMixin): turn the point with it.
+        if (!camera.isDetached() && !jet.isJetPodView(minecraft.player)) {
+            // The cockpit view's roll goes on after the camera (VehicleGameRendererMixin): turn the point with it. The pod's
+            // view is stabilised, with no roll.
             float roll = jet.cameraRoll(partialTick) * Mth.DEG_TO_RAD;
             float rx = x * Mth.cos(roll) - y * Mth.sin(roll);
             y = x * Mth.sin(roll) + y * Mth.cos(roll);
@@ -1207,17 +1209,12 @@ public final class VehicleHudOverlay {
             double a = i * Math.PI * 2.0D / dots;
             HudKit.dot(guiGraphics, (int) Math.round(Math.cos(a) * radius) - 1, (int) Math.round(Math.sin(a) * radius) - 1, colour);
         }
-        double metres = jet.position().distanceTo(point);
-        HudKit.centred(guiGraphics, minecraft.font, HudKit.hud(lockRange(metres)), 0, (int) radius + 6, colour);
-        pose.popMatrix();
-        // The tones: quickening and rising while the lock builds, steady once it holds (for the user's ears).
-        long now = minecraft.level.getGameTime();
-        int interval = locked ? 10 : Math.max(2, Math.round(Mth.lerp(t, 8.0F, 2.0F)));
-        if (now - holdLockToneTick >= interval) {
-            holdLockToneTick = now;
-            var tone = locked ? ttv.migami.jeg.vehicle.util.VehicleSoundHelper.lockedWarning() : ttv.migami.jeg.vehicle.util.VehicleSoundHelper.lockingWarning();
-            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(tone, locked ? 1.0F : 0.8F + 0.6F * t, 0.7F));
+        if (!jet.isJetPodView(minecraft.player)) {
+            // The pod shows its own range (RNG) just under its crosshair, where this label would sit on it.
+            double metres = jet.position().distanceTo(point);
+            HudKit.centred(guiGraphics, minecraft.font, HudKit.hud(lockRange(metres)), 0, (int) radius + 6, colour);
         }
+        pose.popMatrix();
     }
 
     private static final int POD_TEXT = 0xFFE4EEE4;

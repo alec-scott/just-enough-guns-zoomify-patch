@@ -40,9 +40,9 @@ import ttv.migami.jeg.network.MissileBlastPayload;
  *     thrown across the ground;</li>
  *     <li>a fireball that billows out and cools from white through orange to soot, then rises into a rolling mushroom cap
  *     on a column of smoke;</li>
- *     <li>a shockwave: a white condensation dome and a bright ring tearing out across the ground, raising a wall of dust
- *     behind it. When it reaches the camera the view is jolted and the boom is heard, so a far blast is seen before it
- *     is heard;</li>
+ *     <li>a shockwave: the air it compresses bends the light and condenses white, racing out as a sharp-edged sphere
+ *     (BlastDistortion), raising a wall of dust behind it along the ground. When it reaches the camera the view is jolted
+ *     and the boom is heard, so a far blast is seen before it is heard;</li>
  *     <li>burning debris arcing out on smoke trails, sparks and thrown earth.</li>
  * </ul>
  */
@@ -57,11 +57,20 @@ public final class MissileBlastRenderer {
     /** The view shake stops growing here, however big the warhead; nothing else about a blast is capped. */
     private static final float MAX_SHAKE = 1.3F;
     private static final int FLASH_TICKS = 6;
-    /** The visible shockwave tears out over this long; past it, it carries on unseen at the speed of sound. */
+    /** How long the drawn shock shells (off in play, /jegblast shells on) are shown. */
     private static final int SHOCK_TICKS = 12;
     private static final int RING_TICKS = SHOCK_TICKS + 8;
     /** 343 m/s in blocks per tick. */
     private static final double SOUND_SPEED = 17.15D;
+    /**
+     * What the shock front slows to: a little under the speed of sound (the user, 2026-12-02: "more accurate but slightly less
+     * fast than real life"), so the boom at 150 blocks comes about 0.47 s after the flash rather than 0.44 s.
+     */
+    private static final double SHOCK_SPEED = SOUND_SPEED * 0.8D;
+    /** How far past that steady speed the front runs in its supersonic start, as a share of the blast's shock reach. */
+    private static final double SHOCK_HEAD_START = 0.45D;
+    /** How quickly the supersonic start dies away, in ticks. */
+    private static final double SHOCK_EASE_TICKS = 2.0D;
     /** How far the biggest blast's shock is felt; smaller ones by the square root of their size. */
     private static final double SHAKE_RANGE = 140.0D;
     private static final int TRAIL_TICKS = 36;
@@ -73,6 +82,18 @@ public final class MissileBlastRenderer {
     private static final float FIRE_GRADIENT = -0.14F;
     /** Sprite cell size: large enough to stay soft when a puff fills the view. */
     private static final int SPRITE_CELL = 128;
+    /** The shock shell is a table of unit directions built once: rings of elevation, segments of azimuth (see Blast.shellGrid). */
+    private static final int SHELL_RINGS = 12;
+    private static final int SHELL_SEGMENTS = 32;
+    private static final int SHELL_GRID = (SHELL_RINGS + 1) * (SHELL_SEGMENTS + 1);
+    /** A full sphere (a blast in the air) and a dome standing just below the ground (a blast on it). */
+    private static final float[] SHELL_FULL = shellTable(-Math.PI / 2.0D);
+    private static final float[] SHELL_DOME = shellTable(-0.1D);
+    /** Scratch for the shell being drawn: view-relative positions and alphas. Render thread only; nothing is allocated per frame. */
+    private static final float[] SHELL_POS = new float[SHELL_GRID * 3];
+    private static final float[] SHELL_ALPHA = new float[SHELL_GRID];
+    /** How bright the veil of air is where the front passes over the camera. */
+    private static final float PASS_GLOW = 0.9F;
     private static final List<Blast> BLASTS = new ArrayList<>();
     private static final List<SmokeScreen> SCREENS = new ArrayList<>();
     private static final List<Plume> PLUMES = new ArrayList<>();
@@ -86,6 +107,20 @@ public final class MissileBlastRenderer {
     private static int shocksFelt;
     private static float screenFlash;
     private static long screenFlashNanos;
+    /** Play-tests only (/jegblast hold): blasts stop ageing at this tick and draw at it exactly; -1 (always in play) lets them run. */
+    public static int holdAge = -1;
+    /**
+     * The drawn shock shells (a bright rim and a dark band): off, the shock is shown by bending the view instead
+     * (BlastDistortion), which the user found far more real (2026-12-02: the rim looked cartoonish). /jegblast shells on
+     * shows them again for comparison.
+     */
+    public static boolean drawShockShells = false;
+    /** The view bend at the front, in radians at full strength (scaled by the warhead and the front's spread). */
+    private static final float SHOCK_BEND = 0.022F;
+    /** How thick the condensation mist at the front is at full strength (BlastDistortion). */
+    private static final float MIST = 1.4F;
+    /** Play-tests only (/jegblast distort <x>): scales the bend and the mist, 1 in play. */
+    public static float distortionStrength = 1.0F;
 
     private MissileBlastRenderer() {}
 
@@ -95,7 +130,9 @@ public final class MissileBlastRenderer {
             return;
         }
         ensureTextures(mc);
-        Blast blast = new Blast(payload, mc.level.getRandom().nextLong());
+        // Seeded from the blast itself, so every player sees the same shape.
+        long seed = blastSeed(payload);
+        Blast blast = new Blast(payload, seed, Impact.of(mc, payload, seed));
         blast.findGround(mc);
         blast.throwDebris(mc);
         BLASTS.add(blast);
@@ -106,6 +143,27 @@ public final class MissileBlastRenderer {
     /** How many blasts have been drawn since the game started, for checks. */
     public static int blastsStarted() {
         return blastsStarted;
+    }
+
+    /**
+     * Play-tests only (/jegblast last): how the most powerful live blast arrived and the shape worked out for it (the
+     * strongest, so an AGM-65G's small secondary blasts that land after it don't hide it).
+     */
+    public static String describeNewest() {
+        if (BLASTS.isEmpty()) {
+            return "no blast";
+        }
+        Blast blast = BLASTS.get(BLASTS.size() - 1);
+        for (Blast other : BLASTS) {
+            if (other.power > blast.power) {
+                blast = other;
+            }
+        }
+        Impact impact = blast.impact;
+        return String.format(java.util.Locale.ROOT,
+                "power %.1f radius %.1f shockScale %.2f shockRadius %.1f kind %d speed %.2f travel %s normal %s obliquity %.2f push %.2f",
+                blast.power, blast.radius, blast.shockScale, blast.shockRadius, impact.kind(), impact.speed(), impact.travel(),
+                impact.normal(), impact.obliquity(), impact.pushAmp());
     }
 
     /** How many blasts' shockwaves have reached the camera since the game started, for checks. */
@@ -134,6 +192,243 @@ public final class MissileBlastRenderer {
         return SCREENS.size();
     }
 
+    /**
+     * The shock fronts the screen-space distortion bends the view with (BlastDistortion), newest first: per front 12 floats,
+     * the sphere's centre relative to the camera (the ground point under a ground blast), its radius, the compressed layer's
+     * thickness, the bend's strength in radians, 1 for a dome on the ground (0 in the air), the ground's height relative to
+     * the camera, then the condensation mist's strength, its brightness (daylight), a noise seed and 0, then the front's
+     * shape (Impact.shape): the push direction and strength and the two lobes, each a direction and an amplitude, already
+     * faded for how far the front has spread. Same clock as the boom and jolt (shockFront). Returns how many were written.
+     */
+    public static int collectShockFronts(float[] out, int max, Vec3 camera, float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (holdAge >= 0) {
+            partialTick = 0.0F;
+        }
+        int count = 0;
+        for (int i = BLASTS.size() - 1; i >= 0; i--) {
+            Blast blast = BLASTS.get(i);
+            float t = blast.age + partialTick;
+            double front = blast.shockFront(t);
+            // A real front stays visible well past the fireball: strong and supersonic near it, weakening as it spreads, gone
+            // by about five times the blast's shock reach (about 0.9 s for the biggest).
+            double end = blast.shockRadius * 5.0D;
+            if (front >= end || t <= 0.0F) {
+                continue;
+            }
+            float fadeIn = Math.min(1.0F, t / 0.6F);
+            float fadeOut = 1.0F - smooth(Mth.clamp((float) ((front - end * 0.45D) / (end * 0.55D)), 0.0F, 1.0F));
+            float decay = (float) Math.min(1.6D, 1.0D / (0.35D + front / blast.shockRadius));
+            float strength = SHOCK_BEND * distortionStrength * Mth.sqrt(blast.scale) * blast.shockScale * decay * fadeIn * fadeOut;
+            if (strength <= 1.0E-5F) {
+                continue;
+            }
+            // The white of compressed, condensing air riding just behind the front and swept outward with it: thick at
+            // first, thinned to nothing by four times the blast's shock reach. Big warheads only in full; none for a grenade.
+            float mistSize = Mth.clamp((blast.power - 2.0F) / 7.0F, 0.0F, 1.2F);
+            float mistFade = 1.0F - smooth(Mth.clamp((float) ((front - 0.6D * blast.shockRadius) / (3.4D * blast.shockRadius)), 0.0F, 1.0F));
+            float mist = MIST * distortionStrength * mistSize * blast.shockScale * Math.min(1.0F, t / 1.0F) * mistFade;
+            // The strongest fronts get the slots: an AGM-65G's small secondary blasts arrive after it and, kept newest first,
+            // pushed the big front itself out of the pass.
+            float score = (strength + 0.02F * mist) * blast.shockRadius;
+            int slot;
+            if (count < max) {
+                slot = count++;
+            } else {
+                slot = 0;
+                for (int j = 1; j < max; j++) {
+                    if (FRONT_SCORES[j] < FRONT_SCORES[slot]) {
+                        slot = j;
+                    }
+                }
+                if (score <= FRONT_SCORES[slot]) {
+                    continue;
+                }
+            }
+            FRONT_SCORES[slot] = score;
+            boolean dome = !Double.isNaN(blast.groundY);
+            int k = slot * 24;
+            out[k] = (float) (blast.centre.x - camera.x);
+            out[k + 1] = (float) ((dome ? blast.groundY : blast.centre.y) - camera.y);
+            out[k + 2] = (float) (blast.centre.z - camera.z);
+            out[k + 3] = (float) front;
+            out[k + 4] = (float) (0.5D + 0.045D * front) * Math.max(0.8F, Mth.sqrt(blast.scale));
+            out[k + 5] = strength;
+            out[k + 6] = dome ? 1.0F : 0.0F;
+            out[k + 7] = dome ? (float) (blast.groundY - camera.y) : -1.0E6F;
+            out[k + 8] = mist;
+            out[k + 9] = daylight(mc, blast.centre, 0.16F);
+            out[k + 10] = (blast.seed & 1023L) * 0.173F;
+            out[k + 11] = 0.0F;
+            Impact impact = blast.impact;
+            float shapeFade = blast.shapeFade(front);
+            putShape(out, k + 12, impact.push(), impact.pushAmp() * shapeFade);
+            putShape(out, k + 16, impact.lobeA(), impact.ampA() * shapeFade);
+            putShape(out, k + 20, impact.lobeB(), impact.ampB() * shapeFade);
+        }
+        return count;
+    }
+
+    /** How much each collected front shows (collectShockFronts keeps the strongest). Render thread only. */
+    private static final float[] FRONT_SCORES = new float[16];
+
+    private static void putShape(float[] out, int k, Vec3 dir, float amplitude) {
+        out[k] = (float) dir.x;
+        out[k + 1] = (float) dir.y;
+        out[k + 2] = (float) dir.z;
+        out[k + 3] = amplitude;
+    }
+
+    /** A blast's seed from the blast itself (where, how big), so every player draws the same shape. */
+    private static long blastSeed(MissileBlastPayload payload) {
+        long h = Double.doubleToLongBits(payload.position().x) * 0x9E3779B97F4A7C15L;
+        h ^= Double.doubleToLongBits(payload.position().y) * 0xC2B2AE3D27D4EB4FL;
+        h ^= Double.doubleToLongBits(payload.position().z) * 0x165667B19E3779F9L;
+        h ^= (long) Float.floatToIntBits(payload.power()) * 0x27D4EB2F165667C5L;
+        h ^= h >>> 31;
+        h *= 0x94D049BB133111EBL;
+        return h ^ (h >>> 29);
+    }
+
+    /**
+     * How a blast went off, worked out once when it arrives: the warhead's travel and speed, the surface it struck (a short
+     * ray along the travel, else the ground just below, else none: an air burst), the ricochet off that surface, how
+     * glancing the hit was, and two random lobes of its own. Near the warhead real blasts are lopsided this way: a moving
+     * charge pushes its shock ahead, a shallow hit throws debris downrange, a shell's casing sprays sideways and a shaped
+     * charge fires a jet; further out the shock rounds off (shape's fade), the fireball and debris keep their lean.
+     */
+    private record Impact(Vec3 travel, float speed, Vec3 normal, Vec3 ricochet, float obliquity, Vec3 downrange, Vec3 axis, float leanAmount,
+                          float stretchAmount, Vec3 push, float pushAmp, Vec3 lobeA, float ampA, Vec3 lobeB, float ampB, byte kind) {
+        private static final Vec3 UP = new Vec3(0.0D, 1.0D, 0.0D);
+
+        static Impact of(Minecraft mc, MissileBlastPayload payload, long seed) {
+            RandomSource random = RandomSource.create(seed ^ 0x3C6EF372FE94F82BL);
+            Vec3 lobeA = randomUnit(random);
+            Vec3 lobeB = randomUnit(random);
+            float ampA = (0.06F + 0.09F * random.nextFloat()) * (random.nextBoolean() ? 1.0F : -1.0F);
+            float ampB = (0.05F + 0.07F * random.nextFloat()) * (random.nextBoolean() ? 1.0F : -1.0F);
+
+            Vec3 at = payload.position();
+            Vec3 velocity = payload.velocity();
+            double speedBlocks = velocity.length();
+            // Missiles, rockets and shells arrive at 3 blocks a tick and more: fully lopsided; a lobbed grenade barely.
+            float speed = (float) Mth.clamp(speedBlocks / 3.0D, 0.0D, 1.0D);
+            Vec3 travel = speedBlocks > 0.05D ? velocity.scale(1.0D / speedBlocks) : Vec3.ZERO;
+
+            Vec3 normal = Vec3.ZERO;
+            if (travel != Vec3.ZERO && mc.player != null) {
+                HitResult hit = mc.level.clip(new ClipContext(at.subtract(travel.scale(2.0D)), at.add(travel.scale(2.0D)),
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+                if (hit instanceof net.minecraft.world.phys.BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
+                    net.minecraft.core.Direction face = block.getDirection();
+                    normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
+                }
+            }
+            if (normal == Vec3.ZERO) {
+                BlockPos below = BlockPos.containing(at);
+                for (int dy = 0; dy <= 2; dy++) {
+                    BlockState state = mc.level.getBlockState(below.below(dy));
+                    if (!state.isAir() && !state.getCollisionShape(mc.level, below.below(dy)).isEmpty()) {
+                        normal = UP;
+                        break;
+                    }
+                }
+            }
+
+            boolean moving = travel != Vec3.ZERO;
+            boolean surface = normal != Vec3.ZERO;
+            float obliquity = moving && surface ? (float) (1.0D - Math.abs(travel.dot(normal))) : 0.0F;
+            Vec3 ricochet = moving && surface ? travel.subtract(normal.scale(2.0D * travel.dot(normal))).normalize() : travel;
+            Vec3 flat = new Vec3(ricochet.x, 0.0D, ricochet.z);
+            Vec3 downrange = flat.lengthSqr() > 1.0E-4D ? flat.normalize() : Vec3.ZERO;
+
+            Vec3 axis;
+            float lean;
+            float stretch;
+            Vec3 push;
+            float pushAmp;
+            if (!moving) {
+                axis = UP;
+                lean = 0.0F;
+                stretch = 0.0F;
+                push = UP;
+                pushAmp = 0.0F;
+            } else if (surface) {
+                // Off the surface, and downrange the shallower the hit.
+                axis = normal.add(ricochet.scale(0.9D * obliquity)).normalize();
+                lean = 0.15F + 0.75F * obliquity * speed;
+                stretch = 0.45F * speed * (0.4F + obliquity);
+                Vec3 tangent = ricochet.subtract(normal.scale(ricochet.dot(normal)));
+                push = tangent.lengthSqr() > 1.0E-4D ? tangent.normalize() : normal;
+                pushAmp = speed * (0.08F + 0.16F * obliquity);
+            } else {
+                // In the air (or into a vehicle): along the travel.
+                axis = travel.add(0.0D, 0.25D, 0.0D).normalize();
+                lean = 0.8F * speed;
+                stretch = 0.55F * speed;
+                push = travel;
+                pushAmp = 0.22F * speed;
+            }
+            byte kind = payload.kind();
+            if (kind == MissileBlastPayload.KIND_SHAPED) {
+                pushAmp += 0.08F * speed;
+            }
+            return new Impact(travel, speed, normal, ricochet, obliquity, downrange, axis, lean, stretch, push, pushAmp,
+                    lobeA, ampA, lobeB, ampB, kind);
+        }
+
+        private static Vec3 randomUnit(RandomSource random) {
+            Vec3 v = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian());
+            return v.lengthSqr() < 1.0E-6D ? UP : v.normalize();
+        }
+
+        /** The two lobes at {@code dir} (unit): about -0.1 to +0.15, the blast's own lumpiness. */
+        double lobes(Vec3 dir) {
+            double a = dir.dot(this.lobeA);
+            double b = dir.dot(this.lobeB);
+            return this.ampA * (1.5D * a * a - 0.5D) + this.ampB * (1.5D * b * b - 0.5D);
+        }
+
+        /** The shock front's radius toward {@code dir} (unit), as a share of the round one, with the lopsidedness faded by {@code fade}. */
+        double shape(Vec3 dir, double fade) {
+            return Mth.clamp(1.0D + fade * (this.pushAmp * dir.dot(this.push) + this.lobes(dir)), 0.6D, 1.6D);
+        }
+
+        /** A fireball puff's direction leaned toward the axis the hit throws it along. */
+        Vec3 lean(Vec3 dir) {
+            return this.leanAmount <= 0.0F ? dir : dir.add(this.axis.scale(this.leanAmount)).normalize();
+        }
+
+        /** How far a puff reaches that way: further along the axis, lumpy by the lobes. */
+        double stretch(Vec3 dir) {
+            return Math.max(0.4D, (1.0D + this.stretchAmount * Math.max(0.0D, dir.dot(this.axis))) * (1.0D + 1.8D * this.lobes(dir)));
+        }
+
+        /** A fragment's or scrap's direction: a shell's casing sprays sideways (a butterfly), the rest lean with the fireball. */
+        Vec3 spray(Vec3 dir) {
+            if (this.kind == MissileBlastPayload.KIND_SHELL && this.travel != Vec3.ZERO) {
+                Vec3 side = dir.subtract(this.travel.scale(0.8D * dir.dot(this.travel)));
+                if (side.lengthSqr() > 1.0E-4D) {
+                    dir = side.normalize();
+                }
+            }
+            return this.lean(dir);
+        }
+
+        /** A shaped charge's jet: ahead in the air, or the splash back along the ricochet off a surface it struck. */
+        Vec3 jet() {
+            if (this.travel == Vec3.ZERO) {
+                return Vec3.ZERO;
+            }
+            return this.normal == Vec3.ZERO ? this.travel : this.ricochet.add(this.normal.scale(0.5D)).normalize();
+        }
+    }
+
+    /** Whether any blast is live (BlastDistortion keeps the level's depth only then). */
+    public static boolean hasBlasts() {
+        return !BLASTS.isEmpty();
+    }
+
     public static void clear() {
         BLASTS.clear();
         SCREENS.clear();
@@ -156,6 +451,9 @@ public final class MissileBlastRenderer {
         Iterator<Blast> iterator = BLASTS.iterator();
         while (iterator.hasNext()) {
             Blast blast = iterator.next();
+            if (holdAge >= 0 && blast.age >= holdAge) {
+                continue;
+            }
             blast.age++;
             blast.tick(mc);
             if (blast.age > blast.lifetime) {
@@ -171,6 +469,9 @@ public final class MissileBlastRenderer {
     public static void render(PoseStack poseStack, MultiBufferSource bufferSource, float partialTick) {
         if ((BLASTS.isEmpty() && SCREENS.isEmpty() && PLUMES.isEmpty()) || !texturesReady) {
             return;
+        }
+        if (holdAge >= 0) {
+            partialTick = 0.0F;
         }
         Minecraft mc = Minecraft.getInstance();
         Camera camera = mc.gameRenderer.getMainCamera();
@@ -197,12 +498,8 @@ public final class MissileBlastRenderer {
             matrices[i] = far[i] < 1.0F ? new Matrix4f(matrix).scale(far[i]) : matrix;
         }
 
-        // Marks and dust lying on the ground first, then smoke and fire together, and light added on top last (no depth
-        // writes): flash, glare, shock rims, sparks.
-        VertexConsumer ground = bufferSource.getBuffer(RenderTypes.entityTranslucent(SOFT_TEXTURE));
-        for (int i = 0; i < BLASTS.size(); i++) {
-            BLASTS.get(i).renderDustRing(mc, ground, matrices[i], view, partialTick);
-        }
+        // Smoke and fire together, then light added on top last (no depth writes): flash, glare, sparks. No flat dust band on
+        // the ground (a decal the terrain's blocks punched holes through: the user, 2026-12-02, "too minecrafty").
         // Smoke and fire are one cloud, sorted back to front as a whole: drawn as two layers, each puff's depth cut hard
         // edges out of the other wherever they overlapped.
         List<Quad> quads = new ArrayList<>();
@@ -229,6 +526,13 @@ public final class MissileBlastRenderer {
         }
         VertexConsumer puffs = bufferSource.getBuffer(RenderTypes.entityTranslucent(PUFF_TEXTURE));
         drawSorted(puffs, matrix, right, up, forward, quads);
+        // The dark band of each shock front, over the smoke and under the added light. Its type writes no depth (vanilla's
+        // shadow type: translucent, entity vertices): as entityTranslucent it shared the dust ring's batch, was drawn
+        // before the smoke, and its faint quads cut the fireball into a box with shaders off.
+        VertexConsumer band = bufferSource.getBuffer(RenderTypes.entityShadow(SOFT_TEXTURE));
+        for (int i = 0; i < BLASTS.size(); i++) {
+            BLASTS.get(i).renderShockBand(band, matrices[i], view, BLASTS.get(i).age + partialTick);
+        }
         VertexConsumer glow = bufferSource.getBuffer(RenderTypes.lightning());
         for (int i = 0; i < BLASTS.size(); i++) {
             BLASTS.get(i).renderGlow(glow, matrices[i], view, right, up, partialTick);
@@ -286,16 +590,19 @@ public final class MissileBlastRenderer {
         final float power;
         final float scale;
         final float radius;
-        /** How far the visible shockwave reaches. */
+        /** The blast's shock reach: sets the front's supersonic head start and how far its bend, mist and dust are seen. */
         final float shockRadius;
+        /** The payload's shockScale: a smaller shockwave reaches less far and bends and whitens the air less (the Kh-39's 0.85). */
+        final float shockScale;
         final boolean incendiary;
         final boolean boom;
         final long seed;
+        /** How it went off: the warhead's travel, the surface it hit, and its own lobes. Shapes everything below. */
+        final Impact impact;
         final List<Puff> fire = new ArrayList<>();
         final List<Puff> smoke = new ArrayList<>();
         final List<CapPuff> cap = new ArrayList<>();
         final List<WallPuff> wall = new ArrayList<>();
-        final List<Vec3> shell = new ArrayList<>();
         final List<Streamer> streamers = new ArrayList<>();
         final List<Spark> sparks = new ArrayList<>();
         int lifetime;
@@ -307,23 +614,37 @@ public final class MissileBlastRenderer {
         float dustG = 0.5F;
         float dustB = 0.42F;
 
-        Blast(MissileBlastPayload payload, long seed) {
+        Blast(MissileBlastPayload payload, long seed, Impact impact) {
             this.centre = payload.position();
             this.power = payload.power();
             this.scale = Math.max(0.55F, payload.power() / REFERENCE_POWER);
             this.radius = Math.max(payload.blastRadius(), 4.0F * this.scale);
-            this.shockRadius = Math.max(this.radius * 2.2F, 12.0F * this.scale);
+            this.shockScale = Mth.clamp(payload.shockScale(), 0.3F, 2.0F);
+            this.shockRadius = Math.max(this.radius * 2.2F, 12.0F * this.scale) * this.shockScale;
             this.incendiary = payload.incendiary();
             this.boom = payload.boom();
             this.seed = seed;
+            this.impact = impact;
             RandomSource random = RandomSource.create(seed);
 
+            // The fireball leans the way the hit throws it (off the surface and downrange for a shallow hit, along the travel
+            // in the air), stretches that way, and is lumpy by the blast's own lobes: never the same ball twice.
             int fireCount = 46 + Math.round(36.0F * this.scale) + (this.incendiary ? 16 : 0);
             for (int i = 0; i < fireCount; i++) {
-                Vec3 dir = new Vec3(random.nextGaussian(), Math.abs(random.nextGaussian()) * 0.8D + 0.15D, random.nextGaussian()).normalize();
-                this.fire.add(new Puff(dir, 0.3D + random.nextDouble() * 0.75D, 0.45D + random.nextDouble() * 0.5D,
+                Vec3 dir = impact.lean(new Vec3(random.nextGaussian(), Math.abs(random.nextGaussian()) * 0.8D + 0.15D, random.nextGaussian()).normalize());
+                double reach = (0.3D + random.nextDouble() * 0.75D) * impact.stretch(dir);
+                this.fire.add(new Puff(dir, reach, 0.45D + random.nextDouble() * 0.5D,
                         random.nextFloat() * Mth.TWO_PI, (random.nextFloat() - 0.5F) * 0.12F, 0,
                         (this.incendiary ? 30 : 20) + random.nextInt(12), random.nextFloat(), false));
+            }
+            // A shaped charge fires a jet of fire ahead (off a surface it struck, a splash back along the ricochet).
+            if (impact.kind() == MissileBlastPayload.KIND_SHAPED && impact.jet().lengthSqr() > 0.5D) {
+                for (int i = 0; i < 12; i++) {
+                    Vec3 dir = impact.jet().add(random.nextGaussian() * 0.1D, random.nextGaussian() * 0.1D, random.nextGaussian() * 0.1D).normalize();
+                    this.fire.add(new Puff(dir, 0.9D + random.nextDouble() * 1.6D, 0.3D + random.nextDouble() * 0.25D,
+                            random.nextFloat() * Mth.TWO_PI, (random.nextFloat() - 0.5F) * 0.12F, 0, 12 + random.nextInt(8),
+                            random.nextFloat(), false));
+                }
             }
 
             // The stem and the low skirt of smoke.
@@ -346,15 +667,6 @@ public final class MissileBlastRenderer {
                         random.nextFloat() * Mth.TWO_PI, (random.nextFloat() - 0.5F) * 0.015F));
             }
 
-            // The condensation skirt: points low over the shock bubble, crowded towards the ground where it is thickest. Kept
-            // low: a full white dome swept over a nearby helicopter as one big flat sheet.
-            int shellCount = 70 + Math.round(50.0F * this.scale);
-            for (int i = 0; i < shellCount; i++) {
-                double elevation = Math.asin(Math.pow(random.nextDouble(), 1.6D)) * 0.42D;
-                double azimuth = random.nextDouble() * Math.PI * 2.0D;
-                this.shell.add(new Vec3(Math.cos(elevation) * Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.sin(azimuth)));
-            }
-
             // The wall of dust raised along the ground as the shock front passes.
             int wallCount = 60 + Math.round(50.0F * this.scale);
             for (int i = 0; i < wallCount; i++) {
@@ -369,14 +681,16 @@ public final class MissileBlastRenderer {
                 double elevation = Math.toRadians(25.0D + random.nextDouble() * 50.0D);
                 double azimuth = random.nextDouble() * Math.PI * 2.0D;
                 double speed = (0.55D + random.nextDouble() * 0.6D) * Math.sqrt(this.scale);
-                Vec3 velocity = new Vec3(Math.cos(elevation) * Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.sin(azimuth)).scale(speed);
+                Vec3 velocity = impact.spray(new Vec3(Math.cos(elevation) * Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.sin(azimuth)))
+                        .scale(speed);
                 this.streamers.add(new Streamer(this.centre.add(0.0D, 0.4D, 0.0D), velocity, 22 + random.nextInt(20)));
             }
 
-            // White-hot sparks spraying out.
-            int sparkCount = Math.round(50.0F + 50.0F * this.scale);
+            // Hot fragments flung out: a few dozen, not a spray of white lines (the user, 2026-12-02: "cartoonish"), downrange
+            // for a shallow hit and out to the sides of a shell's casing.
+            int sparkCount = Math.round(16.0F + 14.0F * this.scale);
             for (int i = 0; i < sparkCount; i++) {
-                Vec3 dir = new Vec3(random.nextGaussian(), Math.abs(random.nextGaussian()) * 0.9D + 0.1D, random.nextGaussian()).normalize();
+                Vec3 dir = impact.spray(new Vec3(random.nextGaussian(), Math.abs(random.nextGaussian()) * 0.9D + 0.1D, random.nextGaussian()).normalize());
                 double speed = (0.8D + random.nextDouble() * 1.4D) * Math.sqrt(this.scale);
                 this.sparks.add(new Spark(this.centre.add(0.0D, 0.3D, 0.0D), dir.scale(speed), 8 + random.nextInt(13)));
             }
@@ -454,12 +768,16 @@ public final class MissileBlastRenderer {
             RandomSource random = RandomSource.create(this.seed ^ 0x5DEECE66DL);
             BlockState debris = this.ground != null ? this.ground : mc.level.getBlockState(BlockPos.containing(this.centre).below());
             int pieces = Math.round(48.0F * this.scale);
+            // Thrown the way the hit throws it: a shallow hit sprays it downrange in a fan.
+            Vec3 throwAlong = this.impact.downrange().scale(0.9D * this.impact.obliquity() * this.impact.speed() * this.scale);
             for (int i = 0; i < pieces && !debris.isAir(); i++) {
                 double out = 0.25D + random.nextDouble() * 0.55D * this.scale;
                 double angle = random.nextDouble() * Math.PI * 2.0D;
+                double along = random.nextDouble();
                 mc.level.addAlwaysVisibleParticle(new BlockParticleOption(ParticleTypes.BLOCK, debris), true,
                         this.centre.x, this.centre.y + 0.3D, this.centre.z,
-                        Math.cos(angle) * out, 0.35D + random.nextDouble() * 0.7D * this.scale, Math.sin(angle) * out);
+                        Math.cos(angle) * out + throwAlong.x * along, 0.35D + random.nextDouble() * 0.7D * this.scale,
+                        Math.sin(angle) * out + throwAlong.z * along);
             }
             int embers = Math.round((this.incendiary ? 30.0F : 14.0F) * this.scale);
             for (int i = 0; i < embers; i++) {
@@ -506,12 +824,38 @@ public final class MissileBlastRenderer {
             return Double.isNaN(this.groundY) ? this.centre : new Vec3(this.centre.x, this.groundY, this.centre.z);
         }
 
-        /** How far the shock front has travelled: racing out and slowing over the visible part, then at the speed of sound. */
+        /**
+         * How far the shock front has travelled: one continuous curve, starting supersonic and slowing smoothly to its steady
+         * speed, as a real blast wave does. It used to ease out to a standstill over 12 ticks and then jump to the speed of
+         * sound, so the front (and the bend, mist, dust and boom that follow it) stalled and then shot off (the user,
+         * 2026-12-02: "why is there a delay from stage 1 to stage 2?").
+         */
         double shockFront(float t) {
-            if (t <= SHOCK_TICKS) {
-                return this.shockRadius * easeOut(Mth.clamp(t / SHOCK_TICKS, 0.0F, 1.0F));
+            if (t <= 0.0F) {
+                return 0.0D;
             }
-            return this.shockRadius + SOUND_SPEED * (t - SHOCK_TICKS);
+            return SHOCK_SPEED * t + SHOCK_HEAD_START * this.shockRadius * (1.0D - Math.exp(-t / SHOCK_EASE_TICKS));
+        }
+
+        /** How much of the front's lopsidedness is left once it has spread to {@code front}: most near the blast, a little far out. */
+        float shapeFade(double front) {
+            return (float) (1.0D / (1.0D + front / (2.0D * this.shockRadius)));
+        }
+
+        /** The front's radius toward {@code dir} (unit) as a share of the round one, where the front is at {@code front}. */
+        double shapeToward(Vec3 dir, double front) {
+            return this.impact.shape(dir, this.shapeFade(front));
+        }
+
+        /** When the front reaches {@code distance}: shockFront's inverse (a few Newton steps; it only ever speeds less). */
+        float shockArrival(double distance) {
+            double t = distance / (SHOCK_SPEED + SHOCK_HEAD_START * this.shockRadius / SHOCK_EASE_TICKS);
+            for (int i = 0; i < 5; i++) {
+                double speed = SHOCK_SPEED + SHOCK_HEAD_START * this.shockRadius / SHOCK_EASE_TICKS * Math.exp(-t / SHOCK_EASE_TICKS);
+                t -= (this.shockFront((float) t) - distance) / speed;
+                t = Math.max(0.0D, t);
+            }
+            return (float) t;
         }
 
         /** When the front reaches the camera: the view is jolted, and (for missiles) the boom is heard. */
@@ -520,8 +864,12 @@ public final class MissileBlastRenderer {
                 return;
             }
             Vec3 eye = mc.gameRenderer.getMainCamera().position();
-            double distance = eye.distanceTo(this.centre);
-            if (this.shockFront(this.age) < distance) {
+            Vec3 toEye = eye.subtract(this.centre);
+            double distance = toEye.length();
+            double front = this.shockFront(this.age);
+            Vec3 toward = distance > 1.0E-3D ? toEye.scale(1.0D / distance) : new Vec3(0.0D, 1.0D, 0.0D);
+            // The front's own radius toward the camera: a lopsided blast reaches the side it was pushed toward first.
+            if (front * this.shapeToward(toward, front) < distance) {
                 return;
             }
             this.felt = true;
@@ -548,41 +896,24 @@ public final class MissileBlastRenderer {
 
         /** Dust and earth thrown up along the ground at the shock front as it passes. */
         void kickUpDust(Minecraft mc) {
-            if (Double.isNaN(this.groundY) || this.age > SHOCK_TICKS) {
+            double front = this.shockFront(this.age);
+            // Raised only while the front is strong, near the blast.
+            if (Double.isNaN(this.groundY) || front > this.shockRadius * 1.6D) {
                 return;
             }
             RandomSource random = mc.level.getRandom();
-            double front = this.shockFront(this.age);
             int count = Math.round(12.0F * this.scale);
             for (int i = 0; i < count; i++) {
                 double angle = random.nextDouble() * Math.PI * 2.0D;
-                double x = this.centre.x + Math.cos(angle) * front;
-                double z = this.centre.z + Math.sin(angle) * front;
+                double reach = front * this.shapeToward(new Vec3(Math.cos(angle), 0.0D, Math.sin(angle)), front);
+                double x = this.centre.x + Math.cos(angle) * reach;
+                double z = this.centre.z + Math.sin(angle) * reach;
                 double speed = 0.2D + random.nextDouble() * 0.3D;
                 if (this.ground != null) {
                     mc.level.addAlwaysVisibleParticle(new BlockParticleOption(ParticleTypes.BLOCK, this.ground), true,
                             x, this.groundY + 0.1D, z, Math.cos(angle) * speed, 0.1D + random.nextDouble() * 0.25D, Math.sin(angle) * speed);
                 }
             }
-        }
-
-        // ---- Ground: scorch and the dust ring ------------------------------------------------------------------
-
-        /** A band of dust skimming out across the ground just behind the shock front. */
-        void renderDustRing(Minecraft mc, VertexConsumer consumer, Matrix4f matrix, Vec3 view, float partialTick) {
-            float t = this.age + partialTick;
-            if (Double.isNaN(this.groundY) || t >= RING_TICKS) {
-                return;
-            }
-            float progress = t / RING_TICKS;
-            double radius = this.shockFront(Math.min(t, SHOCK_TICKS)) * 0.94D;
-            double width = 0.8D * this.scale + radius * 0.3D;
-            double inner = Math.max(0.0D, radius - width);
-            double outer = radius + width * 0.3D;
-            float alpha = 0.7F * (1.0F - progress) * Math.min(1.0F, t * 2.0F);
-            float daylight = daylight(mc, this.centre, 0.3F);
-            ring(consumer, matrix, this.base().subtract(view).add(0.0D, 0.08D, 0.0D), inner, radius, outer,
-                    this.dustR * daylight, this.dustG * daylight, this.dustB * daylight, alpha, true);
         }
 
         // ---- Smoke: stem, skirt, cap, dust wall, condensation dome and debris trails -------------------------
@@ -652,14 +983,19 @@ public final class MissileBlastRenderer {
                     if (tau <= 0.0F || tau > puff.life) {
                         continue;
                     }
-                    double from = puff.reach * this.shockRadius;
+                    Vec3 way = new Vec3(Math.cos(puff.angle), 0.0D, Math.sin(puff.angle));
+                    double from = puff.reach * this.shockRadius * this.shapeToward(way, puff.reach * this.shockRadius);
+                    // Heavier where the hit threw it (downrange of a shallow hit) and lumpy by the blast's own lobes.
+                    double weight = Mth.clamp(1.0D + 0.8D * this.impact.obliquity() * this.impact.speed() * way.dot(this.impact.downrange())
+                            + 2.5D * this.impact.lobes(way), 0.35D, 2.0D);
                     double out = from + this.scale * 1.8D * (1.0D - Math.exp(-tau / 10.0D));
-                    double size = Math.min(3.4D * this.scale, this.scale * puff.size * (0.6D + 1.3D * (1.0D - Math.exp(-tau / 18.0D))) * (1.2D - 0.4D * puff.reach));
-                    double rise = size * 0.6D + 1.2D * this.scale * (1.0D - Math.exp(-tau / 20.0D)) + 0.006D * tau;
+                    double size = Math.min(3.4D * this.scale, this.scale * puff.size * (0.6D + 1.3D * (1.0D - Math.exp(-tau / 18.0D))) * (1.2D - 0.4D * puff.reach))
+                            * Math.sqrt(weight);
+                    double rise = (size * 0.6D + 1.2D * this.scale * (1.0D - Math.exp(-tau / 20.0D)) + 0.006D * tau) * weight;
                     Vec3 at = new Vec3(this.centre.x + Math.cos(puff.angle) * out, this.groundY + rise, this.centre.z + Math.sin(puff.angle) * out)
                             .add(wind.scale(tau * 0.5D));
                     float life = tau / puff.life;
-                    float alpha = 0.72F * Math.min(1.0F, tau / 3.0F) * (1.0F - life * life);
+                    float alpha = 0.72F * Math.min(1.0F, tau / 3.0F) * (1.0F - life * life) * (float) Math.min(1.0D, weight);
                     float shade = (0.85F + 0.3F * puff.shade) * daylight * litFrom(at, base, size, look);
                     quads.add(new Quad(at.subtract(view), (float) size, puff.rotation + puff.spin * tau,
                             new float[] {this.dustR * shade, this.dustG * shade, this.dustB * shade}, alpha, FULL_BRIGHT, puff.variant(),
@@ -667,23 +1003,8 @@ public final class MissileBlastRenderer {
                 }
             }
 
-            // The condensation skirt: a faint white veil low over the shock bubble that bursts out and vanishes.
-            float domeTicks = SHOCK_TICKS * 1.1F;
-            if (t < domeTicks) {
-                float progress = t / domeTicks;
-                double front = this.shockFront(t);
-                float alpha = 0.1F * (float) Math.pow(1.0F - progress, 1.6D) * Math.min(1.0F, t * 1.5F);
-                float white = 0.93F * Math.max(0.6F, daylight);
-                Vec3 base = this.base();
-                int index = 0;
-                for (Vec3 dir : this.shell) {
-                    Vec3 at = base.add(dir.x * front, Math.abs(dir.y) * front * (Double.isNaN(this.groundY) && (index & 1) == 0 ? -1.0D : 1.0D), dir.z * front);
-                    double size = 0.1D * front + 0.6D * this.scale;
-                    quads.add(new Quad(at.subtract(view), (float) size, index * 1.7F, new float[] {white, white, white * 1.02F}, alpha,
-                            FULL_BRIGHT, index & 3, SMOKE_GRADIENT, floor));
-                    index++;
-                }
-            }
+            // No sprite skirt of condensation: from near it lay as a flat white pool on the ground. The white of the compressed
+            // air is drawn with the front itself (BlastDistortion's mist).
 
             // Thin grey trails behind the burning scraps, breaking up and drifting away rather than hanging as thick ropes.
             for (Streamer streamer : this.streamers) {
@@ -772,7 +1093,11 @@ public final class MissileBlastRenderer {
                 float size = this.scale * (3.5F + 5.5F * t / FLASH_TICKS);
                 disc(consumer, matrix, core, right, up, size * 3.0F, 1.0F, 0.78F, 0.5F, fade * fade * 0.7F);
                 disc(consumer, matrix, core, right, up, size, 1.0F, 0.98F, 0.92F, fade * fade);
-                streak(consumer, matrix, core, right, up, size * 5.5F, size * 0.11F, 1.0F, 0.86F, 0.72F, fade * fade * 0.65F);
+                // Not under a shader pack: Photon draws this pass without its fade, a flat grey bar across the sky, and adds
+                // its own bloom to the flash anyway.
+                if (!ttv.migami.jeg.client.compat.ShaderPacks.inUse()) {
+                    streak(consumer, matrix, core, right, up, size * 5.5F, size * 0.11F, 1.0F, 0.86F, 0.72F, fade * fade * 0.65F);
+                }
             }
 
             // The fireball's glare while it burns.
@@ -791,20 +1116,15 @@ public final class MissileBlastRenderer {
                     light = Math.max(light, 0.22F * (1.0F - t / 140.0F) * (0.8F + 0.2F * Mth.sin(t * 1.7F) * Mth.sin(t * 0.63F)));
                 }
                 if (light > 0.003F) {
-                    double reach = this.radius * 1.3D + 5.0D * this.scale;
+                    // Close round the fireball only: spread to 1.3x the radius it lay as a pale flat pool on the ground under
+                    // the pack's shaders (the user, 2026-12-02: "cartoonish"); real firelight falls off fast.
+                    double reach = this.radius * 0.6D + 2.0D * this.scale;
                     Vec3 base = this.base().subtract(view).add(0.0D, 0.06D, 0.0D);
-                    ring(consumer, matrix, base, 0.0D, 0.0D, reach, 1.0F, 0.52F, 0.18F, light, false);
+                    ring(consumer, matrix, base, 0.0D, 0.0D, reach, 1.0F, 0.45F, 0.12F, light * 0.75F, false);
                 }
 
-                // A sharp bright ring at the shock front, tearing out across the ground.
-                if (t < SHOCK_TICKS) {
-                    float progress = t / SHOCK_TICKS;
-                    double front = this.shockFront(t);
-                    double width = 0.5D + 0.07D * front;
-                    Vec3 base = this.base().subtract(view).add(0.0D, 0.1D, 0.0D);
-                    ring(consumer, matrix, base, Math.max(0.0D, front - width), front, front + width * 0.25D,
-                            1.0F, 0.93F, 0.82F, 0.6F * (float) Math.pow(1.0F - progress, 1.2D), false);
-                }
+                // No bright ring at the shock front on the ground: it read as a white cartoon outline (the user, 2026-12-02); the
+                // front shows by the air it bends (BlastDistortion) and the dust it raises.
             }
 
             // The shock bubble's rim, where the light bends most.
@@ -818,8 +1138,10 @@ public final class MissileBlastRenderer {
                 }
                 float f = (spark.age + partialTick) / spark.life;
                 Vec3 head = spark.position(partialTick).subtract(view);
-                Vec3 tail = head.subtract(spark.velocity.scale(2.2D));
-                line(consumer, matrix, head, tail, 0.05D * Math.sqrt(this.scale), 1.0F, 0.88F - 0.3F * f, 0.55F - 0.4F * f, 1.0F - f);
+                // A short streak, about what one frame's travel smears (a camera's motion blur), cooling from yellow-orange to red.
+                Vec3 tail = head.subtract(spark.velocity.scale(0.7D));
+                line(consumer, matrix, head, tail, 0.045D * Math.sqrt(this.scale), 1.0F, 0.62F - 0.32F * f, 0.26F - 0.2F * f,
+                        0.85F * (1.0F - f) * (1.0F - f));
             }
 
             for (Streamer streamer : this.streamers) {
@@ -831,28 +1153,88 @@ public final class MissileBlastRenderer {
             }
         }
 
-        /** A translucent bubble of compressed air, bright at its rim, racing outward in the first few ticks. */
-        void renderShockBubble(VertexConsumer consumer, Matrix4f matrix, Vec3 view, float t) {
-            float progress = t / SHOCK_TICKS;
-            double bubble = this.shockFront(t);
-            float strength = 0.3F * (1.0F - progress);
-            Vec3 c = this.base().subtract(view);
-            boolean full = Double.isNaN(this.groundY);
-            int rings = 12;
-            int segments = 32;
-            double from = full ? -Math.PI / 2.0D : -0.1D;
-            for (int ring = 0; ring < rings; ring++) {
-                double a0 = from + (Math.PI / 2.0D - from) * ring / rings;
-                double a1 = from + (Math.PI / 2.0D - from) * (ring + 1) / rings;
-                for (int seg = 0; seg < segments; seg++) {
-                    double b0 = Math.PI * 2.0D * seg / segments;
-                    double b1 = Math.PI * 2.0D * (seg + 1) / segments;
-                    shellVertex(consumer, matrix, c, sphere(a0, b0), bubble, strength);
-                    shellVertex(consumer, matrix, c, sphere(a0, b1), bubble, strength);
-                    shellVertex(consumer, matrix, c, sphere(a1, b1), bubble, strength);
-                    shellVertex(consumer, matrix, c, sphere(a1, b0), bubble, strength);
-                }
+        /** The shock shell's strength: in over the first ticks, out over the visible shock, bigger for bigger warheads. */
+        float shellStrength(float t) {
+            if (t >= SHOCK_TICKS) {
+                return 0.0F;
             }
+            float left = 1.0F - t / SHOCK_TICKS;
+            return 0.34F * Mth.clamp(0.7F + 0.3F * this.scale, 0.8F, 1.4F) * Math.min(1.0F, t * 1.5F) * left * Mth.sqrt(left);
+        }
+
+        /**
+         * The bright rim of the compressed air: a sphere (a dome on the ground) racing out with the shock front, seen only
+         * where it is seen edge-on, so the air in front of it shows as a thin sharp-edged ring. Added light; with the dark
+         * band (renderShockBand) it reads as the bent light of a shock front in footage.
+         */
+        void renderShockBubble(VertexConsumer consumer, Matrix4f matrix, Vec3 view, float t) {
+            float strength = drawShockShells ? this.shellStrength(t) : 0.0F;
+            if (strength <= 0.003F) {
+                return;
+            }
+            double front = this.shockFront(t);
+            if (this.shellGrid(view, front, front, strength, true, true)) {
+                emitShell(consumer, matrix, 1.0F, 0.97F, 0.92F, false);
+            }
+        }
+
+        /** The faint dark band just inside the bright rim: the scene behind the front is dimmed where the air is thickest. */
+        void renderShockBand(VertexConsumer consumer, Matrix4f matrix, Vec3 view, float t) {
+            float strength = drawShockShells ? this.shellStrength(t) * 1.1F : 0.0F;
+            if (strength <= 0.003F) {
+                return;
+            }
+            double front = this.shockFront(t);
+            if (this.shellGrid(view, front, front * 0.965D, strength, false, false)) {
+                emitShell(consumer, matrix, 0.04F, 0.045F, 0.06F, true);
+            }
+        }
+
+        /**
+         * Fills SHELL_POS (view-relative) and SHELL_ALPHA for the shell at {@code radius}; false when nothing would show.
+         * Seen face-on the shell is clear, along its edge it shows (the Fresnel look: sharp edge {@code (1-facing)^3}, the
+         * dark band's softer {@code ^2}); right at the eye it thins out so it never flashes as a sheet across the view; the
+         * dome melts into the ground. With the camera inside the radius the inner face is drawn too, fading in over the
+         * first blocks past the front, and where the front is crossing the camera a soft veil ({@code pass}) marks the moment
+         * it goes over, with the jolt and boom that arrive then (see feelShock).
+         */
+        private boolean shellGrid(Vec3 view, double front, double radius, float strength, boolean sharp, boolean pass) {
+            boolean dome = !Double.isNaN(this.groundY);
+            float[] table = dome ? SHELL_DOME : SHELL_FULL;
+            double bx = this.centre.x - view.x;
+            double by = (dome ? this.groundY : this.centre.y) - view.y;
+            double bz = this.centre.z - view.z;
+            double gap = front - Math.sqrt(bx * bx + by * by + bz * bz);
+            float width = (float) (2.0D + 0.05D * front);
+            float crossing = pass ? (float) Math.exp(-(gap / width) * (gap / width)) : 0.0F;
+            float inside = gap > 0.0D ? 0.4F + 0.6F * Mth.clamp((float) (gap / (2.0D * width)), 0.0F, 1.0F) : 1.0F;
+            boolean any = false;
+            for (int i = 0, k = 0; i < SHELL_GRID; i++, k += 3) {
+                float nx = table[k];
+                float ny = table[k + 1];
+                float nz = table[k + 2];
+                float px = (float) (bx + nx * radius);
+                float py = (float) (by + ny * radius);
+                float pz = (float) (bz + nz * radius);
+                SHELL_POS[k] = px;
+                SHELL_POS[k + 1] = py;
+                SHELL_POS[k + 2] = pz;
+                float dist = (float) Math.sqrt(px * px + py * py + pz * pz);
+                float facing = dist < 1.0E-3F ? 1.0F : Math.abs(nx * px + ny * py + nz * pz) / dist;
+                float edge = 1.0F - facing;
+                edge = sharp ? edge * edge * edge : edge * edge;
+                float alpha = edge * Mth.clamp((dist - 1.5F) / 4.0F, 0.0F, 1.0F) * inside;
+                if (crossing > 0.0F) {
+                    alpha += PASS_GLOW * crossing * Mth.clamp(1.0F - dist / (3.0F * width), 0.0F, 1.0F);
+                }
+                if (dome) {
+                    alpha *= Mth.clamp((ny + 0.05F) / 0.2F, 0.0F, 1.0F);
+                }
+                alpha *= strength;
+                SHELL_ALPHA[i] = alpha;
+                any |= alpha > 0.004F;
+            }
+            return any;
         }
 
         // ---- The mushroom cap -----------------------------------------------------------------------------------
@@ -882,26 +1264,57 @@ public final class MissileBlastRenderer {
 
         /** When the shock front reaches this dust puff's spot on the ground. */
         float wallBirth(WallPuff puff) {
-            // Inverse of the front's ease-out over the visible shock.
-            float x = 1.0F - (float) Math.cbrt(1.0F - Math.min(0.999F, puff.reach));
-            return x * SHOCK_TICKS;
+            // Raised as the front reaches it, along its own direction.
+            double distance = puff.reach * this.shockRadius;
+            return this.shockArrival(distance / this.shapeToward(new Vec3(Math.cos(puff.angle), 0.0D, Math.sin(puff.angle)), distance));
         }
 
-        private static Vec3 sphere(double elevation, double azimuth) {
+    }
+
+    /** Unit directions for the shock shell, ring by ring from {@code from} up to the pole (x, y, z per grid point). */
+    private static float[] shellTable(double from) {
+        float[] table = new float[SHELL_GRID * 3];
+        int k = 0;
+        for (int ring = 0; ring <= SHELL_RINGS; ring++) {
+            double elevation = from + (Math.PI / 2.0D - from) * ring / SHELL_RINGS;
             double horizontal = Math.cos(elevation);
-            return new Vec3(horizontal * Math.cos(azimuth), Math.sin(elevation), horizontal * Math.sin(azimuth));
+            float y = (float) Math.sin(elevation);
+            for (int seg = 0; seg <= SHELL_SEGMENTS; seg++) {
+                double azimuth = Math.PI * 2.0D * seg / SHELL_SEGMENTS;
+                table[k++] = (float) (horizontal * Math.cos(azimuth));
+                table[k++] = y;
+                table[k++] = (float) (horizontal * Math.sin(azimuth));
+            }
         }
+        return table;
+    }
 
-        private static void shellVertex(VertexConsumer consumer, Matrix4f matrix, Vec3 centre, Vec3 normal, double radius, float strength) {
-            Vec3 at = centre.add(normal.scale(radius));
-            // Seen face-on the bubble is clear; along its edge the light bends most, so it shows there.
-            double distance = at.length();
-            double facing = distance < 1.0E-4D ? 1.0D : Math.abs(normal.dot(at.scale(1.0D / distance)));
-            // Where the bubble sweeps past the camera it is seen edge-on right in front of the eye: it would flash as a
-            // bright sheet across the view, so it thins out there.
-            float near = (float) Mth.clamp((distance - 2.0D) / 8.0D, 0.0D, 1.0D);
-            float alpha = strength * near * (float) Math.pow(1.0D - facing, 2.0D);
-            consumer.addVertex(matrix, (float) at.x, (float) at.y, (float) at.z).setColor(1.0F, 0.97F, 0.92F, alpha);
+    /** Draws the shell Blast.shellGrid filled in, skipping the quads that are clear (most of the face-on side). */
+    private static void emitShell(VertexConsumer consumer, Matrix4f matrix, float r, float g, float b, boolean textured) {
+        int stride = SHELL_SEGMENTS + 1;
+        for (int ring = 0; ring < SHELL_RINGS; ring++) {
+            for (int seg = 0; seg < SHELL_SEGMENTS; seg++) {
+                int i00 = ring * stride + seg;
+                int i01 = i00 + 1;
+                int i10 = i00 + stride;
+                int i11 = i10 + 1;
+                if (Math.max(Math.max(SHELL_ALPHA[i00], SHELL_ALPHA[i01]), Math.max(SHELL_ALPHA[i10], SHELL_ALPHA[i11])) < 0.004F) {
+                    continue;
+                }
+                shellVertex(consumer, matrix, i00, r, g, b, textured);
+                shellVertex(consumer, matrix, i01, r, g, b, textured);
+                shellVertex(consumer, matrix, i11, r, g, b, textured);
+                shellVertex(consumer, matrix, i10, r, g, b, textured);
+            }
+        }
+    }
+
+    private static void shellVertex(VertexConsumer consumer, Matrix4f matrix, int index, float r, float g, float b, boolean textured) {
+        int k = index * 3;
+        if (textured) {
+            groundVertex(consumer, matrix, SHELL_POS[k], SHELL_POS[k + 1], SHELL_POS[k + 2], r, g, b, SHELL_ALPHA[index], 0.5F, 0.5F);
+        } else {
+            consumer.addVertex(matrix, SHELL_POS[k], SHELL_POS[k + 1], SHELL_POS[k + 2]).setColor(r, g, b, SHELL_ALPHA[index]);
         }
     }
 
@@ -995,10 +1408,13 @@ public final class MissileBlastRenderer {
             float ux = up.x() * halfHeight;
             float uy = up.y() * halfHeight;
             float uz = up.z() * halfHeight;
-            consumer.addVertex(matrix, x - ux, y - uy, z - uz).setColor(r, g, b, alpha);
-            consumer.addVertex(matrix, x + ex - ux * 0.2F, y + ey - uy * 0.2F, z + ez - uz * 0.2F).setColor(r, g, b, 0.0F);
-            consumer.addVertex(matrix, x + ex + ux * 0.2F, y + ey + uy * 0.2F, z + ez + uz * 0.2F).setColor(r, g, b, 0.0F);
-            consumer.addVertex(matrix, x + ux, y + uy, z + uz).setColor(r, g, b, alpha);
+            // Both halves wound the same way (a shader pack culls back faces here and dropped the left half), and faded to
+            // black as well as to clear at the tips: the pass is additive, and under Photon the alpha alone left a flat bar.
+            float s = side * 1.0F;
+            consumer.addVertex(matrix, x - ux * s, y - uy * s, z - uz * s).setColor(r, g, b, alpha);
+            consumer.addVertex(matrix, x + ex - ux * 0.2F * s, y + ey - uy * 0.2F * s, z + ez - uz * 0.2F * s).setColor(0.0F, 0.0F, 0.0F, 0.0F);
+            consumer.addVertex(matrix, x + ex + ux * 0.2F * s, y + ey + uy * 0.2F * s, z + ez + uz * 0.2F * s).setColor(0.0F, 0.0F, 0.0F, 0.0F);
+            consumer.addVertex(matrix, x + ux * s, y + uy * s, z + uz * s).setColor(r, g, b, alpha);
         }
     }
 
@@ -1024,11 +1440,6 @@ public final class MissileBlastRenderer {
             }
         }
         return stops[stops.length - 1];
-    }
-
-    private static float easeOut(float x) {
-        float inv = 1.0F - x;
-        return 1.0F - inv * inv * inv;
     }
 
     private record Puff(Vec3 dir, double reach, double size, float rotation, float spin, int delay, int life, float shade, boolean column) {

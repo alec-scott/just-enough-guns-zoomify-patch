@@ -47,9 +47,10 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
 
     private record Kind(String id, Supplier<EntityType<? extends VehicleEntity>> type) {}
 
-    /** The types measured. Add the LAV-25 and LAV-AD here once they are registered. */
+    /** The types measured. The LAV-25 is in; add the LAV-AD here once it is registered. */
     private static final List<Kind> KINDS = List.of(
             new Kind("lav150", ModEntities.LAV150::get),
+            new Kind("lav25", ModEntities.LAV25::get),
             new Kind("bmp2", ModEntities.BMP2::get),
             new Kind("pickup_hmg", ModEntities.PICKUP_HMG::get));
 

@@ -69,6 +69,25 @@ public final class VehicleCameraHandler {
                 && !isFreeLookActive(vehicle);
     }
 
+    /**
+     * An aircraft's gunner (a seat other than the pilot's that has weapons, such as the Mi-28's copilot) aims with the
+     * mouse, so the chase camera orbits with their view as free look does. Locked behind the airframe it looked down
+     * the nose, and the aim point sent from it put every shot where the aircraft pointed (the user, 2026-12-02).
+     */
+    public static boolean isGunnerChaseCamera(net.minecraft.world.entity.player.Player player, VehicleEntity vehicle) {
+        int seatIndex = vehicle.getSeatIndex(player);
+        var seats = vehicle.vehicleData().defaults().seats();
+        if (seatIndex < 0 || seatIndex >= seats.size() || seats.get(seatIndex).driver()) {
+            return false;
+        }
+        for (int i = 0; i < vehicle.vehicleData().defaults().weapons().size(); i++) {
+            if (vehicle.canPassengerUseVehicleWeapon(player, i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isFreeLookActive(VehicleEntity vehicle) {
         return VehicleClientState.isRidingVehicle()
                 && VehicleClientState.vehicleId() == vehicle.getId()

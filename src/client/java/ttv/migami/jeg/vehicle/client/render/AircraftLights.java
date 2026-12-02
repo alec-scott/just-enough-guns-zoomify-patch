@@ -281,6 +281,21 @@ public final class AircraftLights {
     ), new Searchlight(0, 30.7F, -40.5F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
 
     /**
+     * The LAV-25 and the LAV-AD, one hull (design/lav25): the two round headlamps at the upper glacis corners with their
+     * beam, the hooded blackout drive lamp below the driver's (left) one, the tail and brake lamps on the rear plate
+     * either side of the twin doors, and a reversing lamp in each (positions: model px of design/lav25/rig.json).
+     */
+    private static final LightSet LAV_8X8 = new LightSet(List.of(
+            new PointLight(Kind.POSITION, -14.1F, 24.2F, -48.0F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
+            new PointLight(Kind.POSITION, 14.1F, 24.2F, -48.0F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
+            new PointLight(Kind.POSITION, -8.5F, 19.8F, -49.6F, SEARCH_WHITE, .07F, .5F, .05F, 0),
+            new PointLight(Kind.BRAKE, -18.6F, 25.0F, 46.6F, RED, .13F, 1.0F, .2F, 0),
+            new PointLight(Kind.BRAKE, 18.6F, 25.0F, 46.6F, RED, .13F, 1.0F, .2F, 0),
+            new PointLight(Kind.REVERSE, -18.6F, 21.6F, 46.6F, WHITE, .11F, 1.2F, .2F, 0),
+            new PointLight(Kind.REVERSE, 18.6F, 21.6F, 46.6F, WHITE, .11F, 1.2F, .2F, 0)
+    ), new Searchlight(0, 24.2F, -48.5F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
+
+    /**
      * The 4x4 pickup and its technicals (design/pickup): the two square headlamps either side of the grille with their
      * beam, the tall tail lamps at the bed's rear corners (brightening as it brakes), and a reversing lamp in each.
      */
@@ -406,6 +421,7 @@ public final class AircraftLights {
             case "speedboat" -> SPEEDBOAT;
             case "tom6" -> TOM6;
             case "lav150" -> LAV150;
+            case "lav25" -> LAV_8X8;
             case "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow" -> PICKUP;
             case "a10" -> A10;
             case "ah6" -> AH6;

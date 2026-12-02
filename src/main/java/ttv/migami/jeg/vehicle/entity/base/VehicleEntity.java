@@ -146,7 +146,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final int DISMOUNT_LERP_SUPPRESSION_TICKS = 20;
     private static final int DISMOUNT_FOLLOWUP_SYNC_TICKS = 40;
     private static final double OBB_ENTITY_COLLISION_EPSILON = 1.0E-4D;
-    private static final Set<String> RADAR_WARNING_VEHICLES = Set.of("lav150", "bmp2", "ah6", "mi28", "speedboat");
+    private static final Set<String> RADAR_WARNING_VEHICLES = Set.of("lav150", "lav25", "bmp2", "ah6", "mi28", "speedboat");
 
     private static final EntityDataAccessor<String> DATA_VEHICLE_ID = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> DATA_HEALTH = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.FLOAT);
@@ -268,6 +268,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final String GECKO_CONTROLLER = "Vehicle";
     private static final Map<String, String> VEHICLE_IDLE_ANIMATIONS = Map.ofEntries(
             Map.entry("lav150", "animation.lav_150.idle"),
+            Map.entry("lav25", "animation.lav25.idle"),
             Map.entry("speedboat", "animation.speedboat.idle"),
             Map.entry("tom6", "animation.tom6.idle"),
             Map.entry("laser_tower", "animation.lt.idle"),
@@ -914,7 +915,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     private boolean usesCustomObbEntityCollision() {
         return switch (this.vehicleDataId().getPath()) {
-            case "lav150", "bmp2", "speedboat", "ah6", "mi28", "ch47", "truck", "bulldozer",
+            case "lav150", "lav25", "bmp2", "speedboat", "ah6", "mi28", "ch47", "truck", "bulldozer",
                  "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow" -> true;
             default -> false;
         };
@@ -3250,8 +3251,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     public void forgetSeatAssignment(Entity passenger) {
         this.preservedSeatAssignments.remove(passenger.getUUID());
-        this.seatAssignments.remove(passenger.getUUID());
-        this.syncSeatAssignments();
+        // A rider still aboard keeps the seat until removePassenger has noted it for the dismount spot and dropped it:
+        // dropped here (before stopRiding), every seat left from seat 0's spot.
+        if (passenger.getVehicle() != this) {
+            this.seatAssignments.remove(passenger.getUUID());
+            this.syncSeatAssignments();
+        }
     }
 
     public void preserveSeatAssignment(Entity passenger) {
@@ -3767,7 +3772,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             this.spawnVehicleGunMuzzleFlash(serverLevel, muzzle, direction);
             return;
         }
-        if (weaponPath.equals("vehicle_20mm_cannon") || weaponPath.startsWith("vehicle_30mm_cannon")) {
+        if (weaponPath.equals("vehicle_20mm_cannon") || weaponPath.startsWith("vehicle_25mm_cannon") || weaponPath.startsWith("vehicle_30mm_cannon")) {
             // An autocannon fires every half second: the big gun's 38-tick smoke, still growing as the next round left,
             // stacked into a cloud that filled the gunner's sight (BMP-2, 2026-11-17). A short flash and a small puff
             // that clears between rounds.
@@ -4057,15 +4062,21 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (needed <= 0) {
             return true;
         }
-        if (seekInput || this.freshAimPoint(shooter) != null) {
+        if (seekInput) {
             this.clearHoldLock();
             return true;
         }
         this.holdLockTouched = true;
         if (this.holdLockSpent) {
+            // The tick after the launch: the lock shown complete for one tick goes now (clearHoldLock only sends on change).
+            this.clearHoldLock();
             return false;
         }
-        this.tickHoldLockTarget(shooter, profile);
+        // Zoomed in, the lock builds on what the targeting pod's crosshair is on, as from the cockpit on the mark (the user,
+        // 2026-12-02: "I should be able to lock inside the right click view"; before, the pod fired at once).
+        Vec3 podPoint = this.freshAimPoint(shooter);
+        Vec3 view = podPoint != null ? podPoint.subtract(shooter.getEyePosition()) : shooter.getViewVector(1.0F);
+        this.tickHoldLockTarget(shooter, profile, view);
         if (this.holdLockEntityId < 0 && this.holdLockPoint == null) {
             return false;
         }
@@ -4075,8 +4086,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.holdLockProgress >= needed;
     }
 
-    private void tickHoldLockTarget(LivingEntity shooter, VehicleMissileProfile profile) {
-        Vec3 view = shooter.getViewVector(1.0F).normalize();
+    /** {@code look}: the way the mark points from the pilot's eye (the view, or toward the pod's crosshair point). */
+    private void tickHoldLockTarget(LivingEntity shooter, VehicleMissileProfile profile, Vec3 look) {
+        if (look.lengthSqr() < 1.0E-8D) {
+            this.clearHoldLock();
+            return;
+        }
+        Vec3 view = look.normalize();
         if (view.lengthSqr() < 1.0E-4D) {
             this.clearHoldLock();
             return;
@@ -4323,12 +4339,17 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         Vec3 velocity = direction.scale(profile.maxSpeed() * VehicleMissileEntity.LAUNCH_SPEED_SHARE).add(this.getDeltaMovement());
         // A jet's missiles go where the targeting pod looks while the pilot is zoomed in (the pod's point is sent only
         // then): onto the vehicle or creature there, else to the spot itself. Otherwise they lock on with the seek key
-        // to what the pilot looks at, or fly straight down the nose.
+        // to what the pilot looks at, or fly straight down the nose. A Maverick (hold-fire lock) goes to its lock instead,
+        // whether it was built from the cockpit or through the pod.
         Vec3 designated = this.isJet() ? this.freshAimPoint(shooter) : null;
         Vec3 seekDirection = this.isJet() ? shooter.getViewVector(1.0F).normalize() : direction;
         Entity target = null;
         // A Maverick whose hold-fire lock is complete (neither the seek key nor the pod on it) goes to that lock.
-        boolean fromHoldLock = designated == null && !seekInput && profile.locksByHoldingFire() && this.holdLockProgress >= profile.holdLockTicks();
+        // From the cockpit or the pod alike: the pod's crosshair only aims the lock now, and the missile goes to the lock.
+        boolean fromHoldLock = !seekInput && profile.locksByHoldingFire() && this.holdLockProgress >= profile.holdLockTicks();
+        if (fromHoldLock) {
+            designated = null;
+        }
         Vec3 holdPoint = null;
         if (fromHoldLock) {
             target = this.holdLockEntityId >= 0 ? this.level().getEntity(this.holdLockEntityId) : null;
@@ -4352,7 +4373,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             if (holdPoint != null) {
                 missile.setTargetPoint(holdPoint);
             }
-            this.clearHoldLock();
+            // The completed lock stays synced for this tick and is cleared on the next (holdLockAllowsLaunch, spent): the lock
+            // completes and the missile leaves in the same tick, so the clients would otherwise never see it locked (no locked
+            // ring, no lock tone).
         }
         this.onMissileLaunched(missile, shooter, weapon);
         this.level().addFreshEntity(missile);
@@ -5382,9 +5405,14 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             }
             this.syncSelectedWeaponAmmoState();
         }
+        if (this.getPassengers().isEmpty()) {
+            // Nobody aboard can start a reload, and looking up each gun's stats and counting its ammo every tick on a
+            // parked vehicle costs more for every weapon it has (the LAV-25's three against the LAV-150's two).
+            return;
+        }
         var weapons = this.vehicleData().defaults().weapons();
         for (int slot = 0; slot < weapons.size(); slot++) {
-            if (this.weaponLoadedAmmo(slot) <= 0 && this.canReloadWeaponSlot(slot) && this.hasCrewForWeapon(weapons.get(slot))) {
+            if (this.weaponLoadedAmmo(slot) <= 0 && this.hasCrewForWeapon(weapons.get(slot)) && this.canReloadWeaponSlot(slot)) {
                 this.startWeaponSlotReload(slot);
             }
         }
@@ -9404,7 +9432,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * once the vehicle's boxes are fitted to its model (see docs/vehicle-development-guide.md).
      */
     public boolean preciseHitbox() {
-        return false;
+        return switch (this.vehicleDataId().getPath()) {
+            // Data-configured vehicles whose collision boxes are fitted to the model (the LAV-25's seven).
+            case "lav25" -> true;
+            default -> false;
+        };
     }
 
     /** Where the segment first enters one of the fitted collision boxes (grown by {@code inflate}), or null. */
@@ -9956,9 +9988,18 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (hasConfiguredDismount && this.usesDirectConfiguredDismount()) {
             return candidate;
         }
-        Vec3 configured = this.findValidDismountPosition(passenger, candidate);
+        Vec3 from = seat != null ? this.position().add(this.rotateLocalOffset(seat.x(), seat.y() + 0.5D, seat.z())) : null;
+        Vec3 configured = this.findReachableDismountPosition(passenger, from, candidate);
         if (configured != null) {
             return configured;
+        }
+        if (hasConfiguredDismount) {
+            // Blocked (a wall beside the hull): the nearest other seat's way out, so the crew of a vehicle against a wall
+            // leave by the free side or the back rather than over the roof.
+            Vec3 alternative = this.findOtherSeatDismount(passenger, from, dismount);
+            if (alternative != null) {
+                return alternative;
+            }
         }
 
         Vec3 side = this.findSideDismountPosition(passenger);
@@ -10016,6 +10057,54 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return null;
     }
 
+    /** The other seats' dismount spots, nearest to {@code own} first; the first clear one the passenger can reach. */
+    @Nullable
+    private Vec3 findOtherSeatDismount(LivingEntity passenger, @Nullable Vec3 from, DismountInfo own) {
+        var seats = this.vehicleData().defaults().seats();
+        // Few seats, and only when the own spot is blocked: pick the nearest untried spot each round.
+        java.util.Set<DismountInfo> tried = new java.util.HashSet<>();
+        tried.add(own);
+        while (true) {
+            DismountInfo best = null;
+            double bestDistance = Double.MAX_VALUE;
+            for (SeatInfo other : seats) {
+                DismountInfo spot = other.dismount();
+                if (spot.equals(DismountInfo.DEFAULT) || tried.contains(spot)) {
+                    continue;
+                }
+                double dx = spot.x() - own.x();
+                double dz = spot.z() - own.z();
+                double distance = dx * dx + dz * dz;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = spot;
+                }
+            }
+            if (best == null) {
+                return null;
+            }
+            tried.add(best);
+            Vec3 found = this.findReachableDismountPosition(passenger, from,
+                    this.position().add(this.rotateLocalOffset(best.x(), best.y(), best.z())));
+            if (found != null) {
+                return found;
+            }
+        }
+    }
+
+    /** A clear spot the passenger can get to from the seat: no block between them (a spot behind a wall is not a way out). */
+    @Nullable
+    private Vec3 findReachableDismountPosition(LivingEntity passenger, @Nullable Vec3 from, Vec3 candidate) {
+        if (from != null) {
+            Vec3 to = candidate.add(0.0D, 1.0D, 0.0D);
+            if (this.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, passenger)).getType()
+                    != HitResult.Type.MISS) {
+                return null;
+            }
+        }
+        return this.findValidDismountPosition(passenger, candidate);
+    }
+
     @Nullable
     private Vec3 findValidDismountPosition(LivingEntity passenger, Vec3 candidate) {
         for (Pose pose : passenger.getDismountPoses()) {
@@ -10030,6 +10119,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     @Override
     @Nullable
     public LivingEntity getControllingPassenger() {
+        if (this.getPassengers().isEmpty()) {
+            // Called many times a tick (control clearing, movement, weapon lookup, state sync): an empty vehicle has none,
+            // and finding that out by walking every seat grew with the seat count.
+            return null;
+        }
         Entity passenger = null;
         boolean hasDriverSeat = false;
         for (int index = 0; index < this.getPassengers().size(); index++) {

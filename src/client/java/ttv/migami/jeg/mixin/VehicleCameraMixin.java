@@ -88,8 +88,9 @@ public abstract class VehicleCameraMixin implements VehicleCameraHandler.Vehicle
                 return;
             }
             Vec3 cameraPosition = vehicle.detachedPoseCameraPositionFor(player, partialTick);
-            if (VehicleCameraHandler.isFreeLookActive(vehicle)) {
-                // Orbit the vehicle at the normal chase-camera height and distance, following the player's view.
+            if (VehicleCameraHandler.isFreeLookActive(vehicle) || VehicleCameraHandler.isGunnerChaseCamera(player, vehicle)) {
+                // Orbit the vehicle at the normal chase-camera height and distance, following the player's view (free
+                // look, or a gunner, who aims with it).
                 Vec3 vehiclePosition = vehicle.getPosition(partialTick);
                 Vec3 offset = cameraPosition.subtract(vehiclePosition);
                 Vec3 pivot = vehiclePosition.add(0.0D, offset.y, 0.0D);

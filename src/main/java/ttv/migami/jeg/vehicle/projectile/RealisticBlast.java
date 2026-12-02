@@ -26,7 +26,12 @@ public final class RealisticBlast {
 
     /** Sends the drawn blast to everyone in sight of it. */
     public static void show(ServerLevel level, Vec3 at, float power, float radius, boolean incendiary) {
-        MissileBlastPayload payload = new MissileBlastPayload(at, power, radius, incendiary, true);
+        show(level, at, power, radius, incendiary, Vec3.ZERO);
+    }
+
+    /** As above, from a warhead moving at {@code velocity} (blocks per tick): the blast leans with the hit. */
+    public static void show(ServerLevel level, Vec3 at, float power, float radius, boolean incendiary, Vec3 velocity) {
+        MissileBlastPayload payload = new MissileBlastPayload(at, power, radius, incendiary, true).moving(velocity, MissileBlastPayload.KIND_HE);
         for (ServerPlayer player : level.players()) {
             if (player.position().distanceToSqr(at) < VehicleMissileEntity.BLAST_VISIBLE_RANGE * VehicleMissileEntity.BLAST_VISIBLE_RANGE
                     && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {
@@ -38,7 +43,13 @@ public final class RealisticBlast {
     /** The drawn blast and vanilla's explosion under it (damage and blocks), without vanilla's puffs and bang. */
     public static void explode(ServerLevel level, @Nullable Entity source, @Nullable ExplosionDamageCalculator blocks, Vec3 at,
                                float power, boolean incendiary, Level.ExplosionInteraction interaction) {
-        show(level, at, Math.max(1.0F, power), Math.max(2.0F, power * 1.6F), incendiary);
+        explode(level, source, blocks, at, power, incendiary, interaction, Vec3.ZERO);
+    }
+
+    /** As above, from a warhead moving at {@code velocity} (blocks per tick). */
+    public static void explode(ServerLevel level, @Nullable Entity source, @Nullable ExplosionDamageCalculator blocks, Vec3 at,
+                               float power, boolean incendiary, Level.ExplosionInteraction interaction, Vec3 velocity) {
+        show(level, at, Math.max(1.0F, power), Math.max(2.0F, power * 1.6F), incendiary, velocity);
         level.explode(source, null, blocks, at.x, at.y, at.z, power, incendiary, interaction,
                 ParticleTypes.SMOKE, ParticleTypes.SMOKE, WeightedList.of(), Holder.direct(SoundEvents.EMPTY));
         DistantTerrainRefresh.afterBlast();

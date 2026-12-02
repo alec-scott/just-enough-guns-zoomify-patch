@@ -121,7 +121,8 @@ public final class VehicleSoundHelper {
         String weaponPath = weapon.weaponId().getPath();
         if ("vehicle_20mm_cannon".equals(weaponPath)
                 || !weaponPath.startsWith("vehicle_")
-                || "vehicle_coax_machine_gun".equals(weaponPath)) {
+                || "vehicle_coax_machine_gun".equals(weaponPath)
+                || "vehicle_m240_machine_gun".equals(weaponPath)) {
             return fallbackStats.fireSoundEvent().orElse(SoundEvents.CROSSBOW_SHOOT);
         }
         if (weaponPath.contains("rocket") || weaponPath.contains("missile")) {

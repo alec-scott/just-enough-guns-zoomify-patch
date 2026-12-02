@@ -58,6 +58,10 @@ public class VehicleGunReachClientGameTest implements FabricClientGameTest {
             this.fire(context, server, ModEntities.BMP2.get(), "autocannon_shell", 0, 0, "vehicle_30mm_cannon", failures);
             this.fire(context, server, ModEntities.BMP2.get(), "rifle_ammo", 1, 0, "vehicle_coax_machine_gun", failures);
             this.fire(context, server, ModEntities.LAV150.get(), "small_shell", 0, 0, "vehicle_20mm_cannon", failures);
+            // The LAV-25's two M242 feeds and its M240 (the driver works the turret while the gunner's seat is empty).
+            this.fire(context, server, ModEntities.LAV25.get(), "autocannon_shell", 0, 0, "vehicle_25mm_cannon", failures);
+            this.fire(context, server, ModEntities.LAV25.get(), "autocannon_shell", 1, 0, "vehicle_25mm_cannon_he", failures);
+            this.fire(context, server, ModEntities.LAV25.get(), "rifle_ammo", 2, 0, "vehicle_m240_machine_gun", failures);
             this.fire(context, server, ModEntities.YX100.get(), "rifle_ammo", 0, 1, "vehicle_yx100_rws", failures);
         } finally {
             context.runOnClient(mc -> {

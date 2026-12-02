@@ -101,6 +101,8 @@ public final class Hpj11Entity extends AutoDefenceEntity {
 
     @Override
     protected void configureVehicleRound(BulletEntity bullet, VehicleWeaponInfo weapon) {
+        // Its rounds break no blocks, on automatic or manned: it guards a base's torches and garden.
+        bullet.setNoBlockDamage();
         if (CIWS_WEAPON.equals(weapon.weaponId())) {
             bullet.setProximityFuze(FUZE_RADIUS);
         }

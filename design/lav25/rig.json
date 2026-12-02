@@ -1,0 +1,296 @@
+{
+  "model": "jeg:entity/vehicle/lav25",
+  "source": "Superb Warfare lav_25, CrawKatt/SuperbWarfareReFabricated@c5189d1 (used with the SBW team's permission)",
+  "units_per_block": 16,
+  "front": "-Z in the model, +Z in vehicle data",
+  "scale_from_source": 0.8,
+  "elevation_degrees": [
+    -8.0,
+    60.0
+  ],
+  "turret_origin": [
+    0.0968,
+    2.0087,
+    -0.9275
+  ],
+  "trunnion": [
+    -0.0372,
+    2.2955,
+    -0.1141
+  ],
+  "barrel_offset_from_turret": [
+    -0.134,
+    0.2868,
+    0.8134
+  ],
+  "cannon_muzzle_rest": [
+    0.0926,
+    2.2955,
+    1.7788
+  ],
+  "coax_muzzle_rest": [
+    -0.134,
+    2.259,
+    0.1702
+  ],
+  "wheels": {
+    "wheel_front_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        1.7768
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_front2_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        0.6843
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear2_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        -0.6982
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        -1.7557
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_front_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        1.7768
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_front2_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        0.6843
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear2_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        -0.6982
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        -1.7557
+      ],
+      "radius_px": 7.822
+    }
+  },
+  "wheel_block": {
+    "roll": [
+      {
+        "bones": [
+          "wheel_front_left",
+          "wheel_front2_left",
+          "wheel_rear2_left",
+          "wheel_rear_left",
+          "wheel_front_right",
+          "wheel_front2_right",
+          "wheel_rear2_right",
+          "wheel_rear_right"
+        ],
+        "radius": 7.822
+      }
+    ],
+    "steer": [
+      "wheel_front_left",
+      "wheel_front2_left",
+      "wheel_front_right",
+      "wheel_front2_right"
+    ],
+    "wheelbase": 3.0037,
+    "steer_ratio": {
+      "wheel_front_left": 1.0,
+      "wheel_front2_left": 0.6363,
+      "wheel_front_right": 1.0,
+      "wheel_front2_right": 0.6363
+    }
+  },
+  "steer_pivot_z": -1.2269,
+  "steer_wheelbase": {
+    "wheel_front_left": 3.0037,
+    "wheel_front2_left": 1.9112,
+    "wheel_front_right": 3.0037,
+    "wheel_front2_right": 1.9112
+  },
+  "rear_door_hinges": {
+    "left": [
+      -0.0,
+      0.7503,
+      -2.6753
+    ],
+    "right": [
+      -0.0,
+      0.7503,
+      -2.6753
+    ]
+  },
+  "model_bounds": [
+    [
+      -1.3161,
+      0.0091,
+      -2.9994
+    ],
+    [
+      1.3161,
+      4.5001,
+      3.4029
+    ]
+  ],
+  "hull_bounds": [
+    [
+      -1.2569,
+      0.5921,
+      -2.9895
+    ],
+    [
+      1.3161,
+      2.0312,
+      3.4029
+    ]
+  ],
+  "turret_bounds": [
+    [
+      -0.8341,
+      1.9927,
+      -2.6092
+    ],
+    [
+      1.0005,
+      3.7902,
+      0.0982
+    ]
+  ],
+  "hitbox": [
+    {
+      "part": "body",
+      "covers": "lower hull",
+      "x": 0.0,
+      "y": 1.2578,
+      "z": 0.2018,
+      "half_width": 1.2569,
+      "half_height": 0.6657,
+      "half_depth": 3.2011
+    },
+    {
+      "part": "body",
+      "covers": "upper hull",
+      "x": 0.0,
+      "y": 1.6093,
+      "z": 0.203,
+      "half_width": 1.3161,
+      "half_height": 0.422,
+      "half_depth": 3.1925
+    },
+    {
+      "part": "main_engine",
+      "covers": "engine, front right",
+      "x": -0.6581,
+      "y": 1.4218,
+      "z": 2.4378,
+      "half_width": 0.6581,
+      "half_height": 0.2345,
+      "half_depth": 0.9578
+    },
+    {
+      "part": "wheel_left",
+      "covers": "left wheels",
+      "x": 1.0954,
+      "y": 0.498,
+      "z": 0.0105,
+      "half_width": 0.1574,
+      "half_height": 0.4889,
+      "half_depth": 2.2551
+    },
+    {
+      "part": "wheel_right",
+      "covers": "right wheels",
+      "x": -1.0954,
+      "y": 0.498,
+      "z": 0.0105,
+      "half_width": 0.1574,
+      "half_height": 0.4889,
+      "half_depth": 2.2551
+    },
+    {
+      "part": "turret",
+      "covers": "turret",
+      "x": 0.0832,
+      "y": 2.8915,
+      "z": -1.2555,
+      "half_width": 0.9173,
+      "half_height": 0.8987,
+      "half_depth": 1.3537,
+      "follows": "turret"
+    },
+    {
+      "part": "turret",
+      "covers": "cannon, outside the turret",
+      "x": 0.0926,
+      "y": 2.2955,
+      "z": 0.9748,
+      "half_width": 0.0335,
+      "half_height": 0.0344,
+      "half_depth": 0.8041,
+      "follows": "barrel"
+    }
+  ],
+  "cubes": {
+    "source": 803,
+    "after_cut": 749,
+    "removed_by_bone": {
+      "turret_cheek_left": 1,
+      "turret_cheek_right": 1,
+      "turret_front_deck": 6,
+      "turret_cupola": 2,
+      "turret_upper_part_1": 4,
+      "turret_upper_part_2": 4,
+      "mantlet": 1,
+      "hull_lower_part_3": 2,
+      "hull_lower_part_4": 2,
+      "hull_lower_part_11": 2,
+      "hull_lower_part_12": 2,
+      "hull_upper": 11,
+      "hull_upper_part_1": 2,
+      "hull_upper_part_2": 3,
+      "hull_upper_part_3": 4,
+      "hull_upper_part_4": 4,
+      "wheel_rear2_left": 1,
+      "wheel_front2_right": 1,
+      "wheel_rear2_right": 1
+    },
+    "faces_source": 2894,
+    "faces_after_cut": 2004
+  },
+  "texture_size": [
+    2048,
+    768
+  ],
+  "coplanar_face_pairs": {
+    "in_source": 87,
+    "after_refit": 0
+  }
+}

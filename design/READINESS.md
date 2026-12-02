@@ -52,6 +52,7 @@ Each vehicle's status lists the sounds to listen to.
 | --- | --- | --- | --- |
 | BMP-2 | `bmp2` | finalised 2026-11-17 ([status](bmp2/IMPLEMENTATION_STATUS.md)) | **Ready for human testing** |
 | LAV-150 | `lav150` | finalised 2026-11-17 ([status](lav150/IMPLEMENTATION_STATUS.md)) | **Ready for human testing** |
+| LAV-25 | `lav25` | SBW port, first pass 2026-11-29 ([brief](lav25/BRIEF.md), [status](lav25/IMPLEMENTATION_STATUS.md)): 8x8 with Ackermann steering, M242 AP/HE and coax, rear doors, swims, lights and real recordings; `-PwithPack` tests pass, played; frame cost +9.5% (day) to +11% (night) of the LAV-150's with twelve in view; pintle M240 and smoke dischargers not built | **Ready for human testing** |
 | PLZ-05 | `plz05` | finalised 2026-11-17 ([status](plz05/IMPLEMENTATION_STATUS.md)); the AP/CM/GS shells and an observer past 512 blocks not played | **Ready for human testing** |
 | YX-100 | `yx100` | finalised 2026-11-17 ([status](yx100/IMPLEMENTATION_STATUS.md)); the weapon station and the AP/CM/GS shells not played | **Ready for human testing** |
 | FSV-6 | `truck` | finalised 2026-11-18 ([status](support/IMPLEMENTATION_STATUS.md)): mass and road speed, tyres, air brakes, tow bar drawn, tow load; played (pack-up, road, night) | **Ready for human testing** |

@@ -113,6 +113,39 @@ public final class VehicleWeaponStats {
         // The 2A42's second feed (dual feed, fleet plan section 2): HE, bursting among infantry; the first is AP.
         stats.put(Reference.id("vehicle_30mm_cannon_he"), withId(stats.get(Reference.id("vehicle_30mm_cannon")),
                 Reference.id("vehicle_30mm_cannon_he"), 40.0F, 0xFF7A1A));
+        // The LAV-25's M242 Bushmaster: 200 rounds a minute (RESEARCH.md), dual feed, AP and HE as the BMP-2's 2A42.
+        stats.put(
+                Reference.id("vehicle_25mm_cannon"),
+                new GunStats(
+                        Reference.id("vehicle_25mm_cannon"),
+                        AUTOCANNON_SHELL,
+                        "jeg:magazine",
+                        20,
+                        60,
+                        20,
+                        6,
+                        55.0F,
+                        24.0F,
+                        90,
+                        true,
+                        false,
+                        0.3F,
+                        1,
+                        BMP2_CANNON_FIRE,
+                        null,
+                        BMP2_CANNON_FIRE,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        0.14F,
+                        0xFFC700,
+                        2.6F
+                )
+        );
+        stats.put(Reference.id("vehicle_25mm_cannon_he"), withId(stats.get(Reference.id("vehicle_25mm_cannon")),
+                Reference.id("vehicle_25mm_cannon_he"), 34.0F, 0xFF7A1A));
         stats.put(
                 Reference.id("vehicle_coax_machine_gun"),
                 new GunStats(
@@ -143,6 +176,9 @@ public final class VehicleWeaponStats {
                         1.5F
                 )
         );
+        // The LAV-25's coaxial M240: the coax's numbers with its own report (a real M240's).
+        stats.put(Reference.id("vehicle_m240_machine_gun"), withId(stats.get(Reference.id("vehicle_coax_machine_gun")),
+                Reference.id("vehicle_m240_machine_gun"), 9.5F, 0x66FF00));
         // The A-10's GAU-8: fed from rifle ammo like the helicopter guns, but every 30 mm round bursts on impact. Spread is
         // the cone (degrees) the rounds scatter over, so a burst covers an area rather than one point.
         stats.put(

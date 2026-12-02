@@ -39,7 +39,7 @@ public class VehicleBoxLandingClientGameTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("jeg-gametest");
     private static final int G = -60;
     /** Every vehicle with an assembly recipe (data/jeg/vehicle_assembly). */
-    private static final String[] BOXED = {"sentry", "hpj11", "mk42", "bl132", "type63", "howitzer", "bmp2", "lav150",
+    private static final String[] BOXED = {"sentry", "hpj11", "mk42", "bl132", "type63", "howitzer", "bmp2", "lav150", "lav25",
             "plz05", "yx100", "bulldozer", "truck", "speedboat", "tom6", "ah6", "mi28", "a10", "test_artillery",
             "test_wheel_vehicle", "test_boat", "test_helicopter", "test_aircraft"};
     private static final String[] CARRIED = {"mortar", "tow"};

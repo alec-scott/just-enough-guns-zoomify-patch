@@ -606,7 +606,8 @@ public class ShellEntity extends Entity {
             this.discard();
             return;
         }
-        MissileBlastPayload blast = new MissileBlastPayload(centre, Math.max(w.explosionPower(), 2.0F), w.blastRadius(), false, true);
+        MissileBlastPayload blast = new MissileBlastPayload(centre, Math.max(w.explosionPower(), 2.0F), w.blastRadius(), false, true)
+                .moving(this.getDeltaMovement(), MissileBlastPayload.KIND_SHELL);
         for (ServerPlayer player : level.players()) {
             if (player.position().distanceToSqr(centre) < FarFlight.VISIBLE_RANGE * FarFlight.VISIBLE_RANGE
                     && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {

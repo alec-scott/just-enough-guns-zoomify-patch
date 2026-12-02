@@ -23,9 +23,10 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
 
 /**
- * The A-10's targeting pod as the missiles' sight. Parked, zoomed in, the pilot looks off to the side with the pod: a
- * Maverick fired then goes to what the pod is on (an iron golem well off the nose), and one fired at bare ground goes to
- * that spot. The gun, fired with the pod still looking aside, goes down the nose, at its marker. Also: the jet's
+ * The A-10's targeting pod as the missiles' sight. Parked, zoomed in, the pilot looks off to the side with the pod and
+ * holds fire: the hold lock builds on what the pod is on (the ring shows, nothing leaves before the lock time), and the
+ * Maverick then goes to it (an iron golem well off the nose); one locked on bare ground goes to that spot, and stays on
+ * it when the pod swings away after launch (fire and forget). The gun, fired with the pod still looking aside, goes down the nose, at its marker. Also: the jet's
  * inventory has five rows, and a look through the third view's wing camera.
  */
 public class A10PodStrikeClientGameTest implements FabricClientGameTest {
@@ -76,6 +77,7 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
             context.getInput().pressKey(KeyBindings.VEHICLE_SWITCH_WEAPON);
             context.waitTicks(5);
             Vec3 struck = this.podShot(context, server, golemAt.add(0.0D, 1.4D, 0.0D), null);
+            this.checkPodLock("pod on the golem", report, failures);
             boolean golemHit = server.computeOnServer(minecraftServer ->
                     !(minecraftServer.overworld().getEntity(golem) instanceof LivingEntity living) || !living.isAlive() || living.getHealth() < living.getMaxHealth());
             report.append(String.format(Locale.ROOT, "pod on the golem: missile ended %.1f blocks from it, golem hit %s%n",
@@ -88,6 +90,7 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
             Vec3 spot = new Vec3(30.5D, -60.0D, 70.5D);
             context.waitTicks(80);
             Vec3 landed = this.podShot(context, server, spot, null);
+            this.checkPodLock("pod on bare ground", report, failures);
             // The Maverick's warhead cooks off after it: smaller blasts around the crater over the next second or so.
             int secondaries = server.computeOnServer(minecraftServer -> ttv.migami.jeg.vehicle.projectile.SecondaryBlasts.pending());
             context.waitTicks(8);
@@ -114,15 +117,17 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
                 failures.append("a Maverick fired with the pod on bare ground did not go to that spot").append(System.lineSeparator());
             }
 
-            // Fired at one spot, then the pod swung to another while it flies: it follows the crosshair there.
+            // Fired at one spot, then the pod swung to another while it flies: a missile from a lock is fire-and-forget, so
+            // it keeps to the locked spot (before 2026-12-02 the pod steered it after launch).
             Vec3 first = new Vec3(-20.5D, -60.0D, 90.5D);
             Vec3 second = new Vec3(15.5D, -60.0D, 85.5D);
             context.waitTicks(140);
             Vec3 followed = this.podShot(context, server, first, second);
-            report.append(String.format(Locale.ROOT, "pod swung after launch: missile ended %.1f blocks from the new spot (%.1f from the first)%n",
-                    followed == null ? -1.0D : followed.distanceTo(second), followed == null ? -1.0D : followed.distanceTo(first)));
-            if (followed == null || followed.distanceTo(second) > 5.0D) {
-                failures.append("a Maverick did not follow the pod's crosshair to a new spot after launch").append(System.lineSeparator());
+            this.checkPodLock("pod swung after launch", report, failures);
+            report.append(String.format(Locale.ROOT, "pod swung after launch: missile ended %.1f blocks from the locked spot (%.1f from the new one)%n",
+                    followed == null ? -1.0D : followed.distanceTo(first), followed == null ? -1.0D : followed.distanceTo(second)));
+            if (followed == null || followed.distanceTo(first) > 5.0D) {
+                failures.append("a Maverick launched from a pod lock did not keep to the locked spot after the pod swung away").append(System.lineSeparator());
             }
 
             // The gun, with the pod still looking aside: down the nose.
@@ -178,10 +183,19 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
         }
         context.takeScreenshot("a10_pod_designating");
         Map<Integer, Vec3> last = new HashMap<>();
-        context.getInput().holdKeyFor(options -> options.keyAttack, 2);
+        // Fire is held through the lock (the user, 2026-12-02: the pod's view locks as the cockpit does), let go at launch.
+        context.getInput().holdKey(options -> options.keyAttack);
         Vec3 ended = null;
-        for (int tick = 0; tick < 120; tick++) {
-            this.lookAt(context, then != null && tick >= 6 ? then : point);
+        int launchTick = -1;
+        boolean ringSeen = false;
+        for (int tick = 0; tick < 160; tick++) {
+            this.lookAt(context, then != null && launchTick >= 0 && tick >= launchTick + 6 ? then : point);
+            if (launchTick < 0 && tick == 10) {
+                context.takeScreenshot("a10_pod_locking");
+            }
+            if (launchTick < 0) {
+                ringSeen |= context.computeOnClient(mc -> vehicle(mc).holdLockProgress() > 0);
+            }
             Map<Integer, Vec3> now = server.computeOnServer(minecraftServer -> {
                 Map<Integer, Vec3> found = new HashMap<>();
                 var player = minecraftServer.getPlayerList().getPlayers().getFirst();
@@ -196,13 +210,37 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
                 }
             }
             last = now;
+            if (launchTick < 0 && !now.isEmpty()) {
+                launchTick = tick;
+                context.getInput().releaseKey(options -> options.keyAttack);
+            }
             if (ended != null) {
                 break;
             }
             context.waitTick();
         }
+        if (launchTick < 0) {
+            context.getInput().releaseKey(options -> options.keyAttack);
+        }
         context.getInput().releaseMouse(1);
+        this.lastLaunchTick = launchTick;
+        this.lastRingSeen = ringSeen;
         return ended;
+    }
+
+    /** The last podShot's launch, in ticks after fire was pressed (-1: none), and whether the lock ring showed before it. */
+    private int lastLaunchTick;
+    private boolean lastRingSeen;
+
+    /** A pod shot must lock first, as from the cockpit: the ring builds and nothing leaves before the lock time. */
+    private void checkPodLock(String label, StringBuilder report, StringBuilder failures) {
+        report.append(String.format(Locale.ROOT, "%s: launched %d ticks after fire was pressed, lock ring seen %s%n",
+                label, this.lastLaunchTick, this.lastRingSeen));
+        // The AGM-65 locks in 20 ticks; a few ticks of slack for the client and server ticking apart.
+        if (this.lastLaunchTick < 16 || !this.lastRingSeen) {
+            failures.append(label).append(": the pod's view must build the hold lock before launching (launched at tick ")
+                    .append(this.lastLaunchTick).append(", ring seen ").append(this.lastRingSeen).append(')').append(System.lineSeparator());
+        }
     }
 
     /** Turns the player's view (the pod, while zoomed) to look at a point from the camera. */

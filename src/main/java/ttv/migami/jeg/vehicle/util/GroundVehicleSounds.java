@@ -20,14 +20,17 @@ import org.jetbrains.annotations.Nullable;
 public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks) {
     /** The pickup's engine, shared by the pickup and its technicals (design/pickup/prepare_audio.py). */
     private static final GroundVehicleSounds PICKUP = new GroundVehicleSounds(0.6F, 1.2F, false, true, 28);
-    private static final Map<String, GroundVehicleSounds> PROFILES = Map.of(
-            "bmp2", new GroundVehicleSounds(1.0F, 1.7F, true, true, 60),
-            "lav150", new GroundVehicleSounds(0.8F, 1.4F, false, true, 22),
-            "plz05", new GroundVehicleSounds(1.1F, 1.8F, true, true, 20),
-            "yx100", new GroundVehicleSounds(1.2F, 2.0F, true, true, 80),
+    /** The LAV-25's and the LAV-AD's engine, one 6V53T (design/lav25/prepare_audio.py): the catch is 2.0 s into the start. */
+    private static final GroundVehicleSounds LAV_8X8 = new GroundVehicleSounds(0.8F, 1.4F, false, true, 40);
+    private static final Map<String, GroundVehicleSounds> PROFILES = Map.ofEntries(
+            Map.entry("bmp2", new GroundVehicleSounds(1.0F, 1.7F, true, true, 60)),
+            Map.entry("lav150", new GroundVehicleSounds(0.8F, 1.4F, false, true, 22)),
+            Map.entry("lav25", LAV_8X8),
+            Map.entry("plz05", new GroundVehicleSounds(1.1F, 1.8F, true, true, 20)),
+            Map.entry("yx100", new GroundVehicleSounds(1.2F, 2.0F, true, true, 80)),
             // An open helm behind a windscreen: no cab loop.
-            "speedboat", new GroundVehicleSounds(0.9F, 1.7F, false, false, 12),
-            "pickup", PICKUP, "pickup_hmg", PICKUP, "pickup_rocket", PICKUP, "pickup_tow", PICKUP);
+            Map.entry("speedboat", new GroundVehicleSounds(0.9F, 1.7F, false, false, 12)),
+            Map.entry("pickup", PICKUP), Map.entry("pickup_hmg", PICKUP), Map.entry("pickup_rocket", PICKUP), Map.entry("pickup_tow", PICKUP));
 
     /** Whether the vehicle has real start and stop recordings. */
     public boolean hasStart() {

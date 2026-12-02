@@ -1,0 +1,20 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:flowers",
+    "#minecraft:small_flowers",
+    "#minecraft:saplings",
+    "#minecraft:crops",
+    "#minecraft:replaceable",
+    "#minecraft:cave_vines",
+    "minecraft:sweet_berry_bush",
+    "minecraft:sugar_cane",
+    "minecraft:bamboo_sapling",
+    "minecraft:brown_mushroom",
+    "minecraft:red_mushroom",
+    "minecraft:nether_wart",
+    "minecraft:torchflower",
+    "minecraft:big_dripleaf_stem",
+    "minecraft:small_dripleaf"
+  ]
+}

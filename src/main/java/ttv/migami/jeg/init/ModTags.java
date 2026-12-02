@@ -26,6 +26,8 @@ public class ModTags
         public static final TagKey<Block> STONE = tag("stone");
         public static final TagKey<Block> WOOD = tag("wood");
         public static final TagKey<Block> SQUISHY = tag("squishy");
+        /** What a vehicle's gun cuts through on its way (VehicleGunBlockDamage): plants only, never a fixture. */
+        public static final TagKey<Block> VEHICLE_GUN_CUTS = tag("vehicle_gun_cuts");
 
         private static TagKey<Block> tag(String name)
         {

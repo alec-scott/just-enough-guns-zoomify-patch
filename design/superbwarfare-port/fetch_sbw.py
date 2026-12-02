@@ -45,11 +45,16 @@ def candidates(sbw_id, pin):
     for level in (1, 2, 3):
         yield (a + f"models/bedrock/vehicle/lod/{sbw_id}_lod{level}.geo.json",
                f"geo/vehicle_lod/{sbw_id}_lod{level}.geo.json")
+        # Some models (the LAV-150) keep their LODs in vehicle_lod/<id>.lod<n>.geo.json.
+        yield (a + f"models/bedrock/vehicle_lod/{sbw_id}.lod{level}.geo.json",
+               f"geo/vehicle_lod/{sbw_id}_lod{level}.geo.json")
     yield a + f"animations/bedrock/vehicle/{sbw_id}.animation.json", f"animations/{sbw_id}.animation.json"
     yield a + f"textures/bedrock/vehicle/{sbw_id}.png", f"textures/entity/{sbw_id}.png"
     yield a + f"textures/bedrock/vehicle/{sbw_id}_e.png", f"textures/entity/{sbw_id}_e.png"
     yield a + f"textures/vehicle_icon/{sbw_id}_icon.png", f"textures/vehicle_icon/{sbw_id}_icon.png"
-    yield a + f"sbw/vehicles/{sbw_id}.json", f"sbw/vehicles/{sbw_id}.json"
+    # The vehicle data (OBB, seats, weapons, engine, turret) lives under data/; the file under assets/sbw/vehicles/ is
+    # only a 300-byte list of model, texture and script names, so it is not the one to fetch.
+    yield f"data/superbwarfare/sbw/vehicles/{sbw_id}.json", f"sbw/vehicles/{sbw_id}.json"
 
 
 def main():

@@ -94,6 +94,8 @@ public class BulletEntity extends Projectile {
     private static final Identifier PRIMITIVE_BOW_ID = Reference.id("primitive_bow");
     private static final Identifier VEHICLE_20MM_CANNON_ID = Reference.id("vehicle_20mm_cannon");
     private static final Identifier VEHICLE_30MM_CANNON_ID = Reference.id("vehicle_30mm_cannon");
+    private static final Identifier VEHICLE_25MM_CANNON_ID = Reference.id("vehicle_25mm_cannon");
+    private static final Identifier VEHICLE_25MM_HE_ID = Reference.id("vehicle_25mm_cannon_he");
     /** The BMP-2's HE belt (dual feed): a burst against infantry and hordes, little against armour. */
     private static final Identifier VEHICLE_30MM_HE_ID = Reference.id("vehicle_30mm_cannon_he");
     private static final Identifier VEHICLE_GAU8_CANNON_ID = Reference.id("vehicle_gau8_cannon");
@@ -264,6 +266,23 @@ public class BulletEntity extends Projectile {
         return true;
     }
 
+    /** The round breaks no blocks at all (a base defence's: the sentry's and the HPJ-11's). */
+    private boolean noBlockDamage;
+
+    /**
+     * Server: the round cuts no foliage on its way, destroys no block it stops on and its burst, if it has one, leaves the
+     * blocks alone. Its sparks, sounds and damage to what it hits are as before. Set by the defences that guard a base
+     * (their torches and garden are the base's own).
+     */
+    public void setNoBlockDamage() {
+        this.noBlockDamage = true;
+    }
+
+    /** Whether the round breaks no blocks (setNoBlockDamage). */
+    public boolean isNoBlockDamage() {
+        return this.noBlockDamage;
+    }
+
     /** Fired by a vehicle's own gun; clients draw it as a heavier tracer leaving the vehicle's muzzle. */
     public void setVehicleRound() {
         this.vehicleRound = true;
@@ -396,7 +415,7 @@ public class BulletEntity extends Projectile {
         if (this.proximityFuze > 0.0D && this.level() instanceof ServerLevel fuzeLevel && this.tickProximityFuze(fuzeLevel, currentPos, nextPos)) {
             return;
         }
-        if (this.helicopterGunRound && this.level() instanceof ServerLevel serverLevel && this.getOwner() != null) {
+        if (this.helicopterGunRound && !this.noBlockDamage && this.level() instanceof ServerLevel serverLevel && this.getOwner() != null) {
             VehicleGunBlockDamage.alongPath(serverLevel, currentPos, nextPos, this.getOwner(), this);
         }
 
@@ -966,7 +985,7 @@ public class BulletEntity extends Projectile {
                 serverLevel.levelEvent(2001, hitPos, Block.getId(hitState));
             }
 
-            if (Config.bulletBlockDestructionEnabled()) {
+            if (Config.bulletBlockDestructionEnabled() && !this.noBlockDamage) {
                 boolean destroyedByExplosiveAmmo = this.entityData.get(DATA_EXPLOSIVE_AMMO)
                         && tryDestroyExplosiveAmmoBlock(serverLevel, hitPos, hitState);
 
@@ -1161,7 +1180,7 @@ public class BulletEntity extends Projectile {
                 } else {
                     // The realistic blast, not the classic JEG burst (the user's review, 2026-11-18).
                     ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode((ServerLevel) this.level(), this, blocks, this.position(),
-                            explosionPower, false, ExplosionInteraction.TNT);
+                            explosionPower, false, ExplosionInteraction.TNT, this.getDeltaMovement());
                 }
                 ttv.migami.jeg.vehicle.projectile.DistantTerrainRefresh.afterBlast();
                 if (id.equals(ROCKET_LAUNCHER_ID)) {
@@ -1192,20 +1211,20 @@ public class BulletEntity extends Projectile {
             return true;
         }
 
-        if (id.equals(VEHICLE_20MM_CANNON_ID) || id.equals(VEHICLE_30MM_CANNON_ID) || id.equals(VEHICLE_30MM_HE_ID) || id.equals(VEHICLE_GAU8_CANNON_ID)) {
+        if (id.equals(VEHICLE_20MM_CANNON_ID) || isAutocannonAp(id) || isAutocannonHe(id) || id.equals(VEHICLE_GAU8_CANNON_ID)) {
             if (!this.level().isClientSide()) {
                 Entity owner = this.getOwner();
                 Vec3 pos = result.getLocation();
                 if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
                     this.spawnGau8ImpactEffects((ServerLevel) this.level(), pos, result);
                 }
-                ExplosionInteraction interaction = Config.bulletBlockDestructionEnabled()
+                ExplosionInteraction interaction = Config.bulletBlockDestructionEnabled() && !this.noBlockDamage
                         ? ExplosionInteraction.TNT
                         : ExplosionInteraction.NONE;
                 if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
                     this.level().explode(this, pos.x, pos.y, pos.z, vehicleCannonExplosionPower(id), interaction);
                     ttv.migami.jeg.vehicle.projectile.DistantTerrainRefresh.afterBlast();
-                } else if (id.equals(VEHICLE_30MM_CANNON_ID)) {
+                } else if (isAutocannonAp(id)) {
                     // The 2A42's AP feed: a solid penetrator, no burst (2026-11-19: with both feeds bursting alike the
                     // two read as one weapon). It strikes sparks and spalls; its damage is the direct hit's.
                     ServerLevel serverLevel = (ServerLevel) this.level();
@@ -1219,7 +1238,7 @@ public class BulletEntity extends Projectile {
                 } else {
                     // An autocannon's HE: a small realistic burst, not the classic JEG one (review, 2026-11-18).
                     ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode((ServerLevel) this.level(), this, null, pos,
-                            vehicleCannonExplosionPower(id), false, interaction);
+                            vehicleCannonExplosionPower(id), false, interaction, this.getDeltaMovement());
                 }
 
                 if (result instanceof EntityHitResult entityHit) {
@@ -1254,10 +1273,20 @@ public class BulletEntity extends Projectile {
         if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
             return VEHICLE_GAU8_EXPLOSION_POWER;
         }
-        if (id.equals(VEHICLE_30MM_HE_ID)) {
+        if (isAutocannonHe(id)) {
             return VEHICLE_30MM_HE_EXPLOSION_POWER;
         }
-        return id.equals(VEHICLE_30MM_CANNON_ID) ? VEHICLE_30MM_EXPLOSION_POWER : VEHICLE_20MM_EXPLOSION_POWER;
+        return isAutocannonAp(id) ? VEHICLE_30MM_EXPLOSION_POWER : VEHICLE_20MM_EXPLOSION_POWER;
+    }
+
+    /** The BMP-2's and the LAV-25's armour-piercing autocannon belt: a solid penetrator, no burst. */
+    private static boolean isAutocannonAp(Identifier id) {
+        return id.equals(VEHICLE_30MM_CANNON_ID) || id.equals(VEHICLE_25MM_CANNON_ID);
+    }
+
+    /** Their high-explosive belt. */
+    private static boolean isAutocannonHe(Identifier id) {
+        return id.equals(VEHICLE_30MM_HE_ID) || id.equals(VEHICLE_25MM_HE_ID);
     }
 
     private static boolean isVehicleRocket(Identifier id) {
@@ -1284,20 +1313,20 @@ public class BulletEntity extends Projectile {
         if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
             return VEHICLE_GAU8_EXPLOSION_DAMAGE;
         }
-        if (id.equals(VEHICLE_30MM_HE_ID)) {
+        if (isAutocannonHe(id)) {
             return VEHICLE_30MM_HE_EXPLOSION_DAMAGE;
         }
-        return id.equals(VEHICLE_30MM_CANNON_ID) ? VEHICLE_30MM_EXPLOSION_DAMAGE : VEHICLE_20MM_EXPLOSION_DAMAGE;
+        return isAutocannonAp(id) ? VEHICLE_30MM_EXPLOSION_DAMAGE : VEHICLE_20MM_EXPLOSION_DAMAGE;
     }
 
     private static double vehicleCannonBlastRadius(Identifier id) {
         if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
             return VEHICLE_GAU8_EXPLOSION_RADIUS;
         }
-        if (id.equals(VEHICLE_30MM_HE_ID)) {
+        if (isAutocannonHe(id)) {
             return VEHICLE_30MM_HE_EXPLOSION_RADIUS;
         }
-        return id.equals(VEHICLE_30MM_CANNON_ID) ? VEHICLE_30MM_EXPLOSION_RADIUS : VEHICLE_20MM_EXPLOSION_RADIUS;
+        return isAutocannonAp(id) ? VEHICLE_30MM_EXPLOSION_RADIUS : VEHICLE_20MM_EXPLOSION_RADIUS;
     }
 
     private void applyVehicleCannonBlastDamage(Vec3 pos, @Nullable Entity owner, Identifier id) {
@@ -1438,7 +1467,8 @@ public class BulletEntity extends Projectile {
     }
 
     private void sendVehicleRocketBlast(ServerLevel serverLevel, float power) {
-        var blast = new ttv.migami.jeg.network.MissileBlastPayload(this.position(), power, 4.0F, false);
+        var blast = new ttv.migami.jeg.network.MissileBlastPayload(this.position(), power, 4.0F, false)
+                .moving(this.getDeltaMovement(), ttv.migami.jeg.network.MissileBlastPayload.KIND_HE);
         for (ServerPlayer player : serverLevel.players()) {
             if (player.distanceToSqr(this) < 1024.0D * 1024.0D
                     && net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, ttv.migami.jeg.network.MissileBlastPayload.TYPE)) {
