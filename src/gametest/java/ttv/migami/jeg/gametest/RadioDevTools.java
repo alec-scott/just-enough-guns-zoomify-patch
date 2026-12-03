@@ -23,6 +23,7 @@ import ttv.migami.jeg.vehicle.radio.RadioActionPayload;
  * <ul>
  *     <li>{@code /jegradio load <url>}: loads a URL (or {@code jeg:test_tone/<Hz>}) into the nearest vehicle within 10
  *     blocks, as its radio screen would.</li>
+ *     <li>{@code /jegradio pa}: switches the nearest vehicle's radio between its cab stereo and the external PA.</li>
  *     <li>{@code /jegradio state}: logs the nearest playing radio's sound volume, its bearing from the camera's view
  *     (0 = ahead, 180 = behind) and the stream's RMS, occlusion and enclosure.</li>
  * </ul>
@@ -48,6 +49,31 @@ final class RadioDevTools {
                                             context.getSource().sendFeedback(Component.literal("radio " + vehicle.getId() + " <- " + url));
                                             return 1;
                                         })))
+                        .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("pa").executes(context -> {
+                            VehicleEntity vehicle = nearest();
+                            if (vehicle == null) {
+                                context.getSource().sendError(Component.literal("no vehicle within 10 blocks"));
+                                return 0;
+                            }
+                            ClientPlayNetworking.send(RadioActionPayload.simple(vehicle.getId(), RadioActionPayload.Action.TOGGLE_PA));
+                            context.getSource().sendFeedback(Component.literal("radio " + vehicle.getId() + " PA toggled"));
+                            return 1;
+                        }))
+                        .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("spotify").executes(context -> {
+                            VehicleEntity vehicle = nearest();
+                            if (vehicle == null) {
+                                context.getSource().sendError(Component.literal("no vehicle within 10 blocks"));
+                                return 0;
+                            }
+                            boolean on = ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer.toggle(vehicle.getId());
+                            context.getSource().sendFeedback(Component.literal("radio " + vehicle.getId() + " Spotify broadcast " + on));
+                            return 1;
+                        }))
+                        .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("spotifyplay").executes(context -> {
+                            ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer.togglePlayPause();
+                            context.getSource().sendFeedback(Component.literal("Spotify play/pause"));
+                            return 1;
+                        }))
                         .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("state").executes(context -> {
                             String line = describe();
                             LOG.info("[radio-dev] {}", line);

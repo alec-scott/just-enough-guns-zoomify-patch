@@ -105,6 +105,10 @@ public class VehicleRadioClientGameTest implements FabricClientGameTest {
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
             context.waitTicks(14);
             Sample fp = context.computeOnClient(mc -> sample(mc, vehicleId));
+            // OpenAL's gain includes the player's master and Records volume (pack runs play at the player's own settings,
+            // master 56 %), so absolute floors are scaled by it.
+            float mixer = context.computeOnClient(mc -> mc.options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER)
+                    * mc.options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.RECORDS));
             float cutoffFp = context.computeOnClient(mc -> VehicleRadioAudio.cutoffHz(vehicleId));
             float hpFp = context.computeOnClient(mc -> VehicleRadioAudio.highPassHz(vehicleId));
             float dopplerFp = context.computeOnClient(mc -> VehicleRadioAudio.dopplerRate(vehicleId));
@@ -112,7 +116,7 @@ public class VehicleRadioClientGameTest implements FabricClientGameTest {
             check(fp.playing(), "radio OpenAL source not playing in first person");
             check(fp.relative(), "radio should be listener-relative in first person: " + fp);
             check(fp.position().length() < 0.05D, "relative radio drifted from origin: " + fp);
-            check(fp.gain() >= 0.78F, "driver/pilot seat gain too quiet: " + fp.gain());
+            check(fp.gain() >= 0.78F * mixer, "driver/pilot seat gain too quiet: " + fp.gain() + " (mixer " + mixer + ")");
             check(Math.abs(fp.pitch() - 1.0F) < 0.01F, "OpenAL pitch must stay locked at 1.0, got " + fp.pitch());
             check(Math.abs(dopplerFp - 1.0F) < 0.005F, "Doppler must stay locked at 1.0 inside vehicle, got " + dopplerFp);
             check(cutoffFp > 14_000.0F, "aboard cutoff should be bright (>14 kHz), got " + cutoffFp);
@@ -259,7 +263,7 @@ public class VehicleRadioClientGameTest implements FabricClientGameTest {
             LOG.info("[radio-test] 240m (far): {} cutoff={}Hz", s240, cut240);
             check(s240.playing(), "240m far radio stopped beyond entity tracking range");
             check(s240.gain() < s140.gain(), "240m gain (" + s240.gain() + ") did not drop below 140m (" + s140.gain() + ")");
-            check(s240.gain() > 0.01F, "240m PA radio too quiet: " + s240.gain());
+            check(s240.gain() > 0.01F * mixer, "240m PA radio too quiet: " + s240.gain());
             check(cut240 < 2500.0F, "240m distant cutoff should be muffled (<2500 Hz), got " + cut240);
 
             // Stop pickup radio cleanly.
@@ -288,7 +292,7 @@ public class VehicleRadioClientGameTest implements FabricClientGameTest {
             float roomPilot = context.computeOnClient(mc -> VehicleRadioAudio.roomReverbMix(ch47Id));
             LOG.info("[radio-test] CH-47 pilot seat: {} cutoff={}Hz roomMix={}", chPilot, cutPilot, roomPilot);
             check(chPilot.playing() && chPilot.relative(), "CH-47 pilot radio must be playing and relative: " + chPilot);
-            check(chPilot.gain() >= 0.78F, "CH-47 pilot radio too quiet: " + chPilot.gain());
+            check(chPilot.gain() >= 0.78F * mixer, "CH-47 pilot radio too quiet: " + chPilot.gain() + " (mixer " + mixer + ")");
             check(cutPilot > 14_000.0F, "CH-47 pilot cutoff should be bright (>14 kHz), got " + cutPilot);
             check(roomPilot < 0.05F, "CH-47 pilot headset should be dry (<0.05), got " + roomPilot);
 
