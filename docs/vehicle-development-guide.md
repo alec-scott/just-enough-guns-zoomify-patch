@@ -1548,6 +1548,11 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   showed as a round pool floating ahead of it (the user, 2026-12-03). `AircraftLights.addBeamTrail` adds three dimmer
   lights along the beam between the lens and the landing spot (`BEAM_TRAIL`), so the lit ground starts at the lamps and
   brightens outward. Aircraft searchlights keep the single spot.
+- **A lamp is a point of light, not a ball.** A soft disc with a smaller one on it read as a plain sphere (2026-12-03).
+  `VehicleLightsLayer` draws each lamp in four camera-facing parts (`LAMP_PARTS`): a faint wide bloom, a tight hot core,
+  a horizontal streak on steady lamps, and rays on beacons and strobes, as bright as their flash. The textures come from
+  `design/effects/light_textures.py` (plain, and premultiplied `_soft` for shader packs). Rotor-tip trails keep the old
+  soft glow.
 - **No halo on a lens the glow texture lights.** A tail or reversing lamp drawn with a halo on a lens that already
   glows (the FSV-6's) read as a ball stuck to the lamp, plain while reversing (2026-12-03): `VehicleLightsLayer` leaves
   `BRAKE` and `REVERSE` halos out on vehicles with a glow texture. The lit lens and the spill on the bumper show them.

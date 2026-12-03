@@ -45,6 +45,26 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
      * wingtip and tail lamps, the AH-6's, the A-10's tail lamp and the bush plane's (the user's review, 2026-11-19).
      */
     private static final Identifier GLOW_SOFT = Identifier.fromNamespaceAndPath("jeg", "textures/effect/light_glow_soft.png");
+    /**
+     * A lamp is drawn in four parts, each its own texture (plain for the eyes type, premultiplied "_soft" under a shader
+     * pack): a faint wide bloom (light scattered in the air), a horizontal streak (steady lamps), rays (flashing lamps, as
+     * they flash) and a tight hot core (the lamp itself). A soft disc with a smaller one on it read as a plain sphere
+     * (the user, 2026-12-03: "ensure it doesn't look like a plain sphere"). Made by design/effects/light_textures.py.
+     */
+    private static final String[] LAMP_PARTS = {"light_bloom", "light_streak", "light_star", "light_core"};
+    private static final Identifier[] LAMP_PLAIN = new Identifier[LAMP_PARTS.length];
+    private static final Identifier[] LAMP_SOFT = new Identifier[LAMP_PARTS.length];
+    static {
+        for (int i = 0; i < LAMP_PARTS.length; i++) {
+            LAMP_PLAIN[i] = Identifier.fromNamespaceAndPath("jeg", "textures/effect/" + LAMP_PARTS[i] + ".png");
+            LAMP_SOFT[i] = Identifier.fromNamespaceAndPath("jeg", "textures/effect/" + LAMP_PARTS[i] + "_soft.png");
+        }
+    }
+    /** Each part's size against the lamp's glow, and how far its colour goes toward white. */
+    private static final float[] LAMP_PART_SCALE = {1.8F, 2.6F, 2.4F, 1.0F};
+    private static final float[] LAMP_PART_WHITE = {0.0F, 0.3F, 0.45F, 0.65F};
+    /** A steady lamp's streak, against its glow. */
+    private static final float STEADY_STREAK = 0.35F;
     /** Under a shader pack the halo is dimmer: the pack's bloom spreads it. */
     private static final float SHADER_GLOW_ALPHA = 0.6F;
     private static final Identifier BEAM = Identifier.fromNamespaceAndPath("jeg", "textures/effect/light_beam.png");
@@ -176,7 +196,11 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             // sat on the flat lens it read as a ball stuck to it, plain while reversing (the user, 2026-12-03). The lit
             // lens and its light on the bumper show it.
             if (!(roadLamp && litLenses)) {
-                glows.add(new Glow(at, size, r, g, b, shown, !occupant));
+                // Flashing lamps throw rays as they flash; steady ones a faint streak; a lamp seen inside a cabin neither.
+                boolean flashing = light.kind() == AircraftLights.Kind.BEACON || light.kind() == AircraftLights.Kind.STROBE;
+                float sparkle = flashing ? flash : 0.0F;
+                float streak = flashing || cabinLamp || jumpLight || occupant ? 0.0F : STEADY_STREAK;
+                glows.add(new Glow(at, size, r, g, b, shown, !occupant, sparkle, streak));
             } else if (light.kind() == AircraftLights.Kind.BRAKE && flash > TAIL_LEVEL) {
                 // The texture's red lens is the tail lamp; braking lights the lens itself (with no halo its red block
                 // never lit, the user's report, 2026-12-03).
@@ -343,20 +367,25 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             // Under a shader pack (Iris) the eyes type cut the glow's soft edge into a hard disc, a bare white bulb (the
             // AH-6, Mi-28 and A-10 at night, the user's review, 2026-11-18): the translucent emissive type keeps the
             // falloff and still blooms. The lamps also light what is round them (LambDynamicLightsCompat).
-            var glowType = shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW);
             float glowAlpha = shaders ? SHADER_GLOW_ALPHA : 1.0F;
-            collector.order(2).submitCustomGeometry(identity, glowType, (pose, buffer) -> {
-                for (Glow glow : glows) {
-                    glow(buffer, facing, glow.at, glow.size, glow.r, glow.g, glow.b, glow.alpha * glowAlpha, glow.pullForward);
-                }
-                if (lensBeam != null && !openSeat && set.searchlight().lensGlow()) {
-                    // Under a shader pack the glare is smaller and fainter: the pack's bloom makes the rest, and full size
-                    // it was a white ball under the nose (the user's review, 2026-11-19).
-                    float lensSize = shaders ? lensBeam.lensSize * 0.45F : lensBeam.lensSize;
-                    glow(buffer, facing, lensBeam.lens, lensSize, lensBeam.r, lensBeam.g, lensBeam.b,
-                            lensBeam.lensAlpha * glowAlpha, !occupant);
-                }
-            });
+            List<Glow> drawn = new ArrayList<>(glows);
+            if (lensBeam != null && !openSeat && set.searchlight().lensGlow()) {
+                // Under a shader pack the glare is smaller and fainter: the pack's bloom makes the rest, and full size
+                // it was a white ball under the nose (the user's review, 2026-11-19).
+                float lensSize = shaders ? lensBeam.lensSize * 0.45F : lensBeam.lensSize;
+                drawn.add(new Glow(lensBeam.lens, lensSize, lensBeam.r, lensBeam.g, lensBeam.b, lensBeam.lensAlpha, !occupant,
+                        0.0F, occupant ? 0.0F : STEADY_STREAK));
+            }
+            for (int part = 0; part < LAMP_PARTS.length; part++) {
+                int which = part;
+                Identifier texture = shaders ? LAMP_SOFT[part] : LAMP_PLAIN[part];
+                var type = shaders ? RenderTypes.entityTranslucentEmissive(texture) : RenderTypes.eyes(texture);
+                collector.order(2).submitCustomGeometry(identity, type, (pose, buffer) -> {
+                    for (Glow glow : drawn) {
+                        lampPart(buffer, facing, glow, which, glowAlpha);
+                    }
+                });
+            }
         }
         if (beam != null) {
             Beam shaft = beam;
@@ -384,7 +413,33 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         }
     }
 
-    private record Glow(Vector3f at, float size, float r, float g, float b, float alpha, boolean pullForward) {
+    private record Glow(Vector3f at, float size, float r, float g, float b, float alpha, boolean pullForward, float sparkle,
+                        float streak) {
+    }
+
+    /** One part of a lamp's look ({@link #LAMP_PARTS}), facing the camera, placed and sized as {@link #glow} places a glow. */
+    private static void lampPart(VertexConsumer buffer, Quaternionf facing, Glow glow, int part, float gain) {
+        float alpha = glow.alpha * gain * switch (part) {
+            case 0 -> 0.5F;
+            case 1 -> glow.streak;
+            case 2 -> glow.sparkle;
+            default -> 1.0F;
+        };
+        if (alpha <= 0.003F) {
+            return;
+        }
+        float distance = glow.at.length();
+        float half = Math.max(glow.size * 0.7F, distance * 0.006F);
+        Vector3f centre = new Vector3f(glow.at);
+        if (glow.pullForward && distance > 0.5F) {
+            centre.mul(1.0F - Math.min(0.3F, half * 0.6F) / distance);
+        }
+        float scale = half * LAMP_PART_SCALE[part];
+        float white = LAMP_PART_WHITE[part];
+        Vector3f right = facing.transform(new Vector3f(scale, 0.0F, 0.0F));
+        Vector3f up = facing.transform(new Vector3f(0.0F, scale, 0.0F));
+        billboard(buffer, centre, right, up, colour(Mth.lerp(white, glow.r, 1.0F), Mth.lerp(white, glow.g, 1.0F),
+                Mth.lerp(white, glow.b, 1.0F), alpha));
     }
 
     /** A tail lamp's level while not braking (AircraftLights#flash). */
