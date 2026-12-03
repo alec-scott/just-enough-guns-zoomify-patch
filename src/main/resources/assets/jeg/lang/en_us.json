@@ -877,6 +877,7 @@
   "subtitle.jeg.vehicle.water_hull": "Hull slaps through water",
   "subtitle.jeg.vehicle.movement.turret": "Turret turns",
   "subtitle.jeg.vehicle.movement.brake": "Air brakes hiss",
+  "subtitle.jeg.vehicle.movement.skid": "Tyres screech",
   "subtitle.jeg.vehicle.movement.bump": "Vehicle lands heavily",
   "subtitle.jeg.vehicle.movement.splash": "Vehicle splashes into water",
   "death.attack.vehicle_strike": "%1$s was crushed by a vehicle",

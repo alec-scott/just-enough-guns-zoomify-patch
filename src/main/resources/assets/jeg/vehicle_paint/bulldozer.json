@@ -1,4 +1,8 @@
 {
+  "factory_paint": {
+    "hue": 40,
+    "range": 13
+  },
   "unpainted_parts": [
     "wheel_left_0",
     "wheel_left_1",

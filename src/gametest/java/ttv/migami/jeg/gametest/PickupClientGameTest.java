@@ -28,7 +28,11 @@ import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
  *   <li>the rocket technical's pod never lays below 10 degrees, and a full ripple laid straight ahead over the cab at
  *   that lowest elevation leaves its own truck unharmed;</li>
  *   <li>the TOW technical's launcher stands on its pedestal: a missile fired level straight ahead clears the cab
- *   (SBW's tripod stood on the bed floor, its tube aimed into the roof, 2026-11-26) and flies on.</li>
+ *   (SBW's tripod stood on the bed floor, its tube aimed into the roof, 2026-11-26) and flies on;</li>
+ *   <li>weight along the road ("handling" brake and coast; the user, 2026-12-03: "car should feel more weighted"):
+ *   lifted off at full speed it rolls on (at least 70% of its speed a second later; the ground friction alone had
+ *   left half), it never gains speed rolling, and braked from full speed it takes 20 to 50 ticks to stop (it had
+ *   stopped in about 10).</li>
  * </ol>
  */
 public class PickupClientGameTest implements FabricClientGameTest {
@@ -45,6 +49,7 @@ public class PickupClientGameTest implements FabricClientGameTest {
             server.runCommand("gamerule doDaylightCycle false");
             server.runCommand("gamerule doMobSpawning false");
             server.runCommand("forceload add -160 -160 160 160");
+            this.weight(context, server);
             for (String type : new String[]{"pickup", "pickup_hmg", "pickup_rocket", "pickup_tow"}) {
                 this.turning(context, server, type);
             }
@@ -75,6 +80,48 @@ public class PickupClientGameTest implements FabricClientGameTest {
                 String.format("%.1f", travelled), String.format("%.1f", turned * Mth.RAD_TO_DEG), String.format("%.1f", radius));
         check(radius <= 9.0D, type + " must turn on at most 9 blocks from a crawl, radius " + radius);
         this.leave(context, server);
+    }
+
+    private void weight(ClientGameTestContext context, TestServerContext server) {
+        int id = this.board(context, server, "pickup", 60.5D, -150.5D);
+        context.getInput().holdKey(options -> options.keyUp);
+        context.waitTicks(140);
+        double top = speed(context, server, id);
+        context.getInput().releaseKey(options -> options.keyUp);
+        double most = top;
+        for (int i = 0; i < 20; i++) {
+            most = Math.max(most, speed(context, server, id));
+        }
+        double rolled = speed(context, server, id);
+        context.getInput().holdKey(options -> options.keyUp);
+        context.waitTicks(60);
+        double before = speed(context, server, id);
+        context.getInput().releaseKey(options -> options.keyUp);
+        context.getInput().holdKey(KeyBindings.VEHICLE_BRAKE_DESCEND);
+        int stopped = -1;
+        for (int i = 1; i <= 120 && stopped < 0; i++) {
+            if (speed(context, server, id) < 0.03D) {
+                stopped = i;
+            }
+        }
+        context.getInput().releaseKey(KeyBindings.VEHICLE_BRAKE_DESCEND);
+        LOGGER.info("[pickup] weight: {} km/h flat out, {} km/h a second after lifting off (most {}), braked from {} km/h stopped in {} ticks",
+                String.format("%.0f", top * 72.0D), String.format("%.0f", rolled * 72.0D), String.format("%.0f", most * 72.0D),
+                String.format("%.0f", before * 72.0D), stopped);
+        check(top > 1.1D, "the pickup must reach about 90 km/h flat out, " + top * 72.0D);
+        check(most <= top + 0.02D, "the pickup must not gain speed rolling with the throttle off, " + most * 72.0D);
+        check(rolled >= 0.7D * top, "the pickup must roll on when lifted off, " + rolled * 72.0D + " of " + top * 72.0D);
+        check(before > 1.0D, "the pickup must pick up again on the throttle, " + before * 72.0D);
+        check(stopped >= 20 && stopped <= 50, "the pickup must stop from speed in 20 to 50 ticks, " + stopped);
+        this.leave(context, server);
+    }
+
+    /** Blocks a tick, from where the server has the truck over one tick (the driver's client moves it). */
+    private static double speed(ClientGameTestContext context, TestServerContext server, int id) {
+        double[] a = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
+        context.waitTicks(1);
+        double[] b = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
+        return Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
 
     private void rockets(ClientGameTestContext context, TestServerContext server) {

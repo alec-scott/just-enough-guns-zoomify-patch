@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
+import ttv.migami.jeg.vehicle.util.LargeVehicles;
 
 /**
  * A base defence that can fire on its own (the HPJ-11, the sentry; fleet plan sections 5 and 6). Manual, its operator
@@ -39,6 +40,17 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
     private boolean allowedInChunk = true;
     /** Server: ticks since it last fired (the status lamp and the HUD). */
     private int sinceFired = 1000;
+    /** Server: ticks the current target has been laid on with something friendly in the way. */
+    private int heldTicks;
+    /**
+     * Server: a target it gave up on because something friendly stood in the way, and the tick until which it looks past
+     * it. It had kept such a target for good while four more zombies walked up unfired at (2026-12-03).
+     */
+    @Nullable
+    private Entity passedOver;
+    private int passedOverUntil;
+    private static final int HOLD_BEFORE_SWITCH = 20;
+    private static final int PASS_OVER_TICKS = 60;
 
     protected AutoDefenceEntity(EntityType<? extends VehicleEntity> type, Level level) {
         super(type, level);
@@ -72,10 +84,16 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         return false;
     }
 
-    /** Anything that isn't a monster: players, villagers, pets and passive animals, and vehicles. */
+    /**
+     * Anything that isn't a monster: players, villagers, pets and passive animals, and vehicles other than those crewed by
+     * monsters alone or driven by the enemy ({@link VehicleEntity#friendlyToBaseGuards()}: a zombie's pickup in the line
+     * held a sentry's fire for good, 2026-12-03).
+     */
     protected static boolean friendly(Entity entity) {
-        return entity instanceof VehicleEntity || entity instanceof net.minecraft.world.entity.LivingEntity
-                && !(entity instanceof net.minecraft.world.entity.monster.Enemy);
+        if (entity instanceof VehicleEntity vehicle) {
+            return vehicle.friendlyToBaseGuards();
+        }
+        return entity instanceof net.minecraft.world.entity.LivingEntity && !(entity instanceof net.minecraft.world.entity.monster.Enemy);
     }
 
     /** Whether anything friendly stands within reach of the line from {@code from} to {@code to}. */
@@ -84,7 +102,8 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         double length2 = Math.max(1.0E-6D, path.lengthSqr());
         // Anything it may engage is never "friendly" (an enemy helicopter is a vehicle too: the HPJ-11 held its fire on it).
         for (Entity entity : this.level().getEntities(this, new AABB(from, to).inflate(1.5D),
-                entity -> friendly(entity) && this.targetPriority(entity) < 0 && !this.carriesTarget(entity))) {
+                entity -> friendly(entity) && this.targetPriority(entity) < 0 && !this.carriesTarget(entity)
+                        && !this.roundsSpare(entity))) {
             Vec3 centre = entity.getBoundingBox().getCenter();
             double t = Mth.clamp(centre.subtract(from).dot(path) / length2, 0.0D, 1.0D);
             double reach = 0.6D + Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5D;
@@ -92,6 +111,14 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
                 return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * Whether this defence's rounds leave {@code entity} unharmed, so it need not hold its fire for it (the sentry's spare
+     * the base's vehicles and their riders: a zombie by a parked truck was safe from it, 2026-12-03). None by default.
+     */
+    protected boolean roundsSpare(Entity entity) {
         return false;
     }
 
@@ -209,6 +236,9 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
             if (currentPriority > 0) {
                 Entity best = this.findTarget(currentPriority);
                 if (best != null) {
+                    if (best != this.target) {
+                        this.heldTicks = 0;
+                    }
                     this.target = best;
                 }
             }
@@ -225,9 +255,27 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         float pitchError = this.turretPitch() - lay[1];
         if (Math.abs(yawError) <= this.fireTolerance() && Math.abs(pitchError) <= this.fireTolerance()) {
             Vec3 muzzle = this.barrelPoint(this.muzzleRest(), 1.0F);
-            if (!this.lineOfFireBlocked(muzzle, this.target.getBoundingBox().getCenter())
-                    && this.fireUnmanned(0, this.barrelDirection())) {
-                this.sinceFired = 0;
+            if (this.lineOfFireBlocked(muzzle, this.target.getBoundingBox().getCenter())) {
+                // Held a second for a friend in the way: take another target if there is one and look past this one for a
+                // while; with none, keep it covered (still tracking, holding fire) and look again a second later.
+                if (++this.heldTicks > HOLD_BEFORE_SWITCH) {
+                    this.heldTicks = 0;
+                    Entity blocked = this.target;
+                    this.passedOver = blocked;
+                    this.passedOverUntil = this.tickCount + PASS_OVER_TICKS;
+                    Entity next = this.findTarget(Integer.MAX_VALUE);
+                    if (next != null) {
+                        this.target = next;
+                        this.entityData.set(DATA_TRACKED, next.getId());
+                    } else {
+                        this.passedOver = null;
+                    }
+                }
+            } else {
+                this.heldTicks = 0;
+                if (this.fireUnmanned(0, this.barrelDirection())) {
+                    this.sinceFired = 0;
+                }
             }
         }
     }
@@ -267,6 +315,9 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         double rangeSq = range * range;
         var candidates = this.level().getEntities(this, this.getBoundingBox().inflate(range), entity -> {
             int priority = this.targetPriority(entity);
+            if (entity == this.passedOver && this.tickCount < this.passedOverUntil) {
+                return false;
+            }
             return priority >= 0 && priority < betterThanPriority && entity.distanceToSqr(this) <= rangeSq;
         });
         if (candidates.isEmpty()) {
@@ -289,7 +340,44 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
     protected boolean canSee(Entity entity) {
         Vec3 eye = this.position().add(0.0D, this.sensorHeight(), 0.0D);
         Vec3 aim = entity.getBoundingBox().getCenter();
-        return this.level().clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS;
+        if (this.level().clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() != HitResult.Type.MISS) {
+            return false;
+        }
+        return !this.vehicleInSight(eye, aim, entity);
+    }
+
+    /**
+     * Whether a vehicle's hull stands between the sensor and the target: it can no more see through a parked truck
+     * than through a wall, so a zombie behind one is neither tracked nor aimed at until it steps out. Its own vehicle
+     * and the one the target rides (a zombie at the wheel stays in view) don't count.
+     */
+    private boolean vehicleInSight(Vec3 eye, Vec3 aim, Entity target) {
+        AABB span = new AABB(eye, aim).inflate(1.0D);
+        Entity ownRoot = this.getRootVehicle();
+        Entity targetRoot = target.getRootVehicle();
+        for (Entity entity : this.level().getEntities(this, span, entity -> entity instanceof VehicleEntity)) {
+            if (this.hidesTarget((VehicleEntity) entity, ownRoot, target, targetRoot, eye, aim)) {
+                return true;
+            }
+        }
+        // A long hull whose origin lies outside the searched sections.
+        for (VehicleEntity vehicle : LargeVehicles.meeting(this.level(), span)) {
+            if (this.hidesTarget(vehicle, ownRoot, target, targetRoot, eye, aim)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hidesTarget(VehicleEntity vehicle, Entity ownRoot, Entity target, Entity targetRoot, Vec3 eye, Vec3 aim) {
+        if (vehicle == this || vehicle == target || vehicle.isRemoved()) {
+            return false;
+        }
+        Entity root = vehicle.getRootVehicle();
+        if (root == ownRoot || root == targetRoot) {
+            return false;
+        }
+        return vehicle.blocksSight(eye, aim);
     }
 
     /**

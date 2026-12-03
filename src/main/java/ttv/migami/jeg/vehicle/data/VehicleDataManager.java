@@ -220,6 +220,7 @@ public final class VehicleDataManager {
                 destroy
         ), deployedObb, tracks, wheels, boat).withAircraft(parseAircraft(getObject(object, "aircraft")))
                 .withAmphibious(parseAmphibious(getObject(object, "amphibious")))
+                .withHandling(parseHandling(getObject(object, "handling")))
                 .withTurretRiders(parseIntList(object, "turret_riders"))
                 .withNoFirstPersonSeats(parseIntList(object, "no_first_person_seats"))
                 .withStandingSeats(parseIntList(object, "standing_seats"))
@@ -419,6 +420,17 @@ public final class VehicleDataManager {
         }
         return new ttv.migami.jeg.vehicle.data.subdata.AmphibiousInfo(getDouble(object, "waterline", 1.0D),
                 getDouble(object, "max_speed", 0.1D), java.util.List.copyOf(noFire));
+    }
+
+    /** A wheeled vehicle's tyre grip ("handling"; HandlingInfo), or NONE when absent. */
+    private static ttv.migami.jeg.vehicle.data.subdata.HandlingInfo parseHandling(JsonObject object) {
+        if (object == null) {
+            return ttv.migami.jeg.vehicle.data.subdata.HandlingInfo.NONE;
+        }
+        return new ttv.migami.jeg.vehicle.data.subdata.HandlingInfo(getDouble(object, "grip", Double.NaN),
+                getDouble(object, "oversteer", 0.35D), getDouble(object, "brake_grip", 0.6D), getDouble(object, "max_slip", 40.0D),
+                getDouble(object, "inertia", Double.NaN), getDouble(object, "body_roll", Double.NaN),
+                getDouble(object, "brake", Double.NaN), getDouble(object, "coast", Double.NaN));
     }
 
     /** A boat's hull behaviour ("boat"; BoatInfo), or the default hull when absent. */

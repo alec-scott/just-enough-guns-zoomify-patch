@@ -2196,7 +2196,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * lazily; their top speed is kept. 1 when the data gives no mass.
      */
     public double inertia() {
-        return inertiaOf(this.vehicleData().mass());
+        double tuned = this.vehicleData().handling().inertia();
+        return Double.isNaN(tuned) ? inertiaOf(this.vehicleData().mass()) : tuned;
     }
 
     /**
@@ -2212,7 +2213,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * pull away, stop and turn. The hull's suspension and the crew's feel ({@code VehicleFeel}) keep {@link #inertia()}.
      */
     public double driveInertia() {
-        return inertiaOf(this.drivenMass());
+        // A tuned inertia ("handling"), scaled down by a load on the hitch as the mass-derived one is.
+        return this.inertia() * inertiaOf(this.drivenMass()) / inertiaOf(this.vehicleData().mass());
     }
 
     private static double inertiaOf(double mass) {
@@ -3105,6 +3107,25 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (syncInterval > 0 && this.tickCount % syncInterval == 0) {
             NetworkHandler.broadcastVehicleState(this);
         }
+    }
+
+    /**
+     * Whether a base's guards (the sentry) leave this vehicle unharmed: it is parked, or anyone aboard is not a monster.
+     * A vehicle crewed by monsters alone, or an enemy AI vehicle, is fair game.
+     */
+    public boolean friendlyToBaseGuards() {
+        if (this.isEnemyAiVehicle()) {
+            return false;
+        }
+        boolean monsters = false;
+        for (Entity rider : this.getIndirectPassengers()) {
+            if (rider instanceof net.minecraft.world.entity.monster.Enemy) {
+                monsters = true;
+            } else if (rider instanceof LivingEntity) {
+                return true;
+            }
+        }
+        return !monsters;
     }
 
     private boolean isEnemyAiVehicle() {
@@ -6799,6 +6820,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
         Vec3 horizontal = new Vec3(velocity.x, 0.0D, velocity.z);
         double horizontalSpeed = horizontal.length();
+        // The speed along the hull as the tick starts, before the drive pushes: what "brake" and "coast" cap the loss from.
+        double alongStart = velocity.x * forward.x + velocity.z * forward.z;
         if (forwardAxis > 0) {
             this.enginePower = Math.min(this.enginePower + (this.enginePower < 0.0D ? acceleration * 2.0D : acceleration), 1.0D);
         } else if (forwardAxis < 0) {
@@ -6844,6 +6867,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 }
             }
             double yawDelta = turnRate * this.wheelSteering * turnDirection;
+            yawDelta = this.tyreLimitedYaw(yawDelta, velocity);
             if (this.setVehicleYawIfUnblocked(previousYaw + (float) yawDelta)) {
                 this.yRotO = previousYaw;
             } else {
@@ -6862,6 +6886,20 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         // it levels off at the same top speed: thrust 0.15 x inertia x f / f', friction f' = 1 - (1 - f) x inertia.
         double groundFriction = 1.0D - (1.0D - engine.friction()) * inertia;
         double thrust = afloat ? 0.15D : 0.15D * inertia * engine.friction() / groundFriction;
+        boolean tyres = this.vehicleData().handling().tyres() && engine.type() == EngineType.WHEEL;
+        if (tyres && !afloat && !Double.isNaN(this.vehicleData().handling().coast()) && forwardAxis != 0
+                && Math.signum(forwardAxis) == Math.signum(alongStart)) {
+            // Back on the throttle while still rolling ("coast" lets a truck run on with the power off): the engine takes
+            // the truck up at the speed it carries instead of winding up from nothing under it. The speed the drive holds
+            // is linear in the power: power x 0.15 x inertia x f x top / (1 - f').
+            double top = (forwardAxis > 0 ? forwardTop : reverseTop) * mobility;
+            double perPower = 0.15D * inertia * engine.friction() * top / Math.max(1.0E-4D, 1.0D - groundFriction);
+            double hold = Math.min(1.0D, Math.abs(alongStart) / Math.max(1.0E-4D, perPower));
+            if (Math.abs(this.enginePower) < hold) {
+                this.enginePower = Math.signum(forwardAxis) * hold;
+                targetSpeed = top;
+            }
+        }
         velocity = velocity.add(forward.scale(thrust * targetSpeed * this.enginePower));
         horizontal = new Vec3(velocity.x, 0.0D, velocity.z);
         horizontalSpeed = horizontal.length();
@@ -6873,7 +6911,14 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
 
         double friction = this.input.brake() ? 1.0D - 0.45D * inertia : groundFriction;
-        if (this.onGround() && !afloat) {
+        if (this.onGround() && !afloat && tyres) {
+            // Weight along the road ("brake", "coast"): the speed lost a tick is capped, braking or against the throttle
+            // by the brakes, otherwise by the drag (rolling free, or on a throttle that holds less than it carries).
+            var handling = this.vehicleData().handling();
+            boolean stopping = this.input.brake() || forwardAxis != 0 && Math.signum(forwardAxis) != Math.signum(alongStart);
+            double cap = stopping ? handling.brake() : handling.coast();
+            velocity = this.tyreGrip(velocity, friction, alongStart, Double.isNaN(cap) ? Double.POSITIVE_INFINITY : cap);
+        } else if (this.onGround() && !afloat) {
             velocity = new Vec3(velocity.x * friction, velocity.y, velocity.z * friction);
         }
         if (afloat) {
@@ -6898,6 +6943,80 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
     }
 
+    /**
+     * The tyres' limit on a turn ("handling"; HandlingInfo): the yaw the driver asks for, cut to what the tyres can
+     * bend the path by at this speed plus the {@code oversteer} share of the rest (the tail stepping out), and none
+     * that would swing the hull past {@code max_slip} from where it is going. Unchanged without the tyre model, on
+     * tracks, afloat or in the air.
+     */
+    private double tyreLimitedYaw(double yawDelta, Vec3 velocity) {
+        var handling = this.vehicleData().handling();
+        if (!handling.tyres() || this.vehicleData().defaults().engine().type() != EngineType.WHEEL || !this.onGround()
+                || this.amphibiousAfloat() || yawDelta == 0.0D) {
+            return yawDelta;
+        }
+        double speed = Math.hypot(velocity.x, velocity.z);
+        if (speed < 1.0E-3D) {
+            return yawDelta;
+        }
+        double grip = this.tyreGripNow(handling);
+        double asked = Math.toRadians(Math.abs(yawDelta));
+        double held = grip / speed;
+        double oversteer = handling.oversteer() * (this.input.brake() ? 1.6D : 1.0D);
+        double turned = asked <= held ? asked : held + (asked - held) * Math.min(1.0D, oversteer);
+        // Already sliding as far as it goes: no further yaw that would widen the slip.
+        double result = Math.signum(yawDelta) * Math.toDegrees(turned);
+        double slipNow = slipAngle(this.landDriveForward(), velocity);
+        double slipThen = slipAngle(this.horizontalDirection(this.getYRot() + (float) result), velocity);
+        if (slipThen > slipNow && slipThen >= handling.maxSlip()) {
+            result = Math.signum(yawDelta) * Math.toDegrees(Math.min(turned, held));
+        }
+        return result;
+    }
+
+    /** Degrees between where the hull points and where it is going (0 to 180). */
+    private static double slipAngle(Vec3 heading, Vec3 velocity) {
+        double cross = heading.x * velocity.z - heading.z * velocity.x;
+        return Math.toDegrees(Math.atan2(Math.abs(cross), heading.x * velocity.x + heading.z * velocity.z));
+    }
+
+    /** The tyres' grip now: cut while braking (locked or nearly locked wheels slide). */
+    private double tyreGripNow(ttv.migami.jeg.vehicle.data.subdata.HandlingInfo handling) {
+        return handling.grip() * this.mobilityMultiplier() * (this.input.brake() ? handling.brakeGrip() : 1.0D);
+    }
+
+    /**
+     * Tyres on the ground: rolling drag ({@code friction}) along the hull, and up to the grip of sideways speed cancelled
+     * each tick; the rest slides on, scrubbing speed. The slide is read client side from the motion (VehicleFeel).
+     */
+    private Vec3 tyreGrip(Vec3 velocity, double friction, double alongStart, double maxLoss) {
+        var handling = this.vehicleData().handling();
+        Vec3 heading = this.landDriveForward();
+        double along = velocity.x * heading.x + velocity.z * heading.z;
+        double sideX = velocity.x - heading.x * along;
+        double sideZ = velocity.z - heading.z * along;
+        double side = Math.hypot(sideX, sideZ);
+        double grip = this.tyreGripNow(handling);
+        double keep = side > grip ? (side - grip) / side : 0.0D;
+        double sliding = Math.max(0.0D, side - grip);
+        // Rolling resistance and the brakes, no more than maxLoss a tick; then a slide scrubs speed, about 5 % a tick in a
+        // full broadside.
+        // The floor is measured from the speed the tick started with, so the drive's push can't carry it upward; that
+        // speed had already lost GROUND_KEEP's 2 % after the last move, which counts toward this tick's loss.
+        double rolled = along * friction;
+        double floor = Math.abs(alongStart) / GROUND_KEEP - maxLoss;
+        if (floor > 0.0D && rolled * Math.signum(alongStart) < floor) {
+            rolled = Math.signum(alongStart) * floor;
+        }
+        along = rolled * (1.0D - Math.min(0.06D, sliding * 0.25D));
+        // The sliding part loses a little to the tyres' scrub too.
+        keep *= 0.97D;
+        return new Vec3(heading.x * along + sideX * keep, velocity.y, heading.z * along + sideZ * keep);
+    }
+
+    /** The share of its motion a ground vehicle keeps from one tick to the next after it moves (moveGroundVehicle). */
+    private static final double GROUND_KEEP = 0.98D;
+
     protected void moveGroundVehicle(Vec3 velocity) {
         Vec3 before = this.position();
         this.setDeltaMovement(velocity);
@@ -6921,7 +7040,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         } else if (this.verticalCollision && nextY > 0.0D) {
             nextY = 0.0D;
         }
-        this.setDeltaMovement(moved.x * 0.98D, nextY * 0.98D, moved.z * 0.98D);
+        this.setDeltaMovement(moved.x * GROUND_KEEP, nextY * GROUND_KEEP, moved.z * GROUND_KEEP);
         if (moved.horizontalDistanceSqr() > 1.0E-7D || Math.abs(moved.y) > 1.0E-7D) {
             this.hurtMarked = true;
             this.needsSync = true;
@@ -8925,6 +9044,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (this.isRemoved() || this.isWrecked() || this.isInvulnerableToBase(source)) {
             return false;
         }
+        if (source.getDirectEntity() instanceof ttv.migami.jeg.entity.BulletEntity round && round.sparesFriendlyVehicles()
+                && this.friendlyToBaseGuards()) {
+            return false;
+        }
         if (this.isEnemyAiVehicle() && source.getEntity() instanceof LivingEntity attacker) {
             EnemyVehicleController.rememberTarget(this, attacker, 20 * 30);
         }
@@ -9424,9 +9547,19 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * cab: the pickup's doors swung open for a gunner climbing into the bed (2026-11-26).
      */
     public int cabOccupants() {
+        return this.cabOccupants(0);
+    }
+
+    /**
+     * Riders in the enclosed seats on one side of the cab: {@code side} 1 the left (seat x at or above 0, the driver's
+     * door in the pickup), -1 the right, 0 both. Each cab door opens only for its own side's riders (the user's review,
+     * 2026-12-03: both doors swung open for the driver).
+     */
+    public int cabOccupants(int side) {
         int count = 0;
         for (int index = 0; index < this.getPassengers().size(); index++) {
-            if (this.seatForPassenger(this.getPassengers().get(index), index).enclosed()) {
+            SeatInfo seat = this.seatForPassenger(this.getPassengers().get(index), index);
+            if (seat.enclosed() && (side == 0 || (seat.x() >= 0.0D ? 1 : -1) == side)) {
                 count++;
             }
         }
@@ -9468,6 +9601,20 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             case "lav25" -> true;
             default -> false;
         };
+    }
+
+    /**
+     * Whether the segment passes through this vehicle, so nothing on one side can see the other: the same shape a
+     * bullet strikes (its fitted boxes when {@link #preciseHitbox()}, else its entity box), so a gun never sees what
+     * its rounds would only bury in the hull (a pickup's fitted bed box let a sentry see a zombie over the tailgate and
+     * empty its bursts into the truck).
+     */
+    public boolean blocksSight(Vec3 from, Vec3 to) {
+        if (this.preciseHitbox()) {
+            return this.clipHitbox(from, to, 0.05D) != null;
+        }
+        AABB box = this.getBoundingBox();
+        return box.contains(from) || box.contains(to) || box.clip(from, to).isPresent();
     }
 
     /** Where the segment first enters one of the fitted collision boxes (grown by {@code inflate}), or null. */

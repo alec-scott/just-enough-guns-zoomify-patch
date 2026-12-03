@@ -52,6 +52,17 @@ cost above the empty scene (1.9 ms). The LODs (past 32 and 96 blocks) are 1,182 
   the gun, commander's seat; rear doors swinging open for a rider; midnight with the beam on the ground; a destroyed hull cooking
   off into a burning hulk; swimming across the test river; the weapon list's own 25 AP and 25 HE icons.
 
+## Sound pass (2026-12-03)
+
+The user: "no sound effects for shooting, no driving sounds". Both were wired and playing; the assets could not be heard.
+The coax's crew take was almost all sub-bass (under 60 Hz only 0.5 dB below the whole), the engine was normalised to its
+peak with the working loop 4-10 dB under the idle, and in a capture of the game's output driving was 2 dB over idling.
+`prepare_audio.py` now levels every asset by what is heard (`design/ground-vehicles/presence.py`: a high-pass under the
+speakers' range, the body lifted, RMS targets, a soft limiter; the coax 3 dB under the cannon because its rounds stack), and
+the engine runs through a five-speed box (`GroundVehicleSounds.LAV_8X8`). Played in the pack (capture of the game's
+output): idling about -33 dBFS, driving -26 to -28, the 25 mm and the coax clearly over both (the coax's burst peaked the mix
+at 0 dBFS before the 3 dB cut).
+
 ## Limits (written down)
 
 - **The roof-hatch pintle M240 and the M257 smoke dischargers (2 x 4)** are not built: the vehicle systems have no second gun
@@ -63,8 +74,8 @@ cost above the empty scene (1.9 ms). The LODs (past 32 and 96 blocks) are 1,182 
 
 ## Not covered
 
-- **Listen:** `engine_start`, `engine_stop`, the loops winding up, `tyres/gravel`, brakes, the turret drive, the 25 mm and 7.62 mm
-  reports near and far.
+- **Listen:** the 2026-12-03 levels and gears by ear (measured only), `tyres/gravel`, brakes, the turret drive, the reports
+  from far away.
 - The rear doors' hinge pose from the inside, the seats 3-8 (benches) from a third-person camera, where a rider stands on
   dismounting, Carry On (the entity is in both blacklists but the sneak-click was not tried), the dedicated server (Sable and
   the server's other mods), multiplayer.

@@ -61,6 +61,43 @@ Played (mcpfabric, pack client, midnight): loaded the hold through its screen, s
 operator panel and "Automatic: engaging hostile mobs within 48 blocks"), stood before it: the green lamp glows on the
 camera; three zombies 30 blocks off cut down in under 8 s, muzzle flash at the muzzle.
 
+## The base's vehicles (2026-12-03)
+
+The user: "sentry guns shouldn't hurt friendly or unmanned vehicles".
+- Its rounds (manned or automatic) do no harm to a vehicle that is parked or carries anyone but monsters, nor to those
+  riding it; the hull still stops them. A vehicle crewed by monsters alone, or an enemy AI vehicle, is hit as before
+  (`BulletEntity.setSparesFriendlyVehicles`, `VehicleEntity.friendlyToBaseGuards`).
+- It no longer holds fire for such a vehicle near its line (a zombie standing by a parked truck had been safe from it),
+  and a monsters' vehicle in the line is no reason to hold either.
+- A target whose shot stays blocked by a friend for a second is passed over for three seconds when another is in reach
+  (one zombie aboard a pickup had frozen it while five more walked up); with none it stays tracked and held.
+
+**Played** (pack client, ArmourTest, night): five zombies 25 blocks out with a parked pickup, a LAV-25 with a villager
+aboard and a pickup with a zombie alone aboard parked 6-8 blocks behind them. Before: it held its fire throughout, all
+five standing. After: all five down, the parked pickup 140/140 and the LAV-25 300/300, the zombie's pickup shot to a wreck.
+
+**Tested** (`-PwithPack`): `SentryClientGameTest` (a pickup parked behind the zombies 140 -> 140; a round of its own
+against a parked pickup and one with a villager aboard 0 damage, against a zombie's 19), `SentryWallClientGameTest`,
+`AutoDefenceTargetsClientGameTest` and `Hpj11ClientGameTest` (shared code) pass.
+
+## Not through a hull (2026-12-03)
+
+The user: "if there are zombies behind a car it can't see then it shouldn't be pre-aiming it". Its sight cut only on
+blocks, so it turned to and tracked zombies hidden behind vehicles. Sight now fails when a vehicle crosses the line
+from its sensor to the target's middle, tested against the shape its rounds strike (fitted boxes only on precise-hitbox
+vehicles such as the LAV-25, else the entity box), so it never sees what it can't shoot; its own vehicle and the one the
+target rides don't count. The HPJ-11 and the speedboat's defence share it.
+
+**Played** (pack client, ArmourTest, night): three zombies 3 blocks behind two broadside pickups and a LAV-25, 17
+blocks from a sentry on automatic. First build (sight tested against the pickup's fitted boxes): it went red and fired
+into the right-hand pickup, its line clearing the bed by 8 cm while its rounds struck the truck's box. With sight
+tested against the shape its rounds strike: green and idle for 6 s, all three standing (a head showing over the bed);
+the cover removed, all three down within 7 s.
+
+**Tested** (`-PwithPack`): `SentryClientGameTest` (a zombie behind a broadside LAV-25 and one just behind a pickup at
+the bed-grazing angle: tracked 0 of 100 ticks, no shot, both unhurt; vehicles removed, both killed),
+`SentryWallClientGameTest`, `AutoDefenceTargetsClientGameTest` and `Hpj11ClientGameTest` (shared code) pass.
+
 ## Not covered yet
 
 - A horde night at the server's settings (Undead Nights, Zombie Break & Build); three on a wall against vanilla

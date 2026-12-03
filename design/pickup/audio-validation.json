@@ -1,9 +1,12 @@
 {
   "syllabic": {
     "start": 0.104,
-    "idle": 0.096,
+    "idle": 0.181,
     "load": 0.113,
-    "cab": 0.136
+    "cab": 0.063,
+    "squeal": 0.062,
+    "handbrake": 0.017,
+    "gravel": 0.15
   },
   "catch_seconds": 1.4,
   "seconds": {
@@ -18,5 +21,72 @@
     "engine_distant": 16.0,
     "door_open": 1.3,
     "door_close": 1.1
+  },
+  "levels": {
+    "engine_start": {
+      "rms": -18.1,
+      "loudest_100ms": -11.6,
+      "sub60": -35.7
+    },
+    "engine_start_cab": {
+      "rms": -19.1,
+      "loudest_100ms": -11.7,
+      "sub60": -32.2
+    },
+    "engine_stop": {
+      "rms": -19.0,
+      "loudest_100ms": -13.0,
+      "sub60": -16.4
+    },
+    "engine_stop_cab": {
+      "rms": -21.0,
+      "loudest_100ms": -15.0,
+      "sub60": -16.3
+    },
+    "engine_idle": {
+      "rms": -19.5,
+      "loudest_100ms": -17.4,
+      "sub60": -22.7
+    },
+    "engine_cab_idle": {
+      "rms": -20.5,
+      "loudest_100ms": -18.3,
+      "sub60": -22.5
+    },
+    "engine_load": {
+      "rms": -14.1,
+      "loudest_100ms": -10.7,
+      "sub60": -17.9
+    },
+    "engine_cab": {
+      "rms": -14.5,
+      "loudest_100ms": -12.0,
+      "sub60": -20.9
+    },
+    "engine_distant": {
+      "rms": -15.0,
+      "loudest_100ms": -11.3,
+      "sub60": -13.5
+    },
+    "door_open": {
+      "rms": -20.8,
+      "loudest_100ms": -10.8,
+      "sub60": -23.4
+    },
+    "door_close": {
+      "rms": -22.5,
+      "loudest_100ms": -12.2,
+      "sub60": -23.1
+    },
+    "movement/skid": {
+      "rms": -15.7,
+      "loudest_100ms": -7.0,
+      "sub60": -34.6
+    },
+    "movement/skid_loose": {
+      "rms": -16.1,
+      "loudest_100ms": -11.6,
+      "sub60": -47.5
+    }
   }
 }

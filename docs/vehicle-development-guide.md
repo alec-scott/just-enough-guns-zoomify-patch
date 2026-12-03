@@ -93,7 +93,7 @@ tracker is `design/READINESS.md` ("The user's fleet review"); "how" names the sh
 | Area | Rule | Found on | How |
 | --- | --- | --- | --- |
 | Sound | **Standing still sounds standing still.** At rest only a real idle plays: no track, tyre or labouring engine layer, and the cab hears a muffled idle, not a muffled drive | BMP-2, LAV-150 (the idle was the driving take slowed down) | `engine_idle` and `engine_cab_idle` cut from the real start take's idle (`design/ground-vehicles/prepare_idles.py`); `GroundVehicleAudio` crossfades the cab from idle to load |
-| Feel | **Turrets and mounts have weight.** Every powered turret or mount has a real `traverse_rate`/`elevation_rate` (degrees a tick) and spins up and brakes; nothing follows the mouse 1:1. The view leads; the gun follows and its bore marker shows where it points | BMP-2, LAV-150, HPJ-11, sentry, speedboat gun | `"turret"` rates in the data; `VehicleEntity.slewSpeed` (full rate in `TURRET_SPIN_UP_TICKS`, braking to stop on the aim). Typical: tank and IFV 1.5-2 (30-40 deg/s), hand-swung pintle 3, CIWS 4 |
+| Feel | **Turrets and mounts have weight.** Every powered turret or mount has a real `traverse_rate`/`elevation_rate` (degrees a tick) and spins up and brakes; nothing follows the mouse 1:1 (except, at the user's request of 2026-12-03, the 12.7 mm technical's hand-swung bed gun: "it should feel snappier"; its rates are 0, so it follows the view each frame). The view leads; the gun follows and its bore marker shows where it points | BMP-2, LAV-150, HPJ-11, sentry, speedboat gun | `"turret"` rates in the data; `VehicleEntity.slewSpeed` (full rate in `TURRET_SPIN_UP_TICKS`, braking to stop on the aim). Typical: tank and IFV 1.5-2 (30-40 deg/s), hand-swung pintle 3, CIWS 4 |
 | Feel | **The view and the mount never drive each other.** A mount that takes its heading from the rider's view must not also turn the rider with it | mortar (spun on its own after any mouse move) | `VehicleEntity.yawFollowsRider`; `clampSeatView` skips the turn-with-vehicle for it. A handwheel-laid mount (mortar) overrides it to false: keys traverse, the mouse looks |
 | Feel | **A turning circle a player can use**: radius from a crawl at most about 9 blocks for wheeled vehicles and IFVs, 14 for heavy armour, measured as `ArmourTurningClientGameTest` does. `steering_speed` is scaled by mass; check it after changing `"mass"` | BMP-2, LAV-150 (were 29 and 19), PLZ-05, YX-100 (50) | `engine.steering_speed` |
 | Camera | **A camera on a moving part moves smoothly**: a server-laid turret is drawn on clients between its synced angles at the last two ticks (packets arrive mid-tick), and the crew camera's rumble never steps more than 0.45 rad a tick | LAV-150, BMP-2 first person | `VehicleEntity.drawsTurretFromSnapshots`, `VehicleFeel.MAX_RUMBLE_STEP`; `cameraJump` in `ArmourTurningClientGameTest` |
@@ -503,6 +503,17 @@ which draws each bone as GeckoLib does (its frame, its cubes, its children).
 - Real colours, a little weathering, and a separate material per finish: paint, bare steel, rubber, glass, lamps.
 - The paint mask works per texture pixel. Use `separate_finishes` and the derived `unpainted_parts` so no
   unpainted bone samples a paint tile.
+- **Every texture the vehicle is drawn with must take the dye** (the user, 2026-12-03: "Chinook should be colourable
+  with dye, likewise the new vehicles"). The Chinook's boxes took it but its curved skin, drawn by `VehicleMesh` from
+  its own atlas, stayed olive: anything drawn outside GeckoLib's texture passes its texture through
+  `VehiclePaintTextures.painted(texture, vehicle.paint(), id)`. An atlas not laid out on the model's boxes gives its
+  mask as an image, `vehicle_paint/<texture>_mask.png` (white takes paint), written by its generator
+  (`design/chinook/mesh.py --paint-mask`: only the `"paint"` material).
+- **A strong factory colour is paint too:** texels over 0.42 saturation count as markings and keep their colour, so the
+  TOM-6's and the BD-40's yellow took no dye at all. Name the finish's hue in `vehicle_paint/<id>.json`:
+  `"factory_paint": {"hue": 45, "range": 12}` (degrees). Check a new vehicle in game with a dye (a play-test that dyes
+  each vehicle red and compares screenshots caught both), and add its texture to `VehiclePaintClientGameTest`'s coverage
+  checks when its finish is unusual.
 
 **Damage states.** Plan them as the helicopters do: smoke, sparks and fire as health falls; a wreck that behaves
 physically; parts that stop working when hit.
@@ -837,6 +848,36 @@ effect and tactile feedback." For every ground vehicle:
 - **Towing shows its hitch:** the FSV-6 draws its tow bar (`SupportTowBarLayer`), an A-frame to a towed hull's nose or a
   drawbar to a gun's tow eye, built camera-relative from both entities' interpolated positions.
 
+### Tyres that slide: `"handling"` (2026-12-03)
+
+The user on the pickup: "if turning hard there should be some drifting and visual animation, smoke, tyre screeching";
+"the car should feel more weighted". A wheeled vehicle with a `"handling"` block in its data drives on tyres
+(`VehicleEntity.tyreLimitedYaw`, `tyreGrip`; `HandlingInfo`):
+- **`grip`** (blocks/tick² the tyres hold sideways): the yaw the tyres can carry at a speed is grip / speed. Asking for
+  more turns the nose only by **`oversteer`** of the excess (×1.6 while braking), so the heading leads the travel and the
+  truck slides; **`max_slip`** (degrees) caps the angle so it never spins. Sideways speed is taken off by the grip each
+  tick, and sliding scrubs speed (up to 6% a tick), so a hard turn at speed costs speed as a real one does.
+  **`brake_grip`** is the share of grip left with the brakes on (locked wheels slide).
+- **`inertia`** overrides the mass's: a light truck can still wind up and settle slowly. **`body_roll`** scales the
+  hull's roll in a turn (default 2.5; the pickup 4.5).
+- **`brake` and `coast`** (blocks/tick², the most speed lost a tick): the ground friction that holds the top speed
+  otherwise stops a hull within a couple of seconds the moment the power is off, braked or not; the pickup fell from
+  96 to 30 km/h in 2 s lifting off. Braking (or throttle against the travel) is capped at `brake`, any other loss at
+  `coast`, both measured from the speed the tick began with (so the drive's own push can't lift it: a first cut that
+  capped the loss after the push ran a rolling truck up to its hard limit, 158 km/h) and counting the 2 % every ground
+  move keeps back (`GROUND_KEEP`). Back on the throttle while rolling, the engine takes the truck at the speed it carries
+  rather than winding up from nothing under it. The pickup (0.04, 0.01; inertia 0.6): 0-92 km/h in about 6 s, lifted
+  off at 93 it rolls on 5.5 s to walking pace, braked from 82 it stops in 1.4 s (it had stopped in half a second).
+  `PickupClientGameTest` holds these.
+- **The slide is seen and heard from the motion, on every client** (`VehicleFeel.tyreSlide`): from a sideways speed over
+  0.05 blocks a tick (full at 0.3), a tyre squeal on hard ground (`vehicle.movement.skid`) or a gravel scrub on loose ground
+  (`skid_loose`, by block tag or by the block's sound type: grass is not in `#minecraft:dirt`), with smoke at the rear
+  wheels (all four when locked under braking) or dust and clods of the ground's own block.
+- **Tune with `/jegdrive <ticks>`** (dev, `-PwithMcp`): it logs speed, slip, yaw rate, skid, gear, rpm and load each
+  tick. The pickup (grip 0.035, oversteer 0.35, max slip 40): flat out into a full lock it slides to about 30 degrees,
+  sheds a third of its speed and gathers itself in half a second. Keep `PickupClientGameTest`'s circle (radius 9 or
+  less): grip that low widens a slow turn too.
+
 ### Suspension moves the hull, not the running gear
 
 `VehicleFeel` rolls a land vehicle's hull out of a turn and dives it on braking. Applied to the whole model it pushed the
@@ -1061,7 +1102,10 @@ weapon:
   in `"floor_seats"` (the pickup's bed, the technicals' gunners) and a mob rides them as a player does.
 - **Doors answer to the seats behind them.** `VehicleDoors.open` takes the count that swings them: the BMP-2's whole
   squad, the pickup's cab alone (`VehicleEntity.cabOccupants`). Counting every passenger swung the pickup's cab doors open
-  for a gunner climbing into the bed.
+  for a gunner climbing into the bed. **Each side its own door** (2026-12-03): `cabOccupants(side)` counts the seats on
+  one side (seat `x` >= 0 is the left, the driver's), so the driver boarding opens the driver's door only; key each
+  door's state by side (`id * 4 + side + 1`) in the renderer and in the door sounds, and play each door's latch and
+  slam at that door.
 - **A backblast thins out around the camera.** A rocket's backblast puffs fade within 4 blocks of their edge
   (`MissileBlastRenderer` `nearFade`): the rocket technical's chase camera sits where the backblast drifts, and a ripple
   turned that whole view grey. Onlookers still see the full cloud; muzzle smoke and wrecks' smoke are unchanged.
@@ -1089,6 +1133,25 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
   at launch whether the enemy fired it.
 - **Never fire at anything friendly:** players, what they fired or drive, villagers, pets and passive animals; a
   sentry checks its line of fire before every shot, an air defence never lays below its floor (5°).
+- **What it misses must not hurt the base either** (the user, 2026-12-03: "sentry guns shouldn't hurt friendly or
+  unmanned vehicles"). The line check stops at the target, so a burst that missed a zombie went on into the truck parked
+  behind it. The sentry's rounds carry `BulletEntity.setSparesFriendlyVehicles`: a vehicle that is parked or carries
+  anyone but monsters (`VehicleEntity.friendlyToBaseGuards`) stops them unharmed, and so do its riders; a vehicle crewed
+  by monsters alone, or an enemy AI vehicle, still takes the hit. `SentryClientGameTest` holds both.
+- **Hold fire only for what the rounds would hurt.** The sentry held its fire for any vehicle within a few blocks of
+  the far end of its line, so a zombie by a parked truck was safe from it; it now looks past what its rounds spare
+  (`AutoDefenceEntity.roundsSpare`), and a vehicle crewed by monsters alone is no friend in the line (`friendly`).
+- **Don't wait on one target for ever.** A target whose shot stays blocked by a friend for a second is passed over for
+  three seconds when another target is in reach, and that one taken (`heldTicks`, `passedOver`; with none it stays
+  covered, tracked and held): one zombie aboard a truck had frozen a sentry while
+  five more walked up unfired at.
+- **A hull hides what is behind it.** Sight (`AutoDefenceEntity.canSee`) clipped blocks only, so a sentry tracked and
+  laid on zombies hidden behind a parked truck. It now also fails when a vehicle's hull crosses the line to the target
+  (`VehicleEntity.blocksSight`). It tests the shape a bullet strikes (the fitted boxes only when `preciseHitbox()`, else
+  the entity box): tested against the pickup's fitted boxes, the line cleared the bed by 8 cm, so the sentry saw a zombie
+  over the tailgate and emptied its bursts into the truck. A gun must not see what its rounds can't reach. Its own vehicle and the one the target rides don't count, and long hulls
+  are found through `LargeVehicles.meeting`. Anything new that looks for targets (a turret AI, a seeker) should ask the
+  same question. `SentryClientGameTest` hides a zombie behind a broadside LAV-25 and one behind a pickup.
 - **Give a new gun its armour piercing** (`BallisticProtection.explicitArmorPiercing`): an unlisted gun pierces almost
   nothing, and the HPJ-11's rounds burst on an AH-6 for no damage.
 - **A remote gun's flash** is the medium one (`_hmg`, `_rws`, `_ciws`, `vehicle_sentry_*`): the cannon flare or the full
@@ -1334,6 +1397,36 @@ sub thump and hard soft-clipping over a take that was already dull, and the user
 gun has several percent of its energy above 2 kHz and a crest over 10 dB. Choose a take that has the crack, lift the
 low end a few dB at most, and only round the peaks (a gentle tanh); weight comes from the take, not from processing.
 Vorbis overshoots a clipped crack: keep the peak at 0.7.
+
+### Level by what is heard (2026-12-03)
+
+The user on the LAV-25: "no sound effects for shooting, no driving sounds". Both were wired and playing: the assets
+could not be heard. The coax's crew take had its energy in the sub-bass (under 60 Hz only 0.5 dB below the whole), the
+engine was normalised to its peak with a working loop 4-10 dB *under* the idle, and in a capture of the game's output
+driving was 2 dB over idling. Most speakers and headphones play little under 60 Hz, and a peak says nothing of
+loudness. Prepare every asset through `design/ground-vehicles/presence.py`:
+- `present()`: high-pass under the speakers' range (55 Hz; 60 for guns), a dip at 90 Hz, the body lifted at 1.2 kHz.
+- `level(x, rms_db)`: a gentle compressor, the RMS set to a target, then a soft limiter at 0.68 (Vorbis overshoots by
+  up to a quarter on decode). Guns use `level_peak100` (the loudest 100 ms).
+- `check()` fails the build of an asset that is still sub-heavy (under-60 Hz share over -6 dB) or near clipping, and
+  the levels go into the vehicle's `audio-validation.json`.
+- **The working engine sits 5 dB over the idle**; the LAV-25's targets (idle -19.5, load -14 RMS) and the pickup's are
+  the reference. **A fast gun sits under a slow one:** ten rounds a second stack, and the LAV-25's coax at the cannon's
+  level peaked the game's mix at 0 dBFS; it is 3 dB under.
+- **Check the game's output, not the file.** Record it (OpenAL's wave backend, `ALSOFT_CONF` with `drivers = wave`)
+  and compare idle, driving and firing second by second: after the fix the LAV-25 drives 7 dB over its idle.
+
+Older assets across the fleet are likely to share the fault (sub-heavy, peak-normalised); measure one with
+`presence.check` before touching it.
+
+### A gearbox for wheeled engines (2026-12-03)
+
+A pickup's engine that only rises with speed sounds like a single long gear. `GroundVehicleSounds` takes `gears` and
+`shiftTicks` (the pickup five and 7, the LAV-25 five and 4); `GroundVehicleAudio.gearbox` then runs each engine
+through them: rpm climbs within a gear, drops at the upshift with the throttle off for the shift, and comes down a gear
+as the vehicle slows. The throttle is the driver's own keys on their client and is read from the acceleration on
+everyone else's. Idle and working loops are pitched by rpm and mixed by throttle, so lifting off at speed drops the
+working note under the revs.
 
 ### Each tank its own engine (2026-11-19)
 

@@ -183,7 +183,12 @@ public final class Ch47Renderer extends AbstractVehicleGeoRenderer<ChinookEntity
         }
         // The curved skin (design/chinook/mesh.py): fuselage, pylons, sponsons, engines, blades, wheels and gear.
         boolean near = pass.cameraState().pos.distanceToSqr(chinook.position()) < 32.0D * 32.0D;
-        VehicleMesh.get(SKIN_MESH).attach(pass, SKIN_TEXTURE, near);
+        // Dyed, the skin takes the paint as the boxes do (its blades, tyres, metal and linings keep their finish:
+        // vehicle_paint/ch47_skin_mask.png); it had kept its olive drab under any dye (the user, 2026-12-03).
+        var paint = chinook.paint();
+        var skin = paint == null ? SKIN_TEXTURE
+                : ttv.migami.jeg.vehicle.client.resource.VehiclePaintTextures.painted(SKIN_TEXTURE, paint, "ch47");
+        VehicleMesh.get(SKIN_MESH).attach(pass, skin, near);
         Map<BlockPos, BlockState> grid = CabinClient.grid(chinook.getId());
         if (grid.isEmpty()) {
             return;

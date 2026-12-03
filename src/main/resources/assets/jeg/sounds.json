@@ -3119,6 +3119,14 @@
     "subtitle": "subtitle.jeg.vehicle.movement.brake",
     "sounds": [{ "name": "jeg:vehicle/movement/brake", "stream": false }]
   },
+  "vehicle.movement.skid": {
+    "subtitle": "subtitle.jeg.vehicle.movement.skid",
+    "sounds": [{ "name": "jeg:vehicle/movement/skid", "stream": false }]
+  },
+  "vehicle.movement.skid_loose": {
+    "subtitle": "subtitle.jeg.vehicle.movement.skid",
+    "sounds": [{ "name": "jeg:vehicle/movement/skid_loose", "stream": false }]
+  },
   "vehicle.movement.brake_heavy": {
     "subtitle": "subtitle.jeg.vehicle.movement.brake",
     "sounds": [{ "name": "jeg:vehicle/movement/brake_heavy", "stream": false }]

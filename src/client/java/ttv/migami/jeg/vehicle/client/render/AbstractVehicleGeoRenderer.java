@@ -318,11 +318,13 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         }
         if (vehicle.vehicleDataId().getPath().startsWith("pickup")) {
             // The cab doors swing out on their front hinges while someone boards or leaves (design/pickup/rig.json).
-            float doors = VehicleDoors.open(vehicle, vehicle.cabOccupants(), partialTick) * 65.0F * Mth.DEG_TO_RAD;
+            // Each door for its own side's riders: the driver's (left, +X) for the driver, the right for the passenger.
+            float left = VehicleDoors.open(vehicle, 1, vehicle.cabOccupants(1), partialTick) * 65.0F * Mth.DEG_TO_RAD;
+            float right = VehicleDoors.open(vehicle, -1, vehicle.cabOccupants(-1), partialTick) * 65.0F * Mth.DEG_TO_RAD;
             // Each swings out: the left door (+X) by a negative turn in GeckoLib's mirrored frame (positive swung it into
             // the cab, the user's review, 2026-11-26).
-            swingAboutHinge(snapshots, "door_left", -doors, PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
-            swingAboutHinge(snapshots, "door_right", doors, -PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, -PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
+            swingAboutHinge(snapshots, "door_left", -left, PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
+            swingAboutHinge(snapshots, "door_right", right, -PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, -PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
         }
         switch (vehicle.vehicleDataId().getPath()) {
             case "ah6" -> updateHelicopterRotors(vehicle, partialTick, snapshots);
@@ -887,7 +889,13 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         private static final int OPEN = 10, HOLD = 40, CLOSE = 15;
 
         static float open(VehicleEntity vehicle, int count, float partialTick) {
-            int[] s = STATE.computeIfAbsent(vehicle.getId(), id -> new int[]{count, Integer.MIN_VALUE / 2});
+            return open(vehicle, 0, count, partialTick);
+        }
+
+        /** One of several door sets on a hull ({@code which}: the pickup's left door 1, right -1). */
+        static float open(VehicleEntity vehicle, int which, int count, float partialTick) {
+            int key = vehicle.getId() * 4 + which + 1;
+            int[] s = STATE.computeIfAbsent(key, id -> new int[]{count, Integer.MIN_VALUE / 2});
             if (count != s[0]) {
                 // Already open: keep them open rather than swinging them shut and open again.
                 float now = shape(vehicle.tickCount - s[1]);

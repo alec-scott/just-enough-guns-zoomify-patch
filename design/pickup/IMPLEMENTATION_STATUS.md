@@ -55,9 +55,39 @@ burning charred wreck.
 | `VehicleMobPassengerClientGameTest` (shared seat code) | passes: the AH-6's cow still sits 0.60 above the pilot's feet |
 | `ArmourSandboxSetupClientGameTest` | rebuilt `build/run/packClient/saves/ArmourTest` with the pickups |
 
+## Pass 3: polish from the user's review (2026-12-03)
+
+The user: "sound needs be dramatically improved and be realistic for the vehicle; both doors open at the same time when
+getting in the driver's seat; should have real vehicle physics, if turning hard there should be some drifting and visual
+animation, smoke, tyre screeching; car should feel more weighted; the gun feels too hard to control on the back, it
+should feel snappier".
+
+| Fault | Fix | Where |
+| --- | --- | --- |
+| The engine was an old diesel car's idle and a Daihatsu cab whose loop was a 43 Hz rumble most speakers don't play; one note rising with speed | A real pickup's idle and a real pickup's cab on the move (CC0, licence-checked), everything levelled by what is heard (no sub-bass, RMS targets, the working loop 5 dB over the idle); a five-speed box: rpm climbs within each gear, drops at the shift with the throttle off for 7 ticks | `prepare_audio.py` (pass 2), `GroundVehicleSounds.PICKUP`, `GroundVehicleAudio.gearbox` |
+| Both cab doors swung for anyone in the cab | Each door answers to its own side's seat, and its latch and slam play at that door | `VehicleEntity.cabOccupants(side)`, renderer, `GroundVehicleAudio.cabDoors` |
+| The truck went where it pointed at any speed | Tyres with grip: a hard turn at speed slides (to about 30 degrees), sheds a third of its speed and gathers itself; tyre smoke and a screech on hard ground, a spray of clods, dust and a gravel scrub on grass, dirt, sand, snow and gravel | `"handling"` in `pickup*.json`, `VehicleEntity.tyreLimitedYaw`/`tyreGrip`, `VehicleFeel.tyreSlide`, `sounds/vehicle/movement/skid*.ogg` |
+| Light and twitchy: 0-96 km/h in 3.5 s, stopped from speed in half a second, slowed to a crawl within 2 s of lifting off | inertia 0.6, acceleration 0.015, `brake` 0.04 and `coast` 0.01, the body rolls further (4.5 degrees) | `pickup*.json` `"handling"` |
+| The 12.7 mm lagged behind the view (a geared traverse, low sensitivity) | The gun follows the view each frame at full sensitivity | `pickup_hmg.json` seat 2, `turret` rates 0 |
+
+**Played in the pack client (mcpfabric, Photon, ArmourTest, logged with `/jegdrive` and a capture of the game's sound):**
+the 12.7 mm technical flat out on grass (0-92 km/h in about 6 s through five gears, 20/37/55/77 km/h), a full-lock turn
+at 80-96 km/h both ways (slip 23-32 degrees, skid 0.8-1.0, speed down to 41-55 km/h, recovered in about half a second,
+clods and dust behind the rear wheels, `skid_loose` heard), lifting off at 93 km/h (rolled on 5.5 s), back on the
+throttle at 14 km/h (picked up without a sag), braking from 82 km/h (1.4 s); in the game's output the engine climbs
+from -31 dBFS idling to -25 flat out; a villager boarding the passenger seat (only the passenger door swung, seen from
+the front); the 12.7 mm swung 60 degrees and raised steeply with the mouse, its sight on the crosshair throughout.
+
+| Test (`-PwithPack`) | Result |
+| --- | --- |
+| `PickupClientGameTest` (weight check added) | passes: 93 km/h flat out, 79 km/h a second after lifting off (never more than 93), braked from 93 km/h stopped in 35 ticks (limits 70%, 20-50 ticks); all four turn on 4.2 blocks from a crawl (limit 9); pod at 10 degrees, ripple 150/150; TOW 212 blocks, 150/150 |
+| `PickupCabClientGameTest` | passes: villager head 1.70 under the 1.80 roof, the bed gunner leaves the cab count at 1 |
+
 ## Not covered yet
 
-- **Listen:** the engine start, idle, working loop, cab loop and stop, and the door latch and slam (all new).
+- **Listen:** the pass-3 engine, gears, tyre screech and gravel scrub (measured, not judged by ear).
+- The tyre smoke on a hard surface (the screech and smoke there were seen in an earlier pass on the old particle count;
+  ArmourTest is all grass).
 - **Under Fresh Animations** a villager in the cab sits in its pose, shins down: they show below the door sill. The head
   stays under the roof; lifting it to hide the shins would put the head through the roof again (a cab lower than a
   seated Minecraft body, guide section 6). The vanilla-client leg hiding is not checked in game (the pack's EMF draws

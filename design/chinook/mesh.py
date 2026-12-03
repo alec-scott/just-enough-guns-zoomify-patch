@@ -2,6 +2,7 @@
 the mod draws on the GeckoLib bones generate.py writes (VehicleMesh), and its painted texture.
 
 python -I design/chinook/mesh.py        (after generate.py, which writes the boxes the mesh rides on)
+python -I design/chinook/mesh.py --paint-mask   (only the dye mask, vehicle_paint/ch47_skin_mask.png)
 
 Writes:
   src/main/resources/assets/jeg/models/mesh/ch47.bin           the mesh (format in VehicleMesh.java)
@@ -40,6 +41,9 @@ ROOT = G.ROOT
 ASSETS = G.ASSETS
 MESH_OUT = ASSETS / "models/mesh/ch47.bin"
 TEX_OUT = ASSETS / "textures/entity/vehicle/ch47_skin.png"
+# Which texels of the skin take a dye (VehiclePaintMask): the painted skin, white; blades, tyres, hubs, metal, exhausts,
+# intakes, screens, soot and the linings inside keep their own finish, black.
+PAINT_MASK_OUT = ASSETS / "vehicle_paint/ch47_skin_mask.png"
 ATLAS = 4096           # about a centimetre a texel on the skin (the user, 2026-11-21: "the texture needs more detail")
 TEXELS = 7.0            # texels a model pixel aimed for (112 a metre); pack() lowers it until the islands fit
 PAD = 3
@@ -1321,6 +1325,16 @@ def paint():
     return Image.fromarray((np.clip(atlas, 0, 1) * 255).astype(np.uint8), "RGBA")
 
 
+def paint_mask():
+    mask = np.zeros((ATLAS, ATLAS), np.uint8)
+    for s in SURFACES:
+        if s.material != "paint":
+            continue
+        x0, y0, w, h = s.rect
+        mask[y0 - PAD:y0 + h + PAD, x0 - PAD:x0 + w + PAD] = 255
+    return Image.fromarray(mask, "L")
+
+
 # ------------------------------------------------------------------------------------------------ output
 
 
@@ -1525,6 +1539,10 @@ def build():
 def main():
     build()
     density = pack()
+    PAINT_MASK_OUT.parent.mkdir(parents=True, exist_ok=True)
+    paint_mask().save(PAINT_MASK_OUT, optimize=True)
+    if "--paint-mask" in sys.argv:
+        return
     atlas = paint()
     TEX_OUT.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(TEX_OUT, optimize=True)

@@ -22,7 +22,8 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  * The perimeter sentry (design/sentry/BRIEF.md): a remote weapon station on a tripod with a 7.62 mm machine gun. On
  * automatic ({@link AutoDefenceEntity}) it holds a wall on horde nights: it engages monsters within 48 blocks in sight,
  * those going for a player or a villager first, then the nearest. It never fires while anything friendly (a player, a
- * villager, a pet, a passive animal, a vehicle) stands in its line of fire.
+ * villager, a pet, a passive animal, a vehicle) stands in its line of fire, and a round that strays into a vehicle not
+ * crewed by monsters does it no harm ({@link BulletEntity#setSparesFriendlyVehicles()}).
  */
 public final class SentryEntity extends AutoDefenceEntity {
     public static final String ID = "sentry";
@@ -49,10 +50,21 @@ public final class SentryEntity extends AutoDefenceEntity {
         return 1;
     }
 
-    /** Its rounds break no blocks, on automatic or manned: it guards a base's torches and garden. */
+    /**
+     * Its rounds break no blocks, on automatic or manned: it guards a base's torches and garden; and they leave the base's
+     * vehicles alone, parked or crewed (only monsters' are hit), and those riding them: a burst that misses a zombie in
+     * front of a parked truck stops on the truck's hull unharmed (the user, 2026-12-03).
+     */
     @Override
     protected void configureVehicleRound(BulletEntity bullet, VehicleWeaponInfo weapon) {
         bullet.setNoBlockDamage();
+        bullet.setSparesFriendlyVehicles();
+    }
+
+    /** Its rounds spare a friendly vehicle and those riding it ({@link #configureVehicleRound}). */
+    @Override
+    protected boolean roundsSpare(Entity entity) {
+        return entity.getRootVehicle() instanceof VehicleEntity vehicle && vehicle.friendlyToBaseGuards();
     }
 
     @Override

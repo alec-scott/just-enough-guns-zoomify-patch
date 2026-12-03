@@ -28,6 +28,10 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  *   <li>Every movement sounds: the turret's electric drive (armour), servos (the HPJ-11 and sentry) or the handwheels
  *   (towed guns) while the turret or gun moves; the brakes on a hard stop; a heavy knock landing; a splash driving into
  *   water. Real recordings, design/ground-vehicles/prepare_movement.py.</li>
+ *   <li>Tyres that slide (a vehicle with "handling", HandlingInfo): sliding sideways in a turn or locked under hard
+ *   braking, they screech on a hard surface and scrub on loose ground (real recordings, design/pickup/prepare_audio.py),
+ *   and smoke on the hard surface or throw up dust and grit on the loose. Read from the motion every client sees, so
+ *   onlookers see and hear the drift as the driver does.</li>
  * </ul>
  */
 public final class VehicleFeel {
@@ -46,7 +50,8 @@ public final class VehicleFeel {
         float pitch, pitchO, pitchV, roll, rollO, rollV, lift, liftO, liftV;
         float lastTurretYaw, lastTurretPitch;
         int brakeCooldown, bumpCooldown;
-        Sound drive, elevation, radar;
+        float skid;
+        Sound drive, elevation, radar, skidHard, skidLoose;
 
         State(VehicleEntity vehicle) {
             this.vehicle = vehicle;
@@ -75,6 +80,8 @@ public final class VehicleFeel {
                 s.drive = stop(mc, s.drive);
                 s.elevation = stop(mc, s.elevation);
                 s.radar = stop(mc, s.radar);
+                s.skidHard = stop(mc, s.skidHard);
+                s.skidLoose = stop(mc, s.skidLoose);
                 STATES.put(vehicle.getId(), s = new State(vehicle));
             }
             seen.add(vehicle.getId());
@@ -87,6 +94,8 @@ public final class VehicleFeel {
                 stop(mc, e.getValue().drive);
                 stop(mc, e.getValue().elevation);
                 stop(mc, e.getValue().radar);
+                stop(mc, e.getValue().skidHard);
+                stop(mc, e.getValue().skidLoose);
                 it.remove();
             }
         }
@@ -97,6 +106,8 @@ public final class VehicleFeel {
             stop(mc, s.drive);
             stop(mc, s.elevation);
             stop(mc, s.radar);
+            stop(mc, s.skidHard);
+            stop(mc, s.skidLoose);
         });
         STATES.clear();
     }
@@ -122,7 +133,10 @@ public final class VehicleFeel {
             // A heavy hull pulls away and stops more gently, but rocks as much on its springs: the pitch is scaled up by
             // its mass.
             float targetPitch = Mth.clamp((float) (-accel * 28.0D / inertia), -3.5F, 3.5F);
-            float targetRoll = Mth.clamp((float) (-yawRate * speed * 6.0D), -2.5F, 2.5F);
+            // A body on soft springs ("handling" body_roll, the pickup's 4.5) leans further out of a turn.
+            double bodyRoll = v.vehicleData().handling().bodyRoll();
+            float maxRoll = Double.isNaN(bodyRoll) ? 2.5F : (float) bodyRoll;
+            float targetRoll = Mth.clamp((float) (-yawRate * speed * 6.0D) * maxRoll / 2.5F, -maxRoll, maxRoll);
             if (!ground && !v.amphibiousAfloat()) {
                 targetPitch = 0.0F;
                 targetRoll = 0.0F;
@@ -162,6 +176,9 @@ public final class VehicleFeel {
             }
             if (!s.lastWater && water && speed > 0.05D) {
                 oneShot(mc, v, "splash", Mth.clamp((float) speed * 2.5F, 0.6F, 1.6F), 0.85F + 0.15F * inertia);
+            }
+            if (v.vehicleData().handling().tyres()) {
+                tyreSlide(mc, s, v, delta, forward, speed, ground && !water);
             }
         }
         if (type == VehicleType.BOAT) {
@@ -222,6 +239,76 @@ public final class VehicleFeel {
                 s.elevation = loop(mc, s.elevation, v, servo ? "servo" : "elevation", elevLevel, servo ? 1.15F : deep);
             }
         }
+    }
+
+    /**
+     * The tyres sliding: sideways (a drift, the tail out in a hard turn) or locked (hard braking from speed). How much,
+     * from the hull's own motion: its sideways speed past a slight creep, or its speed while the driver brakes. On a
+     * hard surface the tyres screech and smoke; on loose ground (dirt, grass, sand, gravel, snow) they scrub and throw
+     * up dust and grit.
+     */
+    private static void tyreSlide(Minecraft mc, State s, VehicleEntity v, Vec3 delta, Vec3 forward, double speed, boolean ground) {
+        double sideways = Math.abs(delta.x * forward.z - delta.z * forward.x);
+        float slide = (float) Mth.clamp((sideways - 0.05D) / 0.25D, 0.0D, 1.0D);
+        float lock = v.driverBraking() && speed > 0.3D ? (float) Mth.clamp((speed - 0.3D) / 0.7D, 0.0D, 1.0D) * 0.8F : 0.0F;
+        float target = ground ? Math.max(slide, lock) : 0.0F;
+        s.skid = Mth.lerp(target > s.skid ? 0.5F : 0.25F, s.skid, target);
+        var below = net.minecraft.core.BlockPos.containing(v.getX(), v.getY() - 0.2D, v.getZ());
+        var surface = v.level().getBlockState(below);
+        // Loose by how the block sounds underfoot (grass is not in #dirt in 26.1, and modded soils sound as these do).
+        var sound = surface.getSoundType();
+        boolean loose = surface.is(net.minecraft.tags.BlockTags.DIRT) || surface.is(net.minecraft.tags.BlockTags.SAND)
+                || surface.is(net.minecraft.tags.BlockTags.SNOW) || sound == net.minecraft.world.level.block.SoundType.GRASS
+                || sound == net.minecraft.world.level.block.SoundType.GRAVEL || sound == net.minecraft.world.level.block.SoundType.SAND
+                || sound == net.minecraft.world.level.block.SoundType.SNOW || sound == net.minecraft.world.level.block.SoundType.ROOTED_DIRT
+                || sound == net.minecraft.world.level.block.SoundType.MUD;
+        float pitch = 0.92F + 0.16F * s.skid;
+        s.skidHard = loop(mc, s.skidHard, v, "skid", loose || s.skid < 0.05F ? 0.0F : 0.25F + 0.75F * s.skid, pitch);
+        s.skidLoose = loop(mc, s.skidLoose, v, "skid_loose", !loose || s.skid < 0.05F ? 0.0F : 0.3F + 0.7F * s.skid, pitch);
+        if (s.skid < 0.12F || surface.isAir()) return;
+        // At the tyres that slide: the rear pair in a drift, all four locked under braking.
+        var obb = v.vehicleData().defaults().obb().boxes();
+        double halfTrack = 0.76D, rearZ = -0.96D, frontZ = 2.17D;
+        for (var box : obb) {
+            if (box.part() == ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Part.WHEEL_LEFT) {
+                halfTrack = Math.abs(box.x());
+                rearZ = box.z() - box.halfDepth() + box.halfHeight();
+                frontZ = box.z() + box.halfDepth() - box.halfHeight();
+            }
+        }
+        var random = v.getRandom();
+        boolean fronts = lock > slide;
+        float yaw = -v.getYRot() * Mth.DEG_TO_RAD;
+        for (double z : fronts ? new double[]{rearZ, frontZ} : new double[]{rearZ}) {
+            // A drift on grass throws a spray of clods and a haze of dust; on tarmac a thick smoke.
+            for (int puff = 0, puffs = 2 * (loose ? 3 : 2); puff < puffs; puff++) {
+                int side = puff % 2 == 0 ? -1 : 1;
+                if (random.nextFloat() > 0.35F + s.skid * 0.65F) continue;
+                Vec3 at = v.position().add(new Vec3(halfTrack * side + (random.nextDouble() - 0.5D) * 0.3D, 0.1D,
+                        z + (random.nextDouble() - 0.5D) * 0.4D).yRot(yaw));
+                // Thrown back and out a little from the tyre, drifting up.
+                double dx = -delta.x * 0.3D + (random.nextDouble() - 0.5D) * 0.06D;
+                double dz = -delta.z * 0.3D + (random.nextDouble() - 0.5D) * 0.06D;
+                if (loose) {
+                    mc.level.addParticle(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, surface),
+                            at.x, at.y, at.z, dx * 4.0D, 0.15D + random.nextDouble() * 0.2D, dz * 4.0D);
+                    if (random.nextFloat() < 0.45F) {
+                        mc.level.addParticle(net.minecraft.core.particles.ParticleTypes.CLOUD, at.x, at.y + 0.1D, at.z,
+                                dx * 0.5D, 0.02D + random.nextDouble() * 0.03D, dz * 0.5D);
+                    }
+                } else {
+                    mc.level.addParticle(random.nextFloat() < 0.6F ? net.minecraft.core.particles.ParticleTypes.CLOUD
+                                    : net.minecraft.core.particles.ParticleTypes.WHITE_SMOKE,
+                            at.x, at.y + 0.1D, at.z, dx * 0.5D, 0.02D + random.nextDouble() * 0.04D, dz * 0.5D);
+                }
+            }
+        }
+    }
+
+    /** For game tests and play-tests: how hard the tyres are sliding, 0 to 1, as this client hears and draws it. */
+    public static float skid(VehicleEntity vehicle) {
+        State s = STATES.get(vehicle.getId());
+        return s == null || s.vehicle != vehicle ? 0.0F : s.skid;
     }
 
     /** Radians a tick the rumble's wave may advance (about 1.4 cycles a second), and the chatter's rate on it. */

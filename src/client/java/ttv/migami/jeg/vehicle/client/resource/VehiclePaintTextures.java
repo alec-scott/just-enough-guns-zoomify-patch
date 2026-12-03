@@ -66,7 +66,7 @@ public final class VehiclePaintTextures {
         try (InputStream in = resource.get().open()) {
             NativeImage image = NativeImage.read(in);
             boolean[] unpainted = VehiclePaintMask.unpainted(minecraft.getResourceManager(), base, vehicle, image.getWidth(), image.getHeight());
-            repaint(image, dye.getTextureDiffuseColor(), unpainted);
+            repaint(image, dye.getTextureDiffuseColor(), unpainted, VehiclePaintMask.factoryHue(minecraft.getResourceManager(), base, vehicle));
             Identifier id = Reference.id("dynamic/vehicle_paint/" + base.getPath().replace('/', '_').replace(".png", "") + "_" + dye.getName());
             minecraft.getTextureManager().register(id, new DynamicTexture(id::toString, image));
             return id;
@@ -86,6 +86,14 @@ public final class VehiclePaintTextures {
      * sheen, and dirty, worn and shadowed spots let more of the old finish show through.
      */
     public static void repaint(NativeImage image, int dyeRgb, boolean @Nullable [] unpainted) {
+        repaint(image, dyeRgb, unpainted, null);
+    }
+
+    /**
+     * As {@link #repaint(NativeImage, int, boolean[])}, with the vehicle's factory paint hue ({@link VehiclePaintMask#factoryHue}):
+     * texels of that hue are paint however strong their colour.
+     */
+    public static void repaint(NativeImage image, int dyeRgb, boolean @Nullable [] unpainted, float @Nullable [] factoryHue) {
         int width = image.getWidth();
         int height = image.getHeight();
         double lumSum = 0.0D;
@@ -93,7 +101,7 @@ public final class VehiclePaintTextures {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int argb = image.getPixel(x, y);
-                if (paintable(unpainted, width, x, y) && isPaint(argb)) {
+                if (paintable(unpainted, width, x, y) && isPaint(argb, factoryHue)) {
                     lumSum += luminance(argb);
                     paintPixels++;
                 }
@@ -107,7 +115,7 @@ public final class VehiclePaintTextures {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int argb = image.getPixel(x, y);
-                if (!paintable(unpainted, width, x, y) || !isPaint(argb)) {
+                if (!paintable(unpainted, width, x, y) || !isPaint(argb, factoryHue)) {
                     continue;
                 }
                 float relative = luminance(argb) / averageLum;
@@ -174,6 +182,10 @@ public final class VehiclePaintTextures {
     }
 
     static boolean isPaint(int argb) {
+        return isPaint(argb, null);
+    }
+
+    static boolean isPaint(int argb, float @Nullable [] factoryHue) {
         if (((argb >>> 24) & 0xFF) < 16) {
             return false;
         }
@@ -183,7 +195,36 @@ public final class VehiclePaintTextures {
         float max = Math.max(r, Math.max(g, b));
         float min = Math.min(r, Math.min(g, b));
         float saturation = max <= 0.0F ? 0.0F : (max - min) / max;
-        return luminance(argb) >= BLACK_LUMINANCE && saturation <= DETAIL_SATURATION;
+        if (luminance(argb) < BLACK_LUMINANCE) {
+            return false;
+        }
+        if (saturation <= DETAIL_SATURATION) {
+            return true;
+        }
+        if (factoryHue == null) {
+            return false;
+        }
+        float hue = hue(r, g, b, max, min);
+        float distance = Math.abs(hue - factoryHue[0]);
+        return Math.min(distance, 1.0F - distance) <= factoryHue[1];
+    }
+
+    /** The hue of a colour as a fraction of the colour wheel. */
+    private static float hue(float r, float g, float b, float max, float min) {
+        if (max <= min) {
+            return 0.0F;
+        }
+        float delta = max - min;
+        float hue;
+        if (max == r) {
+            hue = ((g - b) / delta) % 6.0F;
+        } else if (max == g) {
+            hue = (b - r) / delta + 2.0F;
+        } else {
+            hue = (r - g) / delta + 4.0F;
+        }
+        hue /= 6.0F;
+        return hue < 0.0F ? hue + 1.0F : hue;
     }
 
     private static float luminance(int argb) {

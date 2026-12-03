@@ -1,0 +1,12 @@
+{
+  "factory_paint": {
+    "hue": 45,
+    "range": 12
+  },
+  "unpainted_parts": [
+    "wheel_left",
+    "wheel_right",
+    "tailwheel",
+    "propeller"
+  ]
+}

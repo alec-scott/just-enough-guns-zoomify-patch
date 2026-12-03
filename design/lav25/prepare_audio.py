@@ -21,6 +21,12 @@ Guns (GunReportAudio: fire, fire_interior, fire_distant; design/vehicle-guns/pre
   distant M240 (854635).
 Voices: each cut stretch is measured for syllabic modulation in the speech band (printed and kept in
 audio-validation.json; under 0.2 passes). Please listen as well.
+
+Levels (2026-12-03, the user: "no sound effects for shooting, no driving sounds"): every file goes through
+design/ground-vehicles/presence.py, high-passed under the speakers' range with its body lifted, and levelled by what is
+heard (the loops by RMS, the reports by their loudest 100 ms) instead of by peak. Before, the working loop sat 10 dB under
+the idle, so pulling away got quieter, and the interior reports were nearly all sub-bass (the M240's 89 % under 60 Hz, from
+a low-passed noise tail), which most speakers don't play. The levels and sub-bass shares are in audio-validation.json.
 """
 from __future__ import annotations
 
@@ -45,6 +51,7 @@ def module(name):
 
 A = module("prepare_audio")
 S = module("prepare_starts")
+P = module("presence")
 S.SOURCES.update({
     "ltl": ("YellowJacketStudios", "435656", "FORD LTL 9000_engine start and idle.wav"),
     "hill": ("kyles", "637914", "truck big diesel engine work up a hill sustained rev and pass by2.flac"),
@@ -98,15 +105,19 @@ def with_tail(x, seconds):
     out = np.concatenate([x, np.zeros(int(seconds * RATE))])
     tail = np.convolve(np.random.default_rng(3).standard_normal(int(seconds * RATE)),
                        np.exp(-np.arange(int(0.05 * RATE)) / (0.012 * RATE)), "same")
-    out[len(x):] += tail * np.abs(x[-int(0.01 * RATE):]).mean() * 1.2 * np.linspace(1, 0, len(tail)) ** 2
+    # The smoothed noise is itself a rumble under 15 Hz: keep only its audible ring.
+    tail = S.highpass(tail, 300.0)
+    tail *= 1.0 / max(1e-9, np.sqrt(np.mean(tail ** 2)))
+    out[len(x):] += tail * np.abs(x[-int(0.01 * RATE):]).mean() * 0.8 * np.linspace(1, 0, len(tail)) ** 2
     return out
 
 
 def interior(x):
-    """What the crew hears: the crack gone, the breech thump kept, a short ring."""
-    low = S.lowpass(x, 700.0)
-    thump = S.lowpass(x, 180.0) * 1.5
-    return A.echo(low * 0.8 + thump)[: len(x) + int(0.2 * RATE)]
+    """What the crew hears: the crack dulled by the hull (above about 2 kHz), the breech's thump under it, a short ring
+    off the steel. Not the 700 Hz low-pass it was: that left only a thump most speakers can't play."""
+    body = S.lowpass(x, 2200.0)
+    thump = S.lowpass(x, 180.0) * 0.5
+    return A.echo(body + thump)[: len(x) + int(0.2 * RATE)]
 
 
 def distant(x):
@@ -155,26 +166,41 @@ def main():
         "engine_cab": cab_loop,
         "engine_distant": A.echo(A.lowpass(load_loop, 450.0)),
     }
+    # Heard levels (RMS dBFS after presence, so without the sub-bass that filled the old RMS): the working engine 5 dB over
+    # the idle, as the LAV-150 is heard (its idle
+    # -17, its working loop -11.6); the cab's driving take over its idle; the distant rumble carrying.
+    targets = {"engine_start": -18.0, "engine_start_cab": -19.0, "engine_stop": -19.0, "engine_stop_cab": -21.0,
+               "engine_idle": -19.5, "engine_cab_idle": -20.0, "engine_load": -14.0, "engine_cab": -14.5,
+               "engine_distant": -14.5}
     OUT.mkdir(parents=True, exist_ok=True)
+    levels = {}
     for name, data in files.items():
+        cut_at = 45.0 if name.startswith("engine_distant") else 55.0
+        out = P.level(P.present(data, low_cut=cut_at), targets[name])
         if name.startswith(("engine_start", "engine_stop")):
-            S.write(OUT / f"{name}.ogg", data)
-        else:
-            A.write(OUT / f"{name}.ogg", data)
+            out = S.fade(out, 0.0, 0.05)
+        levels[name] = P.check(name, out)
+        S.write(OUT / f"{name}.ogg", out.astype(np.float32))
 
     guns = {}
-    near = with_tail(S.highpass(shot(m242, 0, 1.4), 40.0), 0.5)
+    near = with_tail(S.highpass(shot(m242, 0, 1.4), 60.0), 0.5)
     guns["25mm"] = {"fire": near, "fire_interior": interior(near), "fire_distant": distant(near)}
-    near = with_tail(S.highpass(shot(m240, 1, 0.5), 40.0), 0.25)
-    far = S.highpass(shot(m240_far, 0, 0.8), 40.0)
+    near = with_tail(S.highpass(shot(m240, 1, 0.5), 60.0), 0.25)
+    far = S.highpass(shot(m240_far, 0, 0.8), 60.0)
     guns["m240"] = {"fire": near, "fire_interior": interior(near), "fire_distant": distant(far) if len(far) > 2000 else distant(near)}
+    # Loudest 100 ms (dBFS): as loud as the 30 mm's (-8) near, the crew's take as loud; the distant one a little under.
+    # The coax 3 dB under the cannon: its rounds come ten a second and stack (a burst peaked the mix at 0 dBFS in game).
+    gun_targets = {"fire": -7.0, "fire_interior": -7.0, "fire_distant": -9.0}
+    gun_offset = {"25mm": 0.0, "m240": -3.0}
     for gun, layers in guns.items():
         for layer, data in layers.items():
-            A.write(SOUNDS / "gun" / gun / f"{layer}.ogg", data)
+            out = P.level_peak100(P.present(data, low_cut=60.0, body_db=3.0), gun_targets[layer] + gun_offset[gun])
+            levels[f"{gun}/{layer}"] = P.check(f"{gun}/{layer}", out)
+            S.write(SOUNDS / "gun" / gun / f"{layer}.ogg", out.astype(np.float32))
     gun_seconds = {f"{g}/{l}": round(len(d) / RATE, 2) for g, ls in guns.items() for l, d in ls.items()}
     (HERE / "audio-validation.json").write_text(json.dumps(
         {"syllabic": report, "catch_seconds": CATCH, "seconds": {k: round(len(v) / RATE, 2) for k, v in files.items()},
-         "gun_seconds": gun_seconds}, indent=2) + "\n", encoding="utf-8")
+         "gun_seconds": gun_seconds, "levels": levels}, indent=2) + "\n", encoding="utf-8")
     (OUT / "CREDITS.md").write_text("""# LAV-25 sound assets
 
 Prepared by `design/lav25/prepare_audio.py` from public HQ previews of real recordings on Freesound; the script checks

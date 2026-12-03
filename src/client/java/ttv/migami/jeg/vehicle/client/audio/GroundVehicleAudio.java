@@ -47,7 +47,11 @@ public final class GroundVehicleAudio {
     private GroundVehicleAudio() {}
 
     /** The vehicle's sound-making state one tick, kept so listeners further off hear it as it was. */
-    private record State(Vec3 position, Vec3 motion, float rpm, float track, float power, float water) {}
+    /**
+     * @param rpm  engine speed, 0 (stopped) to 1 (governed): 0.15 at idle
+     * @param load how hard the engine works, 0 (idling, coasting) to 1 (pulling flat out): crossfades idle into load
+     */
+    private record State(Vec3 position, Vec3 motion, float rpm, float track, float power, float water, float load) {}
 
     private static final class Group {
         final VehicleEntity entity;
@@ -56,8 +60,11 @@ public final class GroundVehicleAudio {
         final ArrayDeque<State> history = new ArrayDeque<>();
         final java.util.List<OneShot> shots = new java.util.ArrayList<>();
         Vec3 lastPosition;
-        float lastTrack, rpm, track, power, water;
+        float lastTrack, rpm, track, power, water, load;
         int sinceStart;
+        /** The gearbox (geared profiles): the gear engaged, ticks left in a change, and the last road speed. */
+        int gear = 1, shifting;
+        double lastMoved;
 
         void shot(Minecraft mc, String kind) {
             // A crew in first person in a closed hull hears the muffled version, as they hear the cab loop.
@@ -137,8 +144,13 @@ public final class GroundVehicleAudio {
             double maxSpeed = Math.max(0.05D, topSpeed(vehicle.vehicleData().defaults().engine()));
             double moved = vehicle.position().subtract(group.lastPosition).horizontalDistance();
             group.lastPosition = vehicle.position();
-            float target = running ? 0.15F + 0.85F * (float) Mth.clamp(moved / maxSpeed, 0.0D, 1.0D) : 0.0F;
-            group.rpm = Mth.lerp(0.12F, group.rpm, target);
+            if (profile.geared()) {
+                gearbox(mc, group, vehicle, running, moved, maxSpeed);
+            } else {
+                float target = running ? 0.15F + 0.85F * (float) Mth.clamp(moved / maxSpeed, 0.0D, 1.0D) : 0.0F;
+                group.rpm = Mth.lerp(0.12F, group.rpm, target);
+                group.load = Mth.clamp((group.rpm - 0.15F) / 0.85F, 0.0F, 1.0F);
+            }
             float travel = vehicle.trackTravel(true, 1.0F);
             // Tracks by how fast they run; tyres (a wheeled hull) by how fast the hull rolls over the ground.
             float trackRate = profile.tracked() ? Math.abs(travel - group.lastTrack) / (float) (maxSpeed * 16.0D)
@@ -154,7 +166,7 @@ public final class GroundVehicleAudio {
             // With a real start, the loops wind up only once the engine has caught in the recording.
             boolean caught = !profile.hasStart() || group.sinceStart >= profile.startCatchTicks();
             group.power = Mth.clamp(group.power + (running && caught ? 1.0F : running ? 0.0F : -1.5F) / WIND_UP_TICKS, 0.0F, 1.0F);
-            group.history.addFirst(new State(vehicle.position(), vehicle.getDeltaMovement(), group.rpm, group.track, group.power, group.water));
+            group.history.addFirst(new State(vehicle.position(), vehicle.getDeltaMovement(), group.rpm, group.track, group.power, group.water, group.load));
             while (group.history.size() > HISTORY) group.history.removeLast();
             if (group.layers.isEmpty() && group.power > 0.0F) {
                 for (String name : LOOPS) {
@@ -184,10 +196,76 @@ public final class GroundVehicleAudio {
             var entity = mc.level.getEntity(id);
             return entity == null || entity.isRemoved();
         });
-        DOORS.keySet().removeIf(id -> {
-            var entity = mc.level.getEntity(id);
+        DOORS.keySet().removeIf(key -> {
+            var entity = mc.level.getEntity(Math.floorDiv(key, 4));
             return entity == null || entity.isRemoved();
         });
+    }
+
+    /** Each gear's share of the top road speed at the governed engine speed (a close-ratio box, the top gear longest). */
+    private static float gearTop(int gear, int gears) {
+        float x = gear / (float) gears;
+        return 0.1F + 0.9F * x * (0.55F + 0.45F * x);
+    }
+
+    /**
+     * The engine heard through its gearbox: it climbs through each gear as the hull gathers speed, changes up near the
+     * governor under power (earlier when only cruising), lifting off for the change while the revs fall to the next gear's,
+     * and changes down as the hull slows. Load comes from the driver's throttle for the driver's own client and from the
+     * hull's acceleration for everyone else (the input isn't sent to them). rpm 0.15 is idle, 1 the governor.
+     */
+    private static void gearbox(Minecraft mc, Group group, VehicleEntity vehicle, boolean running, double moved, double maxSpeed) {
+        GroundVehicleSounds profile = group.profile;
+        float share = (float) Mth.clamp(moved / maxSpeed, 0.0D, 1.0D);
+        double accel = moved - group.lastMoved;
+        group.lastMoved = moved;
+        boolean driving = mc.player != null && vehicle.getControllingPassenger() == mc.player;
+        float throttle;
+        if (!running) {
+            throttle = 0.0F;
+        } else if (driving) {
+            boolean pressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown();
+            throttle = pressed ? 1.0F : share > 0.05F ? 0.12F : 0.0F;
+        } else {
+            // Gaining speed: working hard; holding it: part throttle; losing it: off the throttle.
+            throttle = accel > maxSpeed * 0.004D ? 1.0F : share > 0.05F && accel > -maxSpeed * 0.004D ? 0.45F : 0.0F;
+        }
+        int gears = profile.gears();
+        if (group.shifting > 0) {
+            group.shifting--;
+            throttle *= 0.15F;
+        } else if (running && share > 0.02F) {
+            float inGear = share / gearTop(group.gear, gears);
+            float upAt = throttle > 0.5F ? 0.92F : 0.62F;
+            if (group.gear < gears && inGear > upAt) {
+                group.gear++;
+                group.shifting = profile.shiftTicks();
+            } else if (group.gear > 1 && share / gearTop(group.gear - 1, gears) < (throttle > 0.5F ? 0.55F : 0.4F)) {
+                group.gear--;
+                group.shifting = Math.max(2, profile.shiftTicks() / 2);
+            }
+        } else if (share <= 0.02F) {
+            group.gear = 1;
+        }
+        // Engine speed: the road speed through the gear, never under idle; pulling away the clutch slips it up.
+        float inGear = Mth.clamp(share / gearTop(group.gear, gears), 0.0F, 1.0F);
+        float target = !running ? 0.0F : Math.max(0.15F + 0.85F * inGear, throttle > 0.5F && group.gear == 1 ? 0.42F : 0.15F);
+        // A change: the revs swing to the new gear's over the change, not at once (the clutch, the box's synchro).
+        float rate = group.shifting > 0 ? 0.35F : throttle > 0.5F ? 0.22F : 0.12F;
+        group.rpm = Mth.lerp(rate, group.rpm, target);
+        group.load = Mth.lerp(throttle > group.load ? 0.3F : 0.2F, group.load, running ? throttle : 0.0F);
+    }
+
+    /** For game tests and play-tests: the gear a geared engine is heard in (0 for none). */
+    public static int gear(int entityId) {
+        Group g = GROUPS.get(entityId);
+        return g == null || !g.profile.geared() ? 0 : g.gear;
+    }
+
+    /** For game tests and play-tests: the engine speed and load heard now, {rpm, load}. */
+    public static float[] engine(int entityId) {
+        Group g = GROUPS.get(entityId);
+        return g == null ? new float[]{0.0F, 0.0F} : new float[]{g.rpm, g.load};
     }
 
     /**
@@ -251,26 +329,33 @@ public final class GroundVehicleAudio {
         return id.startsWith("pickup") ? "pickup" : id;
     }
 
-    /** A door's latch as the doors swing open for someone boarding or leaving, and its slam as they shut. */
+    /**
+     * A door's latch as a cab door swings open for someone boarding or leaving on its side, and its slam as it shuts:
+     * each side's door on its own (the renderer opens only that side's).
+     */
     private static void cabDoors(Minecraft mc, VehicleEntity vehicle) {
-        int count = vehicle.cabOccupants();
-        int[] state = DOORS.computeIfAbsent(vehicle.getId(), id -> new int[]{count, Integer.MIN_VALUE});
-        if (count != state[0]) {
-            // Already open (a second person within the hold): no second latch, the slam waits for the last.
-            if (state[1] == Integer.MIN_VALUE) {
-                door(mc, vehicle, "door_open");
+        for (int side : new int[]{1, -1}) {
+            int count = vehicle.cabOccupants(side);
+            int[] state = DOORS.computeIfAbsent(vehicle.getId() * 4 + side + 1, id -> new int[]{count, Integer.MIN_VALUE});
+            if (count != state[0]) {
+                // Already open (a second person within the hold): no second latch, the slam waits for the last.
+                if (state[1] == Integer.MIN_VALUE) {
+                    door(mc, vehicle, "door_open", side);
+                }
+                state[0] = count;
+                state[1] = vehicle.tickCount + DOOR_SLAM_TICKS;
+            } else if (state[1] != Integer.MIN_VALUE && vehicle.tickCount >= state[1]) {
+                door(mc, vehicle, "door_close", side);
+                state[1] = Integer.MIN_VALUE;
             }
-            state[0] = count;
-            state[1] = vehicle.tickCount + DOOR_SLAM_TICKS;
-        } else if (state[1] != Integer.MIN_VALUE && vehicle.tickCount >= state[1]) {
-            door(mc, vehicle, "door_close");
-            state[1] = Integer.MIN_VALUE;
         }
     }
 
-    private static void door(Minecraft mc, VehicleEntity vehicle, String kind) {
+    private static void door(Minecraft mc, VehicleEntity vehicle, String kind, int side) {
         SoundEvent sound = ModSounds.ALL.get(Reference.id("vehicle." + soundFamily(vehicle.vehicleDataId().getPath()) + "." + kind)).get();
-        mc.level.playLocalSound(vehicle.getX(), vehicle.getY() + 1.0D, vehicle.getZ(), sound, SoundSource.NEUTRAL, 1.0F,
+        // At that side's door: a block out from the centre line, a little ahead of the middle.
+        Vec3 at = vehicle.position().add(new Vec3(0.95D * side, 1.0D, 0.6D).yRot(-vehicle.getYRot() * Mth.DEG_TO_RAD));
+        mc.level.playLocalSound(at.x, at.y, at.z, sound, SoundSource.NEUTRAL, 1.0F,
                 0.96F + vehicle.getRandom().nextFloat() * 0.08F, false);
     }
 
@@ -380,8 +465,12 @@ public final class GroundVehicleAudio {
             if (s == null) return;
             this.follow(s.position(), firstPersonAboard(v));
             float rpm = s.rpm();
-            float throttle = Mth.clamp((rpm - 0.15F) / 0.85F, 0.0F, 1.0F);
-            float loudness = this.group.profile.loudness(throttle);
+            boolean geared = this.group.profile.geared();
+            // A geared engine crossfades by how hard it works and sounds louder the faster it turns; otherwise both
+            // follow the road speed.
+            float throttle = geared ? Mth.clamp(s.load(), 0.0F, 1.0F) : Mth.clamp((rpm - 0.15F) / 0.85F, 0.0F, 1.0F);
+            float revs = Mth.clamp((rpm - 0.15F) / 0.85F, 0.0F, 1.0F);
+            float loudness = this.group.profile.loudness(geared ? Math.max(throttle, revs * 0.6F) : throttle);
             float near = inside ? 1.0F : AircraftSoundRange.nearShare(distance);
             float far = inside ? 0.0F : AircraftSoundRange.distantShare(distance);
             float swing = throttle * Mth.HALF_PI;
@@ -410,6 +499,19 @@ public final class GroundVehicleAudio {
             }
             // Winding up and down, the engine's pitch follows its power.
             float wind = 0.7F + 0.3F * s.power();
+            if (geared) {
+                // Through the gears the note sweeps with the revs: idle to the governor is about an octave and a half
+                // in a real diesel, heard here over the loops' own pitch (each recorded mid-range) as 0.8 to 1.45.
+                this.pitch = doppler * switch (this.kind) {
+                    case "engine_idle", "engine_cab_idle" -> wind * (0.94F + revs * 0.45F);
+                    case "engine_load", "engine_cab" -> wind * (0.8F + revs * 0.65F);
+                    case "engine_distant" -> wind * (0.85F + revs * 0.45F);
+                    case "tyres" -> 0.85F + s.track() * 0.3F;
+                    case "hull" -> 0.8F + s.water() * 0.35F;
+                    default -> 1.0F;
+                };
+                return;
+            }
             this.pitch = doppler * switch (this.kind) {
                 case "engine_idle" -> wind * (0.92F + rpm * 0.3F);
                 case "engine_load" -> wind * (0.82F + rpm * 0.24F);

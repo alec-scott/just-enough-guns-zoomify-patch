@@ -283,6 +283,23 @@ public class BulletEntity extends Projectile {
         return this.noBlockDamage;
     }
 
+    /** A base guard's round (the sentry's): see {@link #setSparesFriendlyVehicles()}. */
+    private boolean sparesFriendlyVehicles;
+
+    /**
+     * Server: the round does no harm to a vehicle that is friendly to a base's guards ({@link
+     * VehicleEntity#friendlyToBaseGuards()}: parked, or carrying anyone who isn't a monster) nor to whoever rides one;
+     * the hull still stops it. The user, 2026-12-03: "sentry guns shouldn't hurt friendly or unmanned vehicles".
+     */
+    public void setSparesFriendlyVehicles() {
+        this.sparesFriendlyVehicles = true;
+    }
+
+    /** Whether the round spares friendly and unmanned vehicles (setSparesFriendlyVehicles). */
+    public boolean sparesFriendlyVehicles() {
+        return this.sparesFriendlyVehicles;
+    }
+
     /** Fired by a vehicle's own gun; clients draw it as a heavier tracer leaving the vehicle's muzzle. */
     public void setVehicleRound() {
         this.vehicleRound = true;
@@ -924,6 +941,12 @@ public class BulletEntity extends Projectile {
         // A round fired by someone standing in a vehicle's cabin never strikes that vehicle (guide: rounds never strike
         // their own vehicle); the cabin's walls stop it instead, the open ramp and door let it out.
         if (!this.level().isClientSide() && ttv.migami.jeg.vehicle.cabin.CabinNetwork.ownerAboard(this.getOwner(), entity)) {
+            return false;
+        }
+
+        // A guard's round passes by those riding a friendly vehicle (the hull behind them takes it, unharmed).
+        if (this.sparesFriendlyVehicles && entity.isPassenger() && entity.getRootVehicle() instanceof VehicleEntity carrier
+                && carrier.friendlyToBaseGuards()) {
             return false;
         }
 

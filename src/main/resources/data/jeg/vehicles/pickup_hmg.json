@@ -17,10 +17,11 @@
   "seats": [
     {"index": 0, "x": 0.45, "y": -0.25, "z": 0.62, "driver": true, "enclosed": true, "hide_passenger": false, "ban_hand": true, "min_pitch": -50.0, "max_pitch": 50.0, "min_yaw": -110.0, "max_yaw": 110.0},
     {"index": 1, "x": -0.45, "y": -0.25, "z": 0.62, "driver": false, "enclosed": true, "hide_passenger": false, "ban_hand": false, "min_pitch": -50.0, "max_pitch": 50.0, "min_yaw": -110.0, "max_yaw": 110.0},
-    {"index": 2, "x": 0.0, "y": 0.62, "z": -1.55, "driver": false, "enclosed": false, "hide_passenger": false, "ban_hand": true, "min_pitch": -45.0, "max_pitch": 30.0, "min_yaw": -180.0, "max_yaw": 180.0, "sensitivity_x": 0.75, "sensitivity_y": 0.8, "sensitivity_z": 1.0,
+    {"index": 2, "x": 0.0, "y": 0.62, "z": -1.55, "driver": false, "enclosed": false, "hide_passenger": false, "ban_hand": true, "min_pitch": -45.0, "max_pitch": 30.0, "min_yaw": -180.0, "max_yaw": 180.0, "sensitivity_x": 1.0, "sensitivity_y": 1.0, "sensitivity_z": 1.0,
      "zoom_camera": {"x": 0.0, "y": 0.3, "z": -0.9, "use_fixed_camera_pos": true, "transform": "turret"}}
   ],
-  "engine": {"type": "wheel", "acceleration": 0.026, "max_forward_speed": 2.2, "max_reverse_speed": 0.6, "friction": 0.82, "steering_speed": 0.42, "energy_cost_rate": 32},
+  "engine": {"type": "wheel", "acceleration": 0.015, "max_forward_speed": 2.2, "max_reverse_speed": 0.6, "friction": 0.82, "steering_speed": 0.5, "energy_cost_rate": 32},
+  "handling": {"grip": 0.035, "oversteer": 0.35, "brake_grip": 0.55, "max_slip": 40.0, "inertia": 0.6, "body_roll": 4.5, "brake": 0.04, "coast": 0.01},
   "third_person_camera": {"x": 0.0, "y": 2.2, "z": -8.5},
   "dismount": {"x": 1.5, "y": 0.1, "z": 0.62},
   "collision_level": "light",
@@ -38,7 +39,7 @@
     {"weapon": "jeg:vehicle_speedboat_hmg", "ammo": "jeg:rifle_ammo", "energy_cost": 0, "guided": false, "seat": 2, "muzzle": {"x": 0.0, "y": 2.0006, "z": 0.4592}}
   ],
   "turret": {"seat": 2, "render_pivot_y": 0.0, "origin_x": 0.0, "origin_y": 1.8435, "origin_z": -0.9105, "barrel_x": 0.0, "barrel_y": 0.0, "barrel_z": 0.0, "guided_uses_turret": false,
-             "traverse_rate": 3.0, "elevation_rate": 2.0},
+             "traverse_rate": 0.0, "elevation_rate": 0.0},
   "destroy": {"explodes": true, "explosion_power": 1.8},
   "armor": {
     "fallback": {"rating": 1.5, "undermatch_multiplier": 0.6, "overmatch_multiplier": 1.0, "passenger_leak_multiplier": 0.45, "part_damage_multiplier": 1.0},

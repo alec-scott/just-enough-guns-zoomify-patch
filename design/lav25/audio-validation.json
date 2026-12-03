@@ -25,5 +25,82 @@
     "m240/fire": 0.38,
     "m240/fire_interior": 0.38,
     "m240/fire_distant": 1.08
+  },
+  "levels": {
+    "engine_start": {
+      "rms": -18.0,
+      "loudest_100ms": -12.7,
+      "sub60": -25.7
+    },
+    "engine_start_cab": {
+      "rms": -19.0,
+      "loudest_100ms": -13.6,
+      "sub60": -24.7
+    },
+    "engine_stop": {
+      "rms": -19.0,
+      "loudest_100ms": -13.0,
+      "sub60": -18.6
+    },
+    "engine_stop_cab": {
+      "rms": -21.0,
+      "loudest_100ms": -15.0,
+      "sub60": -17.8
+    },
+    "engine_idle": {
+      "rms": -19.5,
+      "loudest_100ms": -18.2,
+      "sub60": -31.5
+    },
+    "engine_cab_idle": {
+      "rms": -20.0,
+      "loudest_100ms": -18.4,
+      "sub60": -30.7
+    },
+    "engine_load": {
+      "rms": -14.3,
+      "loudest_100ms": -8.7,
+      "sub60": -32.7
+    },
+    "engine_cab": {
+      "rms": -14.5,
+      "loudest_100ms": -11.4,
+      "sub60": -18.9
+    },
+    "engine_distant": {
+      "rms": -14.7,
+      "loudest_100ms": -9.1,
+      "sub60": -25.9
+    },
+    "25mm/fire": {
+      "rms": -18.5,
+      "loudest_100ms": -9.7,
+      "sub60": -27.9
+    },
+    "25mm/fire_interior": {
+      "rms": -17.2,
+      "loudest_100ms": -9.5,
+      "sub60": -28.5
+    },
+    "25mm/fire_distant": {
+      "rms": -20.9,
+      "loudest_100ms": -10.3,
+      "sub60": -29.2
+    },
+    "m240/fire": {
+      "rms": -17.8,
+      "loudest_100ms": -13.1,
+      "sub60": -35.7
+    },
+    "m240/fire_interior": {
+      "rms": -16.9,
+      "loudest_100ms": -12.6,
+      "sub60": -32.9
+    },
+    "m240/fire_distant": {
+      "rms": -22.0,
+      "loudest_100ms": -13.3,
+      "sub60": -27.4
+    }
   }
 }

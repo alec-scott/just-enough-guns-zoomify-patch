@@ -16,12 +16,27 @@ import org.jetbrains.annotations.Nullable;
  * @param startCatchTicks with a real start recording (engine_start, engine_stop and their _cab versions, from
  *                     design/ground-vehicles/prepare_starts.py): ticks into the start at which the engine catches and
  *                     the loops wind up; -1 for none (the loops wind up at once, silently)
+ * @param gears        forward gears heard (GroundVehicleAudio's gearbox: the engine climbs through each and drops at the
+ *                     change, the load lifting for the shift); 0 for an engine whose note just follows the road speed
+ * @param shiftTicks   how long a gear change takes, ticks (a manual box's clutch, an automatic's shorter slur)
  */
-public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks) {
-    /** The pickup's engine, shared by the pickup and its technicals (design/pickup/prepare_audio.py). */
-    private static final GroundVehicleSounds PICKUP = new GroundVehicleSounds(0.6F, 1.2F, false, true, 28);
-    /** The LAV-25's and the LAV-AD's engine, one 6V53T (design/lav25/prepare_audio.py): the catch is 2.0 s into the start. */
-    private static final GroundVehicleSounds LAV_8X8 = new GroundVehicleSounds(0.8F, 1.4F, false, true, 40);
+public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks,
+                                  int gears, int shiftTicks) {
+    public GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks) {
+        this(idleLoudness, workLoudness, tracked, cab, startCatchTicks, 0, 0);
+    }
+
+    /**
+     * The pickup's diesel, shared by the pickup and its technicals (design/pickup/prepare_audio.py): a five-speed manual,
+     * a clutch's pause at each change (the user's review, 2026-12-03: "sound needs be dramatically improved and be
+     * realistic for the vehicle").
+     */
+    private static final GroundVehicleSounds PICKUP = new GroundVehicleSounds(0.7F, 1.4F, false, true, 28, 5, 7);
+    /**
+     * The LAV-25's and the LAV-AD's engine, one 6V53T (design/lav25/prepare_audio.py): the catch is 2.0 s into the start;
+     * its Allison automatic changes through five gears without a clutch's pause.
+     */
+    private static final GroundVehicleSounds LAV_8X8 = new GroundVehicleSounds(0.9F, 1.6F, false, true, 40, 5, 4);
     private static final Map<String, GroundVehicleSounds> PROFILES = Map.ofEntries(
             Map.entry("bmp2", new GroundVehicleSounds(1.0F, 1.7F, true, true, 60)),
             Map.entry("lav150", new GroundVehicleSounds(0.8F, 1.4F, false, true, 22)),
@@ -41,6 +56,11 @@ public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolea
     @Nullable
     public static GroundVehicleSounds forVehicle(String vehicleId) {
         return PROFILES.get(vehicleId);
+    }
+
+    /** Whether the engine is heard through a gearbox (GroundVehicleAudio). */
+    public boolean geared() {
+        return this.gears > 0;
     }
 
     /** Loudness at a throttle from 0 (idle) to 1 (flat out). */

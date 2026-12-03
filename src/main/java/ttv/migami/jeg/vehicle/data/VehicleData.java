@@ -14,6 +14,7 @@ public final class VehicleData {
     private final ttv.migami.jeg.vehicle.data.subdata.BoatInfo boat;
     private ttv.migami.jeg.vehicle.data.subdata.AircraftInfo aircraft = ttv.migami.jeg.vehicle.data.subdata.AircraftInfo.DEFAULT;
     private ttv.migami.jeg.vehicle.data.subdata.AmphibiousInfo amphibious = ttv.migami.jeg.vehicle.data.subdata.AmphibiousInfo.NONE;
+    private ttv.migami.jeg.vehicle.data.subdata.HandlingInfo handling = ttv.migami.jeg.vehicle.data.subdata.HandlingInfo.NONE;
     private java.util.List<Integer> turretRiders = java.util.List.of();
     private java.util.List<Integer> noFirstPersonSeats = java.util.List.of();
     private java.util.List<Integer> standingSeats = java.util.List.of();
@@ -134,6 +135,16 @@ public final class VehicleData {
 
     public VehicleData withAmphibious(ttv.migami.jeg.vehicle.data.subdata.AmphibiousInfo amphibious) {
         this.amphibious = amphibious;
+        return this;
+    }
+
+    /** How a wheeled vehicle's tyres hold the road ("handling"); HandlingInfo.NONE when absent. */
+    public ttv.migami.jeg.vehicle.data.subdata.HandlingInfo handling() {
+        return this.handling;
+    }
+
+    public VehicleData withHandling(ttv.migami.jeg.vehicle.data.subdata.HandlingInfo handling) {
+        this.handling = handling;
         return this;
     }
 

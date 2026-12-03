@@ -28,6 +28,14 @@ import ttv.migami.jeg.Reference;
  * samples is masked off. Where a part is modelled inside a bone that is otherwise paintwork (a rocket pod hung from
  * a stub wing), {@code "unpainted_cubes"} masks just that bone's own cubes lying wholly below a height:
  * {@code {"bone": "bone19", "max_top": 40.9}} (model pixels). Without that file the whole texture may take paint.
+ * <p>
+ * A vehicle whose factory finish is itself a strong colour (the TOM-6's and the bulldozer's yellow, which the repaint
+ * took for markings and left alone) names it: {@code "factory_paint": {"hue": 44, "range": 12}} (degrees), and texels of
+ * that hue count as paint however saturated ({@link #factoryHue}).
+ * <p>
+ * A texture that is not laid out on GeckoLib boxes (the Chinook's curved skin, an atlas written by design/chinook/mesh.py)
+ * gives its mask as an image instead: {@code assets/<ns>/vehicle_paint/<texture name>_mask.png}, white where the texture
+ * takes paint and black where it keeps its finish (scaled to the texture if the sizes differ).
  */
 public final class VehiclePaintMask {
     private static final Logger LOGGER = LogManager.getLogger(Reference.MOD_ID + ".VehiclePaint");
@@ -41,6 +49,67 @@ public final class VehiclePaintMask {
      */
     @Nullable
     public static boolean[] unpainted(ResourceManager resources, Identifier texture, String vehicle, int width, int height) {
+        boolean[] image = imageMask(resources, texture, width, height);
+        boolean[] parts = partsMask(resources, texture, vehicle, width, height);
+        if (image == null || parts == null) {
+            return image != null ? image : parts;
+        }
+        for (int i = 0; i < image.length; i++) {
+            image[i] |= parts[i];
+        }
+        return image;
+    }
+
+    /**
+     * The vehicle's factory paint hue and how far from it a texel may lie, both as fractions of the colour wheel, from
+     * {@code "factory_paint"} in its {@code vehicle_paint/<vehicle>.json}; null when it names none.
+     */
+    public static float @Nullable [] factoryHue(ResourceManager resources, Identifier texture, String vehicle) {
+        Identifier config = Identifier.fromNamespaceAndPath(texture.getNamespace(), "vehicle_paint/" + vehicle + ".json");
+        try {
+            JsonObject json = read(resources, config);
+            if (json == null || !json.has("factory_paint")) {
+                return null;
+            }
+            JsonObject paint = json.getAsJsonObject("factory_paint");
+            return new float[] {paint.get("hue").getAsFloat() / 360.0F, paint.get("range").getAsFloat() / 360.0F};
+        } catch (Exception e) {
+            LOGGER.warn("Could not read the factory paint for {} from {}", vehicle, config, e);
+            return null;
+        }
+    }
+
+    /** The texture's own mask image ({@code vehicle_paint/<name>_mask.png}): true where it is dark. Null without one. */
+    @Nullable
+    private static boolean[] imageMask(ResourceManager resources, Identifier texture, int width, int height) {
+        String path = texture.getPath();
+        String name = path.substring(path.lastIndexOf('/') + 1).replace(".png", "");
+        Identifier id = Identifier.fromNamespaceAndPath(texture.getNamespace(), "vehicle_paint/" + name + "_mask.png");
+        var resource = resources.getResource(id);
+        if (resource.isEmpty()) {
+            return null;
+        }
+        try (var in = resource.get().open(); var image = com.mojang.blaze3d.platform.NativeImage.read(in)) {
+            boolean[] mask = new boolean[width * height];
+            int iw = image.getWidth();
+            int ih = image.getHeight();
+            for (int y = 0; y < height; y++) {
+                int sy = Math.min(ih - 1, y * ih / height);
+                for (int x = 0; x < width; x++) {
+                    int sx = Math.min(iw - 1, x * iw / width);
+                    // Any channel of the grey mask: under half is "keeps its finish".
+                    mask[y * width + x] = (image.getPixel(sx, sy) & 0xFF) < 128;
+                }
+            }
+            return mask;
+        } catch (Exception e) {
+            LOGGER.warn("Could not read the paint mask image {}", id, e);
+            return null;
+        }
+    }
+
+    @Nullable
+    private static boolean[] partsMask(ResourceManager resources, Identifier texture, String vehicle, int width, int height) {
         Identifier config = Identifier.fromNamespaceAndPath(texture.getNamespace(), "vehicle_paint/" + vehicle + ".json");
         String path = texture.getPath();
         if (!path.startsWith("textures/") || !path.endsWith(".png")) {

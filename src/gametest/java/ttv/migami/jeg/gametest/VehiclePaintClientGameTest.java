@@ -23,6 +23,11 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 /**
  * Right-clicking a vehicle with a dye paints it and uses up the dye without climbing in; the paint survives saving
  * and a water bucket washes it off. Screenshots show each helicopter before and after.
+ * <p>
+ * And a dye visibly repaints the finishes it had missed (the user, 2026-12-03: "Chinook should be colourable with dye,
+ * likewise the new vehicles"): the Chinook's curved skin, drawn from its own atlas, takes it where its mask says
+ * (vehicle_paint/ch47_skin_mask.png) and not on its blades and tyres; the TOM-6's and the bulldozer's strong factory
+ * yellow takes it ("factory_paint").
  */
 public class VehiclePaintClientGameTest implements FabricClientGameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("jeg-gametest");
@@ -31,6 +36,10 @@ public class VehiclePaintClientGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         this.checkMask(context, "ah6");
         this.checkMask(context, "mi28");
+        this.checkMask(context, "ch47_skin");
+        this.checkCoverage(context, "ch47_skin", "ch47", 0.40D);
+        this.checkCoverage(context, "tom6", "tom6", 0.55D);
+        this.checkCoverage(context, "bulldozer", "bulldozer", 0.35D);
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getClientLevel().waitForChunksRender();
             TestServerContext server = world.getServer();
@@ -124,6 +133,37 @@ public class VehiclePaintClientGameTest implements FabricClientGameTest {
         check(!result.equals("no mask"), id + " should list parts that keep their finish");
         check(result.contains(" maskedChanged=0 "), id + ": masked parts must not take paint: " + result);
         check(!result.contains("masked=0 ") && !result.endsWith("bodyChanged=0"), id + ": the mask and body must both be non-empty: " + result);
+    }
+
+    /** At least {@code least} of the texture's opaque texels change when it is painted red as the game paints it. */
+    private void checkCoverage(ClientGameTestContext context, String texture, String vehicle, double least) {
+        double share = context.computeOnClient(mc -> {
+            Identifier id = Reference.id("textures/entity/vehicle/" + texture + ".png");
+            try (InputStream in = mc.getResourceManager().getResource(id).orElseThrow().open();
+                 NativeImage image = NativeImage.read(in);
+                 NativeImage painted = new NativeImage(image.getWidth(), image.getHeight(), false)) {
+                painted.copyFrom(image);
+                boolean[] unpainted = VehiclePaintMask.unpainted(mc.getResourceManager(), id, vehicle, image.getWidth(), image.getHeight());
+                VehiclePaintTextures.repaint(painted, DyeColor.RED.getTextureDiffuseColor(), unpainted,
+                        VehiclePaintMask.factoryHue(mc.getResourceManager(), id, vehicle));
+                long opaque = 0;
+                long changed = 0;
+                for (int y = 0; y < image.getHeight(); y++) {
+                    for (int x = 0; x < image.getWidth(); x++) {
+                        int argb = image.getPixel(x, y);
+                        if ((argb >>> 24) >= 16) {
+                            opaque++;
+                            changed += argb != painted.getPixel(x, y) ? 1 : 0;
+                        }
+                    }
+                }
+                return opaque == 0 ? 0.0D : (double) changed / opaque;
+            } catch (Exception e) {
+                throw new AssertionError(texture + ": could not paint", e);
+            }
+        });
+        LOGGER.info("{} painted red: {}% of its texels change", texture, String.format("%.1f", share * 100.0D));
+        check(share >= least, texture + ": a dye must repaint at least " + least * 100.0D + "% of it, " + share * 100.0D);
     }
 
     private static String describe(net.minecraft.server.MinecraftServer server, String id) {
