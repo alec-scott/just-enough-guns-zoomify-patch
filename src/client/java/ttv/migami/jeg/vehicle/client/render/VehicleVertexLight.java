@@ -10,6 +10,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
@@ -25,6 +28,13 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  *
  * <p>GeckoLib transforms each vertex by the pose before handing it on, and an entity's pose is relative to the camera, so
  * a vertex's world position is the camera's position plus the vertex's.
+ *
+ * <p>A walk-in cabin's lamp ({@link AircraftLights#interiorLamp}) adds its block light inside the cabin, falling off
+ * from the lamp as a torch's does. Its light is not whole levels: a light value's low four bits are a fraction of a
+ * level, which the lightmap and shader packs both blend, so it fades smoothly. Near the camera, the main pass also cuts
+ * the cabin's long faces (a ceiling, a wall) into cells half a block across: a face's light is only set at its corners,
+ * so a ceiling with its corners all as far from the lamp would have been lit evenly, with no brighter patch over the
+ * lamp.
  */
 final class VehicleVertexLight implements VertexConsumer {
     private final VertexConsumer delegate;
@@ -42,7 +52,16 @@ final class VehicleVertexLight implements VertexConsumer {
     private float y;
     private float z;
 
-    private VehicleVertexLight(VertexConsumer delegate, Level level, Vec3 camera, int vehicleLight) {
+    /** The cabin's lamp while lit, or null; and from the frame vertices arrive in to the model's own, where it is. */
+    @org.jetbrains.annotations.Nullable private final AircraftLights.InteriorLamp lamp;
+    @org.jetbrains.annotations.Nullable private final Matrix4f toModel;
+    /** Whether to cut the cabin's long faces into cells (the main pass, near the camera). */
+    private final boolean cells;
+    private final Vector3f modelAt = new Vector3f();
+
+    private VehicleVertexLight(VertexConsumer delegate, Level level, Vec3 camera, int vehicleLight,
+                               @org.jetbrains.annotations.Nullable AircraftLights.InteriorLamp lamp,
+                               @org.jetbrains.annotations.Nullable Matrix4fc model, boolean cells) {
         this.delegate = delegate;
         this.level = level;
         this.cameraX = camera.x;
@@ -51,7 +70,22 @@ final class VehicleVertexLight implements VertexConsumer {
         this.vehicleBlock = LightCoordsUtil.block(vehicleLight);
         this.vehicleSky = LightCoordsUtil.sky(vehicleLight);
         this.cache.defaultReturnValue(-1);
+        this.lamp = model == null ? null : lamp;
+        this.toModel = this.lamp == null ? null : new Matrix4f(model).invert();
+        // Cells only where they show: the lamp within LAMP_CELL_DISTANCE of the camera.
+        boolean near = false;
+        if (this.lamp != null && cells) {
+            Vector3f at = new Matrix4f(model).transformPosition(new Vector3f(this.lamp.x(), this.lamp.y(), this.lamp.z()));
+            near = at.lengthSquared() < LAMP_CELL_DISTANCE * LAMP_CELL_DISTANCE;
+        }
+        this.cells = near;
     }
+
+    /** A cabin's long faces are cut into cells this long (blocks) while its lamp is within this many blocks of the camera. */
+    private static final float LAMP_CELL = 0.5F;
+    private static final float LAMP_CELL_DISTANCE = 24.0F;
+    /** At most this many cells along a face's side. */
+    private static final int MAX_CELLS = 16;
 
     /** How long (ticks) a vehicle found evenly lit is drawn with that one light before it is looked at vertex by vertex again. */
     static final int RECHECK_TICKS = 4;
@@ -128,20 +162,34 @@ final class VehicleVertexLight implements VertexConsumer {
      * of the render thread with the ArmourTest fleet in view.
      */
     static Draw begin(VertexConsumer buffer, Vec3 camera, int vehicleLight, VehicleEntity vehicle) {
+        return begin(buffer, camera, vehicleLight, vehicle, null, null, false);
+    }
+
+    /**
+     * As {@link #begin(VertexConsumer, Vec3, int, VehicleEntity)}, with the vehicle's cabin lamp while it is lit
+     * ({@code lamp}, in the model's frame, which {@code model} takes to the camera's) lighting its cabin. With
+     * {@code cells} (the main pass, which draws the whole model), the cabin's long faces near the camera are cut into
+     * cells so the lamp's light falls off across them.
+     */
+    static Draw begin(VertexConsumer buffer, Vec3 camera, int vehicleLight, VehicleEntity vehicle,
+                      @org.jetbrains.annotations.Nullable AircraftLights.InteriorLamp lamp,
+                      @org.jetbrains.annotations.Nullable Matrix4fc model, boolean cells) {
         Level level = Minecraft.getInstance().level;
         if (level == null || camera == null || vehicleLight == LightCoordsUtil.FULL_BRIGHT
                 || VehicleDrawCulling.shadowPassLight && ttv.migami.jeg.client.compat.ShaderPacks.renderingShadowPass()) {
             return new Draw(buffer, vehicleLight, null, null, vehicleLight);
         }
-        if (vehicle != null && VehicleDrawCulling.evenLight) {
+        boolean lampLit = lamp != null && model != null;
+        if (!lampLit && vehicle != null && VehicleDrawCulling.evenLight) {
             Even even = EVEN.get(vehicle);
             if (even != null && even.holds(vehicle, vehicleLight)) {
                 VehicleDrawCulling.evenDraws++;
                 return new Draw(buffer, even.packed(), null, null, vehicleLight);
             }
         }
-        VehicleVertexLight lit = new VehicleVertexLight(buffer, level, camera, vehicleLight);
-        return new Draw(lit, vehicleLight, lit, vehicle, vehicleLight);
+        VehicleVertexLight lit = new VehicleVertexLight(buffer, level, camera, vehicleLight, lamp, model, cells);
+        // A lit cabin is never evenly lit: not remembered as even.
+        return new Draw(lit, vehicleLight, lit, lampLit ? null : vehicle, vehicleLight);
     }
 
     /** The first light found this draw, and whether any other was. */
@@ -152,8 +200,22 @@ final class VehicleVertexLight implements VertexConsumer {
         return this.first != -1 && !this.mixed;
     }
 
+    /**
+     * A vertex's light is looked up a little way out along its face's normal, so a face lying on a block's edge reads the
+     * block it faces; and a coordinate within {@code SNAP} of a block edge is taken as on it. Vertices come relative to
+     * the camera, so one on an edge came out a hair either side of it as the camera moved, and read the block inside or
+     * outside by turns: a grid-aligned vehicle (the FSV-6 deployed, its walls on block edges) flickered as the player
+     * walked round it (the user's reports, 2026-12-03).
+     */
+    private static final float NORMAL_OFFSET = 0.05F;
+    private static final double SNAP = 1.0E-3;
+
+    private static int block(double at) {
+        return Mth.floor(at + SNAP);
+    }
+
     private int lightAt(float vx, float vy, float vz) {
-        this.cursor.set(Mth.floor(this.cameraX + vx), Mth.floor(this.cameraY + vy), Mth.floor(this.cameraZ + vz));
+        this.cursor.set(block(this.cameraX + vx), block(this.cameraY + vy), block(this.cameraZ + vz));
         long key = this.cursor.asLong();
         int packed = this.cache.get(key);
         if (packed != -1) {
@@ -191,10 +253,152 @@ final class VehicleVertexLight implements VertexConsumer {
         return packed;
     }
 
+    /** As {@link #litAt(float, float, float)}, the world's light read off the face, along its normal. */
+    private int litAt(float vx, float vy, float vz, float nx, float ny, float nz) {
+        int packed = this.lightAt(vx + nx * NORMAL_OFFSET, vy + ny * NORMAL_OFFSET, vz + nz * NORMAL_OFFSET);
+        return this.withLamp(packed, vx, vy, vz);
+    }
+
+    /** The light at a vertex: the world's ({@link #lightAt}), raised by the cabin lamp's inside the cabin. */
+    private int litAt(float vx, float vy, float vz) {
+        return this.withLamp(this.lightAt(vx, vy, vz), vx, vy, vz);
+    }
+
+    private int withLamp(int packed, float vx, float vy, float vz) {
+        if (this.lamp == null) {
+            return packed;
+        }
+        this.toModel.transformPosition(vx, vy, vz, this.modelAt);
+        float lamp = this.lamp.lightAt(this.modelAt.x, this.modelAt.y, this.modelAt.z);
+        // Sixteenths of a level: the block half of a light value is the level times 16.
+        int units = Math.round(Math.min(lamp, 15.0F) * 16.0F);
+        return units > (packed & 0xFFFF) ? (packed & 0xFFFF0000) | units : packed;
+    }
+
+    /** The quad being gathered, on the cell path: positions, texture coordinates, and its first vertex's other values. */
+    private final float[] quad = new float[12];
+    private final float[] quadUv = new float[8];
+    private int quadColour;
+    private int quadOverlay;
+    private float quadNx;
+    private float quadNy;
+    private float quadNz;
+    private int quadCount;
+    private final int[] gridLight = new int[(MAX_CELLS + 1) * (MAX_CELLS + 1)];
+    private final float[] gridAt = new float[(MAX_CELLS + 1) * (MAX_CELLS + 1) * 5];
+
     @Override
     public void addVertex(float x, float y, float z, int colour, float u, float v, int overlay, int light,
                           float normalX, float normalY, float normalZ) {
-        this.delegate.addVertex(x, y, z, colour, u, v, overlay, this.lightAt(x, y, z), normalX, normalY, normalZ);
+        if (!this.cells) {
+            this.delegate.addVertex(x, y, z, colour, u, v, overlay, this.litAt(x, y, z, normalX, normalY, normalZ),
+                    normalX, normalY, normalZ);
+            return;
+        }
+        int i = this.quadCount;
+        this.quad[i * 3] = x;
+        this.quad[i * 3 + 1] = y;
+        this.quad[i * 3 + 2] = z;
+        this.quadUv[i * 2] = u;
+        this.quadUv[i * 2 + 1] = v;
+        if (i == 0) {
+            this.quadColour = colour;
+            this.quadOverlay = overlay;
+            this.quadNx = normalX;
+            this.quadNy = normalY;
+            this.quadNz = normalZ;
+        }
+        if (++this.quadCount == 4) {
+            this.quadCount = 0;
+            this.flushQuad();
+        }
+    }
+
+    /**
+     * A quad on the cell path: a flat one longer than a cell, in the cabin, is drawn as a grid of cells laid on it, each
+     * corner lit; any other as it came, lit at its corners. Every cell carries the quad's colour, normal and overlay.
+     */
+    private void flushQuad() {
+        float[] p = this.quad;
+        float edgeU = Mth.sqrt(square(p[3] - p[0]) + square(p[4] - p[1]) + square(p[5] - p[2]));
+        float edgeV = Mth.sqrt(square(p[9] - p[0]) + square(p[10] - p[1]) + square(p[11] - p[2]));
+        int nu = Math.min(MAX_CELLS, Math.max(1, (int) Math.ceil(edgeU / LAMP_CELL)));
+        int nv = Math.min(MAX_CELLS, Math.max(1, (int) Math.ceil(edgeV / LAMP_CELL)));
+        boolean cut = (nu > 1 || nv > 1) && this.flat() && this.inCabin();
+        if (!cut) {
+            for (int i = 0; i < 4; i++) {
+                this.delegate.addVertex(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], this.quadColour, this.quadUv[i * 2], this.quadUv[i * 2 + 1],
+                        this.quadOverlay, this.litAt(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], this.quadNx, this.quadNy, this.quadNz),
+                        this.quadNx, this.quadNy, this.quadNz);
+            }
+            return;
+        }
+        // The grid's points, laid bilinearly on the quad (flat, so they stay on it), each lit once.
+        int side = nu + 1;
+        for (int j = 0; j <= nv; j++) {
+            float t = j / (float) nv;
+            for (int i = 0; i <= nu; i++) {
+                float s = i / (float) nu;
+                float w0 = (1 - s) * (1 - t);
+                float w1 = s * (1 - t);
+                float w2 = s * t;
+                float w3 = (1 - s) * t;
+                int q = j * side + i;
+                float x = w0 * p[0] + w1 * p[3] + w2 * p[6] + w3 * p[9];
+                float y = w0 * p[1] + w1 * p[4] + w2 * p[7] + w3 * p[10];
+                float z = w0 * p[2] + w1 * p[5] + w2 * p[8] + w3 * p[11];
+                this.gridAt[q * 5] = x;
+                this.gridAt[q * 5 + 1] = y;
+                this.gridAt[q * 5 + 2] = z;
+                this.gridAt[q * 5 + 3] = w0 * this.quadUv[0] + w1 * this.quadUv[2] + w2 * this.quadUv[4] + w3 * this.quadUv[6];
+                this.gridAt[q * 5 + 4] = w0 * this.quadUv[1] + w1 * this.quadUv[3] + w2 * this.quadUv[5] + w3 * this.quadUv[7];
+                this.gridLight[q] = this.litAt(x, y, z, this.quadNx, this.quadNy, this.quadNz);
+            }
+        }
+        // Each cell's corners in the quad's own order: (s, t), (s+1, t), (s+1, t+1), (s, t+1).
+        for (int j = 0; j < nv; j++) {
+            for (int i = 0; i < nu; i++) {
+                this.gridVertex(j * side + i);
+                this.gridVertex(j * side + i + 1);
+                this.gridVertex((j + 1) * side + i + 1);
+                this.gridVertex((j + 1) * side + i);
+            }
+        }
+        VehicleDrawCulling.lampCells += nu * nv;
+    }
+
+    private void gridVertex(int q) {
+        this.delegate.addVertex(this.gridAt[q * 5], this.gridAt[q * 5 + 1], this.gridAt[q * 5 + 2], this.quadColour,
+                this.gridAt[q * 5 + 3], this.gridAt[q * 5 + 4], this.quadOverlay, this.gridLight[q], this.quadNx, this.quadNy, this.quadNz);
+    }
+
+    /** The quad's fourth corner lies in the plane of the other three (within a hair): laid cells stay on it. */
+    private boolean flat() {
+        float[] p = this.quad;
+        float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
+        float bx = p[9] - p[0], by = p[10] - p[1], bz = p[11] - p[2];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        float length = Mth.sqrt(nx * nx + ny * ny + nz * nz);
+        if (length < 1.0E-8F) {
+            return false;
+        }
+        float d = ((p[6] - p[0]) * nx + (p[7] - p[1]) * ny + (p[8] - p[2]) * nz) / length;
+        return Math.abs(d) < 0.002F;
+    }
+
+    /** Some corner of the quad is in the lamp's cabin. */
+    private boolean inCabin() {
+        for (int i = 0; i < 4; i++) {
+            this.toModel.transformPosition(this.quad[i * 3], this.quad[i * 3 + 1], this.quad[i * 3 + 2], this.modelAt);
+            if (this.lamp.inside(this.modelAt.x, this.modelAt.y, this.modelAt.z)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static float square(float v) {
+        return v * v;
     }
 
     @Override
@@ -232,7 +436,7 @@ final class VehicleVertexLight implements VertexConsumer {
 
     @Override
     public VertexConsumer setUv2(int u, int v) {
-        int light = this.lightAt(this.x, this.y, this.z);
+        int light = this.litAt(this.x, this.y, this.z);
         this.delegate.setUv2(light & 0xFFFF, light >>> 16);
         return this;
     }

@@ -333,7 +333,7 @@ public final class SupportShell {
      * still exposed as a hot, saturated room (user report, 2026-11-17: "more ambient, softer exposure"); at 11 the room
      * falls off to about 9 at its ends.
      */
-    static int lampLevel(int roomLight) {
+    public static int lampLevel(int roomLight) {
         return Math.max(0, Math.min(roomLight - 1, ROOM_LAMP_MAX));
     }
 
@@ -389,8 +389,10 @@ public final class SupportShell {
             boolean footBed = footNow.getBlock() instanceof net.minecraft.world.level.block.BedBlock;
             if (vehicle.bunkBed(side) && !headBed && !footBed) {
                 // The bed this vehicle placed is gone (blown up, broken by a mob): it dropped, so the fitting is used up.
-                vehicle.modules().fittings.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+                // The bunk is marked bare first: emptying the slot relights the room, which checks the beds again, and
+                // with the mark still set that looped until the server's stack overflowed (2026-12-03).
                 vehicle.setBunkBed(side, false);
+                vehicle.modules().fittings.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
             }
             BlockState headWant = roomState(), footWant = roomState();
             if (vehicle.modules().fitted(slot).getItem() instanceof net.minecraft.world.item.BlockItem item

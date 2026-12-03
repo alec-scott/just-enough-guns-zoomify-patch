@@ -1,0 +1,399 @@
+[attachments]
+	glowingLaserPointers = true
+	allowFlashlights = true
+	flashlightDistance = 32
+
+[ui]
+	showHitFeedback = true
+	hideMedals = false
+	showCrosshair = true
+
+[terrorRaid]
+	waveIntervalSeconds = 18
+	groundWaveCount = 4
+	airWaveCount = 4
+
+	[gunnerGrowth.all]
+		armorMaxTier = 2.0
+		armorInitialTier = 0.0
+		bomberChancePerDay = 5.714286E-4
+		rocketLauncherMaxChance = 0.0
+		weaponAggression = 0.35
+		weaponInitialTier = 0.0
+		weaponTierPerDay = 0.04
+		maxSpawnChance = -1.0
+		minSpawnChance = -1.0
+		spawnChancePerDay = -1.0
+		weaponMaxTier = 1.0
+		bomberChance = 0.06
+		bomberStartDay = 50.0
+		rocketLauncherChancePerDay = 0.0
+		bomberMaxChance = 0.1
+		rocketLauncherChance = 0.0
+		rocketLauncherStartDay = 0.0
+		armorTierPerDay = 0.02
+
+	[gunnerGrowth.stray]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = 0.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.1
+		minSpawnChance = 0.05
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = 0.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = 0.0
+		rocketLauncherStartDay = 0.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.zombieVillager]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.0
+		minSpawnChance = 0.0
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.piglinBrute]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.0
+		minSpawnChance = 0.0
+		spawnChancePerDay = 0.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.witherSkeleton]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.18
+		minSpawnChance = 0.1
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.zombifiedPiglin]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.0
+		minSpawnChance = 0.0
+		spawnChancePerDay = 0.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.generic]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = -1.0
+		minSpawnChance = -1.0
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.parched]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = -1.0
+		minSpawnChance = -1.0
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.pillager]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.22
+		minSpawnChance = 0.12
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.vindicator]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.18
+		minSpawnChance = 0.1
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.skeleton]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.08
+		minSpawnChance = 0.03
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.husk]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.08
+		minSpawnChance = 0.03
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.piglin]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.0
+		minSpawnChance = 0.0
+		spawnChancePerDay = 0.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.zombie]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.06
+		minSpawnChance = 0.03
+		spawnChancePerDay = -1.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+	[gunnerGrowth.drowned]
+		armorMaxTier = -1.0
+		armorInitialTier = -1.0
+		bomberChancePerDay = -1.0
+		rocketLauncherMaxChance = -1.0
+		weaponAggression = -1.0
+		weaponInitialTier = -1.0
+		weaponTierPerDay = -1.0
+		maxSpawnChance = 0.0
+		minSpawnChance = 0.0
+		spawnChancePerDay = 0.0
+		weaponMaxTier = -1.0
+		bomberChance = -1.0
+		bomberStartDay = -1.0
+		rocketLauncherChancePerDay = -1.0
+		bomberMaxChance = -1.0
+		rocketLauncherChance = -1.0
+		rocketLauncherStartDay = -1.0
+		armorTierPerDay = -1.0
+
+[factionPatrol]
+	minimumDays = 12
+	intervalDays = 7
+	randomIntervalMinTicks = 12000
+	randomIntervalMaxTicks = 24000
+	bossBarRange = 64
+	enabled = false
+	spawnChance = 0.18
+
+[factionRaid]
+	homeTriggerRadius = 48
+	minimumDays = 15
+	intervalDays = 30
+	randomIntervalMinTicks = 12000
+	randomIntervalMaxTicks = 24000
+	enabled = false
+
+[combat]
+	bulletLifetimeSeconds = 60
+	gunnerAccuracyStartDay = 5
+	bulletBlockDestructionEnabled = false
+	recoilBackstepEnabled = false
+	terrorPhantomRapidFireResistanceResetTicks = 25
+	terrorPhantomLightMachineGunRapidFireDamageMultiplier = 0.35
+	gunnerAccuracyMaxPercent = 0.2
+	magazineFeedEnabled = false
+	gunnerTerrainSupportBlock = "minecraft:dirt"
+	gunnerProgressionMaxDay = 60
+	recoilBackstepScale = 0.5
+	gunnerTerrainPlacementEnabled = false
+	gunnerAccuracyMaxDay = 90
+	gunnerShotgunSpreadMultiplier = 1.0
+	terrorPhantomMinigunRapidFireDamageMultiplier = 0.18
+	terrorPhantomRapidFireResistanceWarmupHits = 10
+	headshotMultiplier = true
+	blockHitAnimationEnabled = true
+	gunnerTerrainBreakMaxTier = 2
+
+[spawns]
+	spawnScalingDaysToMax = 28
+	spawnScalingStartDay = 3
+	piglinGunnerChance = 0.0
+	terrorPhantomMaxChance = 0.0
+	witherSkeletonGunnerChance = 0.2
+	phantomGunnerChance = 0.0
+	phantomGunnerMaxChance = 0.0
+	terrorPhantomChance = 0.0
+	phantomGunnerDeathExplosionEnabled = false
+	skeletonGunnerChance = 0.05
+	huskGunnerChance = 0.04333333333333333
+	pillagerGunnerMaxChance = 0.2
+	pillagerGunnerChance = 0.07
+	zombifiedPiglinGunnerChance = 0.0
+	zombieGunnerChance = 0.04333333333333333
+	parchedGunnerChance = 0.04333333333333333
+
+[vehicle]
+	enemyVehicleConversionChancePerDay = 4.0E-4
+	enemyVehicleSpawningEnabled = true
+	autoDefenceEnabled = true
+	enemyVehicleMaxConversionChance = 0.045
+	enemyVehicleConversionChance = 0.005
+	enemyVehicleStartDay = 80
+	enabled = true
+	autoDefencePerChunk = 2
+
+	[vehicle.helicopter]
+		weightyFlight = true
+		turnGrip = 0.5
+		barrelRolls = true
+		weightMultiplier = 1.0
+		tiltSink = 0.5
+		gunBreaksFoliage = true
+
+	[vehicle.radio]
+		spotifyClientId = ""
+		spotifyClientSecret = ""
+		allowClientAppStream = true
+		paMaxRange = 512
+		ytdlpPath = ""
+		maxActiveRadios = 6
+		youtubeOauthRefreshToken = ""
+		enabled = true
+		spotifyTokenEndpoint = ""

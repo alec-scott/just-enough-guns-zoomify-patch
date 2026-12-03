@@ -142,12 +142,18 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         }
         Vec3 camera = passInfo.cameraState().pos;
         VehicleEntity vehicle = passInfo.renderState().vehicle;
+        // A walk-in cabin's lamp, lighting the cabin as a torch lights a room.
+        AircraftLights.InteriorLamp lamp = vehicle == null ? null : AircraftLights.interiorLamp(vehicle,
+                Mth.clamp(passInfo.renderState().ageInTicks - vehicle.tickCount, 0.0F, 1.0F));
         collector.submitCustomGeometry(passInfo.poseStack(), renderType, (pose, buffer) -> {
             PoseStack poseStack = passInfo.poseStack();
             poseStack.pushPose();
             poseStack.last().set(pose);
-            // Decided when the draw runs: the same submission is drawn for the camera and for Iris's shadow map.
-            VehicleVertexLight.Draw draw = VehicleVertexLight.begin(buffer, camera, light, vehicle);
+            // Decided when the draw runs: the same submission is drawn for the camera and for Iris's shadow map. The
+            // lamp is placed by this draw's own pose (the model's root): GeckoLib's model matrix read here, when the
+            // draw runs, could be another frame's or pass's, and the cabin's light flickered over the whole FSV-6 as the
+            // player walked round it (the user, 2026-12-03).
+            VehicleVertexLight.Draw draw = VehicleVertexLight.begin(buffer, camera, light, vehicle, lamp, pose.pose(), true);
             VertexConsumer out = draw.consumer();
             int drawLight = draw.light();
             passInfo.renderPosed(() -> passInfo.model().render(passInfo, out, drawLight, overlay, colour));

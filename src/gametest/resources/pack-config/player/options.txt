@@ -1,0 +1,13 @@
+soundDevice:""
+directionalAudio:true
+soundCategory_master:0.5607538286423841
+soundCategory_music:0.30222271126760547
+soundCategory_record:1.0
+soundCategory_weather:1.0
+soundCategory_block:1.0
+soundCategory_hostile:1.0
+soundCategory_neutral:0.3735805457746477
+soundCategory_player:1.0
+soundCategory_ambient:1.0
+soundCategory_voice:1.0
+soundCategory_ui:1.0

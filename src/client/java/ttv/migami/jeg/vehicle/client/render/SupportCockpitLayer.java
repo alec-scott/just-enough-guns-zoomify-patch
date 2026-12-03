@@ -127,7 +127,7 @@ final class SupportCockpitLayer extends GeoRenderLayer<SupportVehicleEntity, Voi
         boolean blink = ((int) (seconds * 2.0F) & 1) == 0;
         boolean towing = truck.towedEntityId() >= 0;
         boolean[] lamps = {
-                truck.braking(), truck.reversing(), battery < 0.15F, cranking, truck.engineRunning(),
+                truck.braking() || truck.clientBraking(), truck.reversing() || truck.clientReversing(), battery < 0.15F, cranking, truck.engineRunning(),
                 towing || (blink && towReady(truck)), !truck.isPacked(), truck.engineRunning()};
         float hold = truck.occupiedCargoSlots() / (float) Math.max(1, truck.vehicleContainerSlots());
         float body = truck.deployProgress(partialTick);

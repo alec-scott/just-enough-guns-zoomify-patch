@@ -31,15 +31,20 @@ final class VehicleGlassLayer<T extends VehicleEntity> extends GeoRenderLayer<T,
         if (glass == null) {
             return;
         }
+        // Clear or tinted as the vehicle's glass is meant to be, whatever its texture paints it.
+        Identifier drawn = VehicleGlassTextures.styled(glass, VehicleGlassTextures.style(vehicle.vehicleDataId().getPath()));
         int light = passInfo.packedLight();
         // Lit vertex by vertex as the hull is (VehicleVertexLight), so glass in a hangar is not daylight-bright.
         net.minecraft.world.phys.Vec3 camera = passInfo.cameraState().pos;
         // Only the quads with glass on them: the rest of the model drew fully transparent fragments (TextureCoverage).
         TextureCoverage coverage = TextureCoverage.of(glass);
-        collector.submitCustomGeometry(passInfo.poseStack(), RenderTypes.entityTranslucent(glass), (pose, buffer) -> {
+        float partialTick = net.minecraft.util.Mth.clamp(passInfo.renderState().ageInTicks - vehicle.tickCount, 0.0F, 1.0F);
+        AircraftLights.InteriorLamp lamp = AircraftLights.interiorLamp(vehicle, partialTick);
+        collector.submitCustomGeometry(passInfo.poseStack(), RenderTypes.entityTranslucent(drawn), (pose, buffer) -> {
             PoseStack glassPose = new PoseStack();
             glassPose.last().set(pose);
-            VehicleVertexLight.Draw draw = VehicleVertexLight.begin(buffer, camera, light, vehicle);
+            // The lamp placed by this draw's own pose (the model's root), as the main pass does.
+            VehicleVertexLight.Draw draw = VehicleVertexLight.begin(buffer, camera, light, vehicle, lamp, pose.pose(), false);
             // Masked outside the lighting, so the quads left out aren't lit either.
             com.mojang.blaze3d.vertex.VertexConsumer out = QuadMaskConsumer.wrap(draw.consumer(), coverage);
             passInfo.renderPosed(() -> VehicleBones.drawAll(passInfo, glassPose, out, draw.light(),

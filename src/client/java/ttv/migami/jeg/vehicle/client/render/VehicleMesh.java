@@ -64,8 +64,13 @@ public final class VehicleMesh {
      * (the camera close enough to see inside), which halves the cost of a vehicle seen from afar.
      */
     public void attach(RenderPassInfo<?> pass, Identifier texture, boolean near) {
+        this.attach(pass, texture, texture, near);
+    }
+
+    /** As {@link #attach(RenderPassInfo, Identifier, boolean)}, the glass parts drawn with {@code glassTexture}. */
+    public void attach(RenderPassInfo<?> pass, Identifier texture, Identifier glassTexture, boolean near) {
         RenderType opaque = RenderTypes.entityCutout(texture);
-        RenderType glass = RenderTypes.entityTranslucent(texture);
+        RenderType glass = RenderTypes.entityTranslucent(glassTexture);
         int light = pass.packedLight();
         int colour = pass.renderColor();
         for (Part part : this.parts) {

@@ -19,6 +19,11 @@ public final class VehicleDrawCulling {
     public static volatile boolean spillReuse = true;
     /** GeckoLib cubes skip their zero-angle turns (GeoCubeRotationMixin): the same matrices for fewer multiplies. */
     public static volatile boolean cubeTurns = true;
+    /**
+     * The lamp-spill pass reuses each face's light from earlier frames while the face and the lights in reach of it
+     * haven't moved in the model's frame ({@code VehicleLightsLayer.SpillCache}); off, it is worked out every frame.
+     */
+    public static volatile boolean spillCache = true;
     /** Tests: each spill face drawn both ways and compared vertex by vertex (slow; never on in play). */
     public static volatile boolean spillCheck;
 
@@ -32,6 +37,16 @@ public final class VehicleDrawCulling {
     public static long spillFacesDiffering;
     /** Cubes the lamp-spill pass left out because no light reaches them. */
     public static long spillCubesSkipped;
+    /** Lamp-spill faces whose light came from the cache, and those worked out (cache on). */
+    public static long spillFacesReused;
+    public static long spillFacesWorkedOut;
+    /** Time spent drawing the lamp spill (render thread). */
+    public static long spillNanos;
+    public static long spillDraws;
+    /** Quads drawn for faces whose cells were merged (cache on). */
+    public static long spillQuads;
+    /** Cells a walk-in cabin's long faces were cut into, so its lamp's light falls off across them (VehicleVertexLight). */
+    public static long lampCells;
 
     private VehicleDrawCulling() {}
 
@@ -42,5 +57,6 @@ public final class VehicleDrawCulling {
         shadowPassLight = on;
         spillReuse = on;
         cubeTurns = on;
+        spillCache = on;
     }
 }

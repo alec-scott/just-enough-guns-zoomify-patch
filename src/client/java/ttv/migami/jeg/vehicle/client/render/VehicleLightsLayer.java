@@ -51,8 +51,15 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
     private static final Identifier POOL = Identifier.fromNamespaceAndPath("jeg", "textures/effect/light_pool.png");
     /** The drawn pool's strength under a shader pack with no dynamic lights to light the ground instead. */
     private static final float SHADER_POOL_ALPHA = 0.25F;
-    /** The airframe is lit only within this many blocks of the camera; beyond, the glows alone show. */
-    private static final float SPILL_DISTANCE = 128.0F;
+    /**
+     * The airframe is lit only within this many blocks of the camera; beyond, the glows alone show. (128 until
+     * 2026-12-03: every lit vehicle at a base redrew its whole model each frame, the FSV-6 and CH-47 parked together a
+     * quarter of the render thread's work in the player's profile, for a wash a few pixels wide at that range.)
+     */
+    private static final float SPILL_DISTANCE = 48.0F;
+    /** Beyond these distances (blocks) a face lit cell by cell takes cells twice and four times as large. */
+    private static final float SPILL_COARSE_DISTANCE = 16.0F;
+    private static final float SPILL_COARSER_DISTANCE = 32.0F;
     /**
      * Light on a surface can at most bring it up to its own texture's colour, and much of the airframe and cockpit is
      * dark grey: these scale the lights' spill so that close to a lamp the paint shows in its colour.
@@ -64,15 +71,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
      * takes as emissive and blooms (the AH-6's windscreen pillar glowed lime and the Mi-28's frame orange, 2026-11-17).
      */
     private static final float SHADER_COCKPIT_SPILL = 0.3F;
-    /**
-     * The FSV-6 room lamp's wash: under a shader pack it is halved (it is drawn additive, which the pack blooms: the room
-     * read blown-out warm, 2026-11-17), and it wraps only a little onto faces turned away from the lamp, so it fills the
-     * room without tinting the outside of the walls.
-     */
-    private static final float SHADER_ROOM_SPILL = 0.5F;
-    private static final float ROOM_SPILL_WRAP = 0.12F;
-    /** A walk-in cabin's dome lights: how far they wrap onto faces turned from them, and their wash under a shader pack. */
-    private static final float CABIN_SPILL_WRAP = 0.45F;
+    /** The wash of blocks giving light in a walk-in cabin, under a shader pack (which blooms what this draws). */
     private static final float SHADER_CABIN_SPILL = 0.6F;
     /** Spilled light is worked out at the corners of faces no longer than this (blocks) near a light. */
     private static final float SPILL_CELL = 0.4F;
@@ -91,9 +90,8 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         if (set == null) {
             return;
         }
-        // With the engines off only the battery's lights (a cabin's lamps, the jump lights) work; a wreck has none.
-        boolean powered = AircraftLights.isPowered(vehicle);
-        if (!powered && (vehicle.isWrecked() || !set.hasBatteryLights())) {
+        // Lit while someone is aboard or the vehicle runs (AircraftLights#lampsOn); a wreck has none.
+        if (!AircraftLights.lampsOn(vehicle)) {
             return;
         }
         float partialTick = Mth.clamp(passInfo.renderState().ageInTicks - vehicle.tickCount, 0.0F, 1.0F);
@@ -109,13 +107,13 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 || vehicle.vehicleData().defaults().vehicleType() == ttv.migami.jeg.vehicle.data.subdata.VehicleType.HELICOPTER;
         boolean shaders = ttv.migami.jeg.client.compat.ShaderPacks.inUse();
 
+        boolean litLenses = DefaultVehicleResource.hasGlowTexture(vehicle);
         // Each light's glow and the light it casts, in the camera-relative frame the model is drawn in.
         List<Glow> glows = new ArrayList<>();
+        List<Vector3f[]> brakeLenses = new ArrayList<>();
+        List<Float> brakeLevels = new ArrayList<>();
         List<float[]> spills = new ArrayList<>();
         for (AircraftLights.PointLight light : set.lights()) {
-            if (!powered && !AircraftLights.onBattery(light.kind())) {
-                continue;
-            }
             Vector3f at = model.transformPosition(new Vector3f(light.x() / 16.0F, light.y() / 16.0F, light.z() / 16.0F));
             float r = ((light.colour() >> 16) & 0xFF) / 255.0F;
             float g = ((light.colour() >> 8) & 0xFF) / 255.0F;
@@ -124,20 +122,14 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 float level = COCKPIT_GAIN * (occupant ? 0.6F : 1.0F);
                 if (aircraft) {
                     // Instrument light shows on the cockpit only once it is dark: by day the sun drowns it, and drawn
-                    // anyway it painted the AH-6's pillar lime at noon. (The FSV-6's room lamp lights a closed room by
-                    // day too, so it keeps its level.)
+                    // anyway it painted the AH-6's pillar lime at noon.
                     level *= AircraftLights.nightSwitch(partialTick) * (shaders ? SHADER_COCKPIT_SPILL : 1.0F);
                     if (level <= 0.01F) {
                         continue;
                     }
                 }
-                float wrap = 0.4F;
-                if (vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity) {
-                    level *= shaders ? SHADER_ROOM_SPILL : 1.0F;
-                    wrap = ROOM_SPILL_WRAP;
-                }
                 // Instrument light falls mostly forward and down, but bounces round a small cockpit: wrap it.
-                spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * level, light.spillRadius() * 1.25F, wrap});
+                spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * level, light.spillRadius() * 1.25F, 0.4F});
                 continue;
             }
             float flash = AircraftLights.flash(vehicle, light, seconds, seed);
@@ -146,6 +138,18 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             }
             if (openSeat && light.kind() != AircraftLights.Kind.BEACON) {
                 // Lamps around an open seat face away from the operator: no glare, and no spill on the canopy beside them.
+                continue;
+            }
+            if (light.kind() == AircraftLights.Kind.BEACON && !aircraft && litLenses) {
+                // A land vehicle's beacon whose dome its glow texture lights (the FSV-6's amber pair on the cab roof, the
+                // BD-40's) flashes as that dome: the glow texture
+                // lights the dome and VehicleGlowLayer brightens and fades it with the flash, and its light falls on the
+                // roof round it here. A halo over it read as a bulb in a glass cube (the user, 2026-12-03: "more
+                // aesthetic like the reverse lights").
+                if (!openSeat) {
+                    spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash,
+                            light.spillRadius() * 1.2F, 0.1F});
+                }
                 continue;
             }
             float shown = flash * lampFacing(vehicle, light, at, model, aircraft);
@@ -168,14 +172,21 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 size *= jumpLight ? 0.45F : 0.6F;
                 shown *= 0.7F;
             }
-            glows.add(new Glow(at, size, r, g, b, shown, !occupant));
-            if (!openSeat) {
-                if (cabinLamp) {
-                    // A dome light washes the cabin and the ceiling round it (light bounces in a small room), not the
-                    // outside of the hull: a wide wrap, gentler under a shader pack, which blooms what this draws.
-                    spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash * (shaders ? SHADER_CABIN_SPILL : 1.0F),
-                            light.spillRadius() * 1.6F, CABIN_SPILL_WRAP});
-                } else if (jumpLight) {
+            // A tail or reversing lamp whose lens the glow texture already lights (the FSV-6's) takes no halo of its own:
+            // sat on the flat lens it read as a ball stuck to it, plain while reversing (the user, 2026-12-03). The lit
+            // lens and its light on the bumper show it.
+            if (!(roadLamp && litLenses)) {
+                glows.add(new Glow(at, size, r, g, b, shown, !occupant));
+            } else if (light.kind() == AircraftLights.Kind.BRAKE && flash > TAIL_LEVEL) {
+                // The texture's red lens is the tail lamp; braking lights the lens itself (with no halo its red block
+                // never lit, the user's report, 2026-12-03).
+                brakeLenses.add(brakeLens(model, light));
+                brakeLevels.add((flash - TAIL_LEVEL) / (1.0F - TAIL_LEVEL));
+            }
+            // A cabin lamp lights the cabin as a torch does, through the model's light values (AircraftLights#interiorLamp),
+            // not with a drawn wash: that threw a hard-edged pool round a bright dot (the user, 2026-12-03).
+            if (!openSeat && !cabinLamp) {
+                if (jumpLight) {
                     // A jump light is a signal, not a lamp: a little colour on the frame round it.
                     spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash * 0.35F, 0.9F, 0.0F});
                 } else {
@@ -229,7 +240,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         float night = AircraftLights.nightSwitch(partialTick);
         for (AircraftLights.Strip strip : set.strips()) {
             // Formation lights are a night light: by day they are dark panels (the CH-47's read as neon bars, 2026-11-21).
-            float level = !powered ? 0.0F : strip.nightOnly() ? night : 1.0F;
+            float level = strip.nightOnly() ? night : 1.0F;
             if (level <= 0.01F) {
                 continue;
             }
@@ -267,16 +278,24 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
 
         PoseStack modelPose = new PoseStack();
         modelPose.last().set(passInfo.getModelRenderMatrixPose());
-        if (!spills.isEmpty() && cameraDistance < SPILL_DISTANCE) {
+        // Not in a shader pack's shadow pass: the wash is drawn additive and casts no shadow.
+        if (!spills.isEmpty() && cameraDistance < SPILL_DISTANCE && !(shaders && ttv.migami.jeg.client.compat.ShaderPacks.renderingShadowPass())) {
             float[][] lights = spills.toArray(new float[0][]);
+            float cellSize = SPILL_CELL * (cameraDistance < SPILL_COARSE_DISTANCE ? 1.0F
+                    : cameraDistance < SPILL_COARSER_DISTANCE ? 2.0F : 4.0F);
+            SpillCache cache = SpillCache.of(vehicle.getId());
             collector.order(1).submitCustomGeometry(modelPose,
                     RenderTypes.eyes(DefaultVehicleResource.texture(vehicle)),
                     (pose, buffer) -> {
                         PoseStack spillPose = new PoseStack();
                         spillPose.last().set(pose);
-                        SpillConsumer lit = new SpillConsumer(buffer, lights);
+                        SpillConsumer lit = new SpillConsumer(buffer, lights, cellSize,
+                                VehicleDrawCulling.spillReuse && VehicleDrawCulling.spillCache && !VehicleDrawCulling.spillCheck ? cache : null, pose.pose());
                         // Children skip whatever the battle damage hides.
+                        long start = System.nanoTime();
                         passInfo.renderPosed(() -> VehicleBones.drawAll(passInfo, spillPose, lit, 0x00F000F0, null, lit));
+                        VehicleDrawCulling.spillNanos += System.nanoTime() - start;
+                        VehicleDrawCulling.spillDraws++;
                     });
         }
 
@@ -294,13 +313,30 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             });
         }
         AircraftLights.RotorTips tips = set.rotorTips();
-        if (tips != null && powered) {
+        if (tips != null) {
             // Radians the rotor turns in a tick: the tip lights are drawn smeared over half of that, as the eye sees a
             // spinning light, which closes into a ring once the rotor is up to speed.
             float turn = Math.abs(vehicle.propellerRot(1.0F) - vehicle.propellerRot(0.0F));
             float tipAlpha = occupant ? 0.45F : 0.9F;
             collector.order(2).submitCustomGeometry(modelPose, shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW),
                     (pose, buffer) -> rotorTips(passInfo, pose, buffer, tips, turn, facing, shaders ? tipAlpha * SHADER_GLOW_ALPHA : tipAlpha));
+        }
+        if (!brakeLenses.isEmpty()) {
+            collector.order(2).submitCustomGeometry(identity,
+                    shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW), (pose, buffer) -> {
+                        for (int i = 0; i < brakeLenses.size(); i++) {
+                            Vector3f[] c = brakeLenses.get(i);
+                            int[] colour = colour(1.0F, 0.16F, 0.1F, brakeLevels.get(i));
+                            lensVertex(buffer, c[0], colour);
+                            lensVertex(buffer, c[1], colour);
+                            lensVertex(buffer, c[2], colour);
+                            lensVertex(buffer, c[3], colour);
+                            lensVertex(buffer, c[3], colour);
+                            lensVertex(buffer, c[2], colour);
+                            lensVertex(buffer, c[1], colour);
+                            lensVertex(buffer, c[0], colour);
+                        }
+                    });
         }
         if (!glows.isEmpty() || beam != null) {
             Beam lensBeam = beam;
@@ -349,6 +385,36 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
     }
 
     private record Glow(Vector3f at, float size, float r, float g, float b, float alpha, boolean pullForward) {
+    }
+
+    /** A tail lamp's level while not braking (AircraftLights#flash). */
+    private static final float TAIL_LEVEL = 0.28F;
+
+    /**
+     * The FSV-6's tail lens a brake lamp lights, as four corners in the camera-relative frame: just proud of the lens's
+     * face (the lamp's point is 0.1 px behind it). The two at the bumper are 4.6 x 4.2 px, the high centre one 8 x 1.4.
+     */
+    private static Vector3f[] brakeLens(Matrix4f model, AircraftLights.PointLight light) {
+        boolean high = light.y() > 30.0F;
+        float hx = high ? 4.0F : 2.3F;
+        float hy = high ? 0.7F : 2.1F;
+        float z = light.z() - 0.05F;
+        float[][] corners = {{-hx, -hy}, {hx, -hy}, {hx, hy}, {-hx, hy}};
+        Vector3f[] out = new Vector3f[4];
+        for (int i = 0; i < 4; i++) {
+            out[i] = model.transformPosition(new Vector3f((light.x() + corners[i][0]) / 16.0F,
+                    (light.y() + corners[i][1]) / 16.0F, z / 16.0F));
+        }
+        return out;
+    }
+
+    private static void lensVertex(VertexConsumer buffer, Vector3f p, int[] colour) {
+        buffer.addVertex(p.x, p.y, p.z)
+                .setColor(colour[0], colour[1], colour[2], colour[3])
+                .setUv(0.5F, 0.5F)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(0x00F000F0)
+                .setNormal(0.0F, 0.0F, 1.0F);
     }
 
     /** White lamps (headlamps, work lights) on a land vehicle's or gun's hull. */
@@ -610,10 +676,41 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         private final float[] gridTex = new float[(MAX_CELLS + 1) * (MAX_CELLS + 1) * 2];
         private final int[] gridLit = new int[(MAX_CELLS + 1) * (MAX_CELLS + 1)];
 
+        /** Faces no longer than this (blocks) near a light are lit at their corners; longer ones cell by cell. */
+        private final float cellSize;
+        /** The light worked out for each face on earlier frames, reused while nothing it depends on changed; or null. */
+        @org.jetbrains.annotations.Nullable private final SpillCache cache;
+        /** From the frame the vertices arrive in (camera-relative) to the model's own, where a parked vehicle stands still. */
+        private final Matrix4f toModel;
+        /** The face being drawn, counted from the first this draw. */
+        private int face;
+        private final float[] modelCorners = new float[12];
+
         SpillConsumer(VertexConsumer out, float[][] lights) {
+            this(out, lights, SPILL_CELL, null, new Matrix4f());
+        }
+
+        SpillConsumer(VertexConsumer out, float[][] lights, float cellSize, @org.jetbrains.annotations.Nullable SpillCache cache,
+                      Matrix4f pose) {
             this.out = out;
             this.lights = lights;
             this.reach = new int[lights.length];
+            this.cellSize = cellSize;
+            this.cache = cache;
+            this.toModel = new Matrix4f(pose).invert();
+            if (cache != null) {
+                float[][] inModel = new float[lights.length][];
+                Vector3f at = new Vector3f();
+                for (int k = 0; k < lights.length; k++) {
+                    float[] light = lights[k].clone();
+                    this.toModel.transformPosition(at.set(light[0], light[1], light[2]));
+                    light[0] = at.x;
+                    light[1] = at.y;
+                    light[2] = at.z;
+                    inModel[k] = light;
+                }
+                cache.beginDraw(inModel);
+            }
         }
 
         @Override
@@ -710,15 +807,21 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
          * out each grid point once instead of once for each of the up to four cells round it.
          */
         private void flushTo(VertexConsumer target, boolean reuse) {
+            // Counted before any face is left out, so a face that drops out of reach doesn't shift the ones after it.
+            int faceIndex = this.face++;
             float[] p = this.position;
             float edgeU = Mth.sqrt(square(p[3] - p[0]) + square(p[4] - p[1]) + square(p[5] - p[2]));
             float edgeV = Mth.sqrt(square(p[9] - p[0]) + square(p[10] - p[1]) + square(p[11] - p[2]));
-            int n = Math.min(MAX_CELLS, Math.max(1, (int) Math.ceil(Math.max(edgeU, edgeV) / SPILL_CELL)));
+            int n = Math.min(MAX_CELLS, Math.max(1, (int) Math.ceil(Math.max(edgeU, edgeV) / this.cellSize)));
             boolean cells = n > 1 && this.nearLight(edgeU, edgeV);
             if (reuse) {
                 this.gatherReach();
                 if (this.reachCount == 0) {
                     // No light reaches any point of it: every corner would come out dark, and a dark face isn't drawn.
+                    return;
+                }
+                if (this.cache != null) {
+                    this.cachedFace(target, faceIndex, cells ? n : 0);
                     return;
                 }
             }
@@ -754,6 +857,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                         this.colour[i], this.uv[i * 2], this.uv[i * 2 + 1], this.overlay, 0x00F000F0,
                         this.normal[0], this.normal[1], this.normal[2]);
             }
+            VehicleDrawCulling.spillQuads++;
         }
 
         private static float square(float v) {
@@ -807,15 +911,244 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
 
         /** The cells of a face, as {@link #cell} draws them one by one, from a grid of corner points each lit once. */
         private void grid(VertexConsumer target, int n) {
+            this.gridPoints(n);
+            this.gridShade(n);
+            this.gridCells(target, n);
+        }
+
+        /** The grid's corner points and texture coordinates. */
+        private void gridPoints(int n) {
             int side = n + 1;
             for (int j = 0; j <= n; j++) {
                 for (int i = 0; i <= n; i++) {
                     int q = j * side + i;
                     this.point(i / (float) n, j / (float) n, this.gridAt, q * 3, this.gridTex, q * 2);
-                    this.gridLit[q] = this.shade(this.gridAt[q * 3], this.gridAt[q * 3 + 1], this.gridAt[q * 3 + 2],
-                            this.reach, this.reachCount);
                 }
             }
+        }
+
+        /** The light at each of the grid's points, from the lights in reach. */
+        private void gridShade(int n) {
+            int points = (n + 1) * (n + 1);
+            for (int q = 0; q < points; q++) {
+                this.gridLit[q] = this.shade(this.gridAt[q * 3], this.gridAt[q * 3 + 1], this.gridAt[q * 3 + 2],
+                        this.reach, this.reachCount);
+            }
+        }
+
+        /**
+         * A face on the reuse path, its light taken from {@link #cache} when the face, the lights in reach of it and those
+         * lights themselves are where and as they were when it was worked out (in the model's own frame: a parked or
+         * driven vehicle's hull and its lamps don't move in it, only turning parts do). The light is worked out from the
+         * points a hair toward the camera ({@link #point}), so reused from another camera position it differs from a fresh
+         * one by that 0.1% shift, far less than a pixel; positions and texture coordinates are always fresh.
+         *
+         * @param n the face's cells along each side, or 0 for a face lit at its corners
+         */
+        private void cachedFace(VertexConsumer target, int faceIndex, int n) {
+            this.modelCorners();
+            long mask = this.reachMask();
+            int[] known = this.cache.lookup(faceIndex, n, mask, this.modelCorners);
+            if (known != null) {
+                VehicleDrawCulling.spillFacesReused++;
+            } else {
+                VehicleDrawCulling.spillFacesWorkedOut++;
+            }
+            if (n > 0) {
+                int points = (n + 1) * (n + 1);
+                this.gridPoints(n);
+                int[] blocks;
+                if (known != null && known.length == points) {
+                    System.arraycopy(known, 0, this.gridLit, 0, points);
+                    blocks = this.cache.blocks(faceIndex);
+                } else {
+                    this.gridShade(n);
+                    blocks = this.flat() ? this.mergeCells(n) : null;
+                    this.cache.store(faceIndex, n, mask, this.modelCorners, this.gridLit, points, blocks);
+                }
+                if (blocks != null) {
+                    this.drawBlocks(target, n, blocks);
+                } else {
+                    this.gridCells(target, n);
+                }
+                return;
+            }
+            float[] p = this.position;
+            if (known != null && known.length == 4) {
+                System.arraycopy(known, 0, this.colour, 0, 4);
+            } else {
+                for (int i = 0; i < 4; i++) {
+                    this.colour[i] = this.shade(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], this.reach, this.reachCount);
+                }
+                this.cache.store(faceIndex, 0, mask, this.modelCorners, this.colour, 4, null);
+            }
+            boolean any = false;
+            for (int i = 0; i < 4; i++) {
+                any |= (this.colour[i] >>> 24) > 1;
+            }
+            if (!any) {
+                return;
+            }
+            for (int i = 0; i < 4; i++) {
+                target.addVertex(p[i * 3], p[i * 3 + 1], p[i * 3 + 2],
+                        this.colour[i], this.uv[i * 2], this.uv[i * 2 + 1], this.overlay, 0x00F000F0,
+                        this.normal[0], this.normal[1], this.normal[2]);
+            }
+            VehicleDrawCulling.spillQuads++;
+        }
+
+        /** Largest difference (0-255, any channel) between a cell's light and what a merged quad draws there. */
+        private static final int MERGE_TOLERANCE = 3;
+        private final int[] blockScratch = new int[MAX_CELLS * MAX_CELLS * 4];
+        private int blockCount;
+
+        /**
+         * Whether the face is flat: on a flat face a quad over several cells draws on the same surface as the cells. (A
+         * bent face is drawn cell by cell on its two triangles, as before.)
+         */
+        private boolean flat() {
+            float[] p = this.position;
+            float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
+            float bx = p[9] - p[0], by = p[10] - p[1], bz = p[11] - p[2];
+            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+            float length = Mth.sqrt(nx * nx + ny * ny + nz * nz);
+            if (length < 1.0E-8F) {
+                return false;
+            }
+            float off = Math.abs((p[6] - p[0]) * nx + (p[7] - p[1]) * ny + (p[8] - p[2]) * nz) / length;
+            return off < 1.0E-3F;
+        }
+
+        /**
+         * The face's cells merged where the light changes evenly across them (2026-12-03: writing the vertices, with
+         * Iris's extra data on each, was most of what was left of the spill pass once its light was cached). A block of
+         * cells is drawn as one quad when the light the GPU spreads over that quad (linearly on each of its two triangles,
+         * split along corners 0-2, as each cell's is) comes within {@link #MERGE_TOLERANCE} of every grid point inside it;
+         * otherwise it is halved along its longer side, down to single cells. All-dark blocks are left out, as dark cells
+         * were. Returns blocks of four grid indices (i0, j0, i1, j1).
+         */
+        private int[] mergeCells(int n) {
+            this.blockCount = 0;
+            this.mergeBlock(n, 0, 0, n, n);
+            return java.util.Arrays.copyOf(this.blockScratch, this.blockCount * 4);
+        }
+
+        private void mergeBlock(int n, int i0, int j0, int i1, int j1) {
+            int side = n + 1;
+            boolean lit = false;
+            for (int j = j0; j <= j1 && !lit; j++) {
+                for (int i = i0; i <= i1; i++) {
+                    if ((this.gridLit[j * side + i] >>> 24) > 1) {
+                        lit = true;
+                        break;
+                    }
+                }
+            }
+            if (!lit) {
+                return;
+            }
+            if ((i1 - i0 == 1 && j1 - j0 == 1) || this.evenAcross(side, i0, j0, i1, j1)) {
+                int k = this.blockCount++ * 4;
+                this.blockScratch[k] = i0;
+                this.blockScratch[k + 1] = j0;
+                this.blockScratch[k + 2] = i1;
+                this.blockScratch[k + 3] = j1;
+                return;
+            }
+            if (i1 - i0 >= j1 - j0) {
+                int mid = (i0 + i1) >>> 1;
+                this.mergeBlock(n, i0, j0, mid, j1);
+                this.mergeBlock(n, mid, j0, i1, j1);
+            } else {
+                int mid = (j0 + j1) >>> 1;
+                this.mergeBlock(n, i0, j0, i1, mid);
+                this.mergeBlock(n, i0, mid, i1, j1);
+            }
+        }
+
+        /** Whether one quad over the block reproduces the light at each grid point in it. */
+        private boolean evenAcross(int side, int i0, int j0, int i1, int j1) {
+            int c0 = this.gridLit[j0 * side + i0];
+            int c1 = this.gridLit[j0 * side + i1];
+            int c2 = this.gridLit[j1 * side + i1];
+            int c3 = this.gridLit[j1 * side + i0];
+            float di = i1 - i0;
+            float dj = j1 - j0;
+            for (int j = j0; j <= j1; j++) {
+                float t = (j - j0) / dj;
+                for (int i = i0; i <= i1; i++) {
+                    float s = (i - i0) / di;
+                    float w0, w1, w2, w3;
+                    if (s >= t) {
+                        w0 = 1 - s;
+                        w1 = s - t;
+                        w2 = t;
+                        w3 = 0;
+                    } else {
+                        w0 = 1 - t;
+                        w1 = 0;
+                        w2 = s;
+                        w3 = t - s;
+                    }
+                    int actual = this.gridLit[j * side + i];
+                    for (int shift = 0; shift < 32; shift += 8) {
+                        float expected = w0 * ((c0 >>> shift) & 0xFF) + w1 * ((c1 >>> shift) & 0xFF)
+                                + w2 * ((c2 >>> shift) & 0xFF) + w3 * ((c3 >>> shift) & 0xFF);
+                        if (Math.abs(expected - ((actual >>> shift) & 0xFF)) > MERGE_TOLERANCE) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        private void drawBlocks(VertexConsumer target, int n, int[] blocks) {
+            int side = n + 1;
+            for (int k = 0; k < blocks.length; k += 4) {
+                int i0 = blocks[k];
+                int j0 = blocks[k + 1];
+                int i1 = blocks[k + 2];
+                int j1 = blocks[k + 3];
+                this.gridVertex(target, j0 * side + i0);
+                this.gridVertex(target, j0 * side + i1);
+                this.gridVertex(target, j1 * side + i1);
+                this.gridVertex(target, j1 * side + i0);
+            }
+            VehicleDrawCulling.spillQuads += blocks.length / 4;
+        }
+
+        /** The face's corners in the model's own frame. */
+        private void modelCorners() {
+            Matrix4f m = this.toModel;
+            float[] p = this.position;
+            float[] c = this.modelCorners;
+            for (int k = 0; k < 4; k++) {
+                float x = p[k * 3];
+                float y = p[k * 3 + 1];
+                float z = p[k * 3 + 2];
+                c[k * 3] = m.m00() * x + m.m10() * y + m.m20() * z + m.m30();
+                c[k * 3 + 1] = m.m01() * x + m.m11() * y + m.m21() * z + m.m31();
+                c[k * 3 + 2] = m.m02() * x + m.m12() * y + m.m22() * z + m.m32();
+            }
+        }
+
+        /** The lights in reach as bits (light k as bit k), or 0 when one of them lies past the 64 a mask can hold. */
+        private long reachMask() {
+            long mask = 0L;
+            for (int k = 0; k < this.reachCount; k++) {
+                int light = this.reach[k];
+                if (light >= 64) {
+                    return 0L;
+                }
+                mask |= 1L << light;
+            }
+            return mask;
+        }
+
+        /** The grid's cells, each drawn unless all four of its corners are dark. */
+        private void gridCells(VertexConsumer target, int n) {
+            int side = n + 1;
             for (int j = 0; j < n; j++) {
                 for (int i = 0; i < n; i++) {
                     int q0 = j * side + i;
@@ -830,6 +1163,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                     this.gridVertex(target, q1);
                     this.gridVertex(target, q2);
                     this.gridVertex(target, q3);
+                    VehicleDrawCulling.spillQuads++;
                 }
             }
         }
@@ -970,6 +1304,127 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         @Override
         public VertexConsumer setLineWidth(float width) {
             return this;
+        }
+    }
+
+    /**
+     * One vehicle's lamp spill from earlier frames: for each face (in the order the model draws them) its corners in the
+     * model's own frame, the lights in reach of it, when it was worked out and the light at its points. The light falling
+     * on a parked FSV-6 or CH-47 doesn't change from frame to frame, so it is worked out once, as a torch's light is
+     * stored in the world rather than worked out every frame (2026-12-03: this pass was a quarter of the render thread's
+     * work at the player's base). Render thread only.
+     */
+    static final class SpillCache {
+        private static final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<SpillCache> BY_VEHICLE =
+                new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+        private static final long FORGET_NANOS = 10_000_000_000L;
+        private static long lastPrune;
+        /** How far (blocks) a corner or light may move, in the model's frame, before the light is worked out again. */
+        private static final float MOVED = 2.0E-3F;
+        /** How much a light's colour, strength, reach or wrap may change before it counts as changed. */
+        private static final float CHANGED = 1.0E-4F;
+
+        private long lastUsed;
+        /** Draws so far; a face remembers the draw it was worked out in, a light the draw it last changed in. */
+        private int draw;
+        private float[][] lights = new float[0][];
+        private final int[] lightChangedAt = new int[64];
+        private float[] corners = new float[12 * 256];
+        private int[] cells = new int[256];
+        private long[] masks = new long[256];
+        private int[] workedOutAt = new int[256];
+        private int[][] lit = new int[256][];
+        /** A face's merged blocks (see {@code SpillConsumer.mergeCells}), or null when it is drawn cell by cell. */
+        private int[][] blocks = new int[256][];
+
+        static SpillCache of(int vehicleId) {
+            long now = System.nanoTime();
+            if (now - lastPrune > FORGET_NANOS) {
+                BY_VEHICLE.values().removeIf(cache -> now - cache.lastUsed > FORGET_NANOS);
+                lastPrune = now;
+            }
+            SpillCache cache = BY_VEHICLE.computeIfAbsent(vehicleId, id -> new SpillCache());
+            cache.lastUsed = now;
+            return cache;
+        }
+
+        /**
+         * A new draw with these lights (model frame). A light that moved or changed counts from this draw; one within the
+         * tolerances keeps the values it was last worked out with, so a slow drift still adds up to a change.
+         */
+        void beginDraw(float[][] now) {
+            this.draw++;
+            if (this.lights.length < now.length) {
+                this.lights = java.util.Arrays.copyOf(this.lights, now.length);
+            }
+            for (int k = 0; k < Math.min(now.length, 64); k++) {
+                if (this.lights[k] == null || !same(this.lights[k], now[k])) {
+                    this.lights[k] = now[k];
+                    this.lightChangedAt[k] = this.draw;
+                }
+            }
+        }
+
+        private static boolean same(float[] a, float[] b) {
+            for (int i = 0; i < a.length; i++) {
+                if (Math.abs(a[i] - b[i]) > (i < 3 ? MOVED : CHANGED)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** The light at the face's points worked out before, or null if anything it depends on changed since. */
+        @org.jetbrains.annotations.Nullable
+        int[] lookup(int face, int cells, long mask, float[] modelCorners) {
+            if (mask == 0L || face >= this.lit.length || this.lit[face] == null || this.cells[face] != cells
+                    || this.masks[face] != mask) {
+                return null;
+            }
+            int at = face * 12;
+            for (int i = 0; i < 12; i++) {
+                if (Math.abs(this.corners[at + i] - modelCorners[i]) > MOVED) {
+                    return null;
+                }
+            }
+            int when = this.workedOutAt[face];
+            for (long m = mask; m != 0L; m &= m - 1L) {
+                if (this.lightChangedAt[Long.numberOfTrailingZeros(m)] > when) {
+                    return null;
+                }
+            }
+            return this.lit[face];
+        }
+
+        void store(int face, int cells, long mask, float[] modelCorners, int[] values, int count,
+                   int @org.jetbrains.annotations.Nullable [] merged) {
+            if (mask == 0L) {
+                return;
+            }
+            if (face >= this.lit.length) {
+                int size = Math.max(face + 1, this.lit.length * 2);
+                this.corners = java.util.Arrays.copyOf(this.corners, size * 12);
+                this.cells = java.util.Arrays.copyOf(this.cells, size);
+                this.masks = java.util.Arrays.copyOf(this.masks, size);
+                this.workedOutAt = java.util.Arrays.copyOf(this.workedOutAt, size);
+                this.lit = java.util.Arrays.copyOf(this.lit, size);
+                this.blocks = java.util.Arrays.copyOf(this.blocks, size);
+            }
+            System.arraycopy(modelCorners, 0, this.corners, face * 12, 12);
+            this.cells[face] = cells;
+            this.masks[face] = mask;
+            this.workedOutAt[face] = this.draw;
+            this.blocks[face] = merged;
+            int[] slot = this.lit[face];
+            if (slot == null || slot.length != count) {
+                slot = new int[count];
+                this.lit[face] = slot;
+            }
+            System.arraycopy(values, 0, slot, 0, count);
+        }
+
+        int @org.jetbrains.annotations.Nullable [] blocks(int face) {
+            return this.blocks[face];
         }
     }
 

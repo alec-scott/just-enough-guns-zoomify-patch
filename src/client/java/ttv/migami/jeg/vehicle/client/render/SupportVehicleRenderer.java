@@ -33,16 +33,14 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
         this.withRenderLayer(new SupportTowBarLayer(this));
     }
 
-    /**
-     * The model takes one light value. Its origin is under the floor, so read the light in the room instead (its lit
-     * cells while deployed) and over the roof, whichever is brighter, and the cab in daylight is not darkened by it.
+    /*
+     * The block light is the origin's own. It used to be read in the room (its lit cells while deployed), from when the
+     * model took one light value: every vertex takes at least the model's block light (VehicleVertexLight), so a
+     * deployed FSV-6's whole outside was lit as its room, a lamp-lit truck in the dark (2026-12-03). The room is lit by
+     * its lamp now (AircraftLights#interiorLamp), and the cells' own light where a vertex is in one.
      */
-    @Override protected int getBlockLightLevel(SupportVehicleEntity truck, net.minecraft.core.BlockPos pos) {
-        int light = super.getBlockLightLevel(truck, pos);
-        var room = SupportRig.world(truck, 0, SupportRig.FLOOR_Y + 20, 16);
-        return Math.max(light, truck.level().getBrightness(net.minecraft.world.level.LightLayer.BLOCK, net.minecraft.core.BlockPos.containing(room)));
-    }
 
+    /** The sky light over the roof, if brighter: the origin is under the floor, and the cab in daylight is not darkened by it. */
     @Override protected int getSkyLightLevel(SupportVehicleEntity truck, net.minecraft.core.BlockPos pos) {
         var above = SupportRig.world(truck, 0, SupportRig.ROOF_TOP + 4, 16);
         return Math.max(super.getSkyLightLevel(truck, pos),
@@ -115,7 +113,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
             bones.ifPresent("beacon_left", b -> b.setRotY(beaconSpin));
             bones.ifPresent("beacon_right", b -> b.setRotY(beaconSpin + 1.7F));
         });
-        this.drawFittings(pass, truck, time, progress);
+        this.drawFittings(pass, truck, time, progress, AircraftLights.interiorLamp(truck, partial));
     }
 
     /**
@@ -123,8 +121,10 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
      * aisle; a burning furnace shows lit), the room's one lamp, and the beacon on its roof mount with its beam while lit.
      * Bunk beds are real blocks while deployed and stowed in the walls while packed, so they are not drawn here.
      */
-    private void drawFittings(RenderPassInfo<VehicleRenderState> pass, SupportVehicleEntity truck, float time, float progress) {
+    private void drawFittings(RenderPassInfo<VehicleRenderState> pass, SupportVehicleEntity truck, float time, float progress,
+                              @org.jetbrains.annotations.Nullable AircraftLights.InteriorLamp lamp) {
         var model = pass.model();
+        float slides = SupportRig.slides(progress);
         for (int side = 0; side < 2; side++) {
             String boneName = side == 0 ? "slide_left" : "slide_right";
             int first = side == 0 ? 0 : 3;
@@ -139,6 +139,9 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
                     // In the slide-out's own frame (its packed position) the bay column is 0..16 px out from the
                     // centreline; the bone's slide moves it to 16..32 when deployed.
                     double z = SupportRig.INTERIOR_FRONT + (2 + i + .5) * SupportRig.CELL;
+                    // Lit by the room's lamp where it stands (render space: the model's X negated, the slide's travel added).
+                    int light = lamp == null ? info.packedLight() : lamp.light(info.packedLight(),
+                            -sign * (8 + (float) SupportRig.SLIDE_TRAVEL * slides) / 16F, (float) (SupportRig.FLOOR_Y + 7.6) / 16F, (float) z / 16F);
                     var state = modelBlock(stack);
                     if (state != null) {
                         if (state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)) {
@@ -154,9 +157,9 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
                             if (special.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)) {
                                 special = special.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING, facing);
                             }
-                            this.drawSpecialBlock(info, drawn, out, special, sign * 8, SupportRig.FLOOR_Y + 7.6, z, .94F);
+                            this.drawSpecialBlock(info, drawn, out, special, sign * 8, SupportRig.FLOOR_Y + 7.6, z, .94F, light);
                         } else {
-                            drawItem(info, drawn, out, stack, sign * 8, SupportRig.FLOOR_Y + 7.6, z, .94F, sign > 0 ? -90 : 90);
+                            drawItem(info, drawn, out, stack, sign * 8, SupportRig.FLOOR_Y + 7.6, z, .94F, sign > 0 ? -90 : 90, light);
                         }
                     }
                 }
@@ -165,18 +168,25 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
         // The fitted lamp hangs from the ceiling hook over the aisle's edge, the room's only light; none fitted, none drawn.
         model.getBone("body").ifPresent(bone -> pass.addPerBoneRender(bone, (info, drawn, out) -> {
             var fitted = truck.fittedForDisplay(ttv.migami.jeg.vehicle.support.SupportModules.LAMP);
-            var lamp = fitted.isEmpty() ? null : modelBlock(fitted);
-            if (lamp != null) {
-                var state = lamp;
+            var block = fitted.isEmpty() ? null : modelBlock(fitted);
+            if (block != null) {
+                var state = block;
                 boolean hangs = state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HANGING);
                 if (hangs) state = state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HANGING, true);
                 // A hanging lantern's block reaches the ceiling (its chain at the top); a cube lamp hangs small under it.
                 // Drawn a little small so a centred lantern hangs high over the aisle (bottom about 1.35 blocks up).
                 float scale = hangs ? .65F : .4F;
                 double y = SupportRig.CEILING_Y - 8 * scale;
-                drawBlock(info, drawn, out, truck, state, LAMP_HOOK[0], y, LAMP_HOOK[1], scale);
+                if (lamp != null) {
+                    // Lit, the lamp is drawn at its own full light, as a lantern in the world is lit by itself.
+                    this.drawSpecialBlock(info, drawn, out, state, LAMP_HOOK[0], y, LAMP_HOOK[1], scale,
+                            net.minecraft.util.LightCoordsUtil.FULL_BRIGHT);
+                } else {
+                    drawBlock(info, drawn, out, truck, state, LAMP_HOOK[0], y, LAMP_HOOK[1], scale);
+                }
             } else if (!fitted.isEmpty()) {
-                drawItem(info, drawn, out, fitted, LAMP_HOOK[0], SupportRig.CEILING_Y - 4, LAMP_HOOK[1], .4F, 0);
+                drawItem(info, drawn, out, fitted, LAMP_HOOK[0], SupportRig.CEILING_Y - 4, LAMP_HOOK[1], .4F, 0,
+                        lamp != null ? net.minecraft.util.LightCoordsUtil.FULL_BRIGHT : info.packedLight());
             }
         }));
         float mast = SupportRig.mast(progress);
@@ -185,7 +195,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
             if (beacon.isEmpty()) return;
             var state = modelBlock(beacon);
             if (state != null) drawBlock(info, drawn, out, truck, state, 0, SupportRig.ROOF_TOP + 6.8, 24, .8F);
-            else drawItem(info, drawn, out, beacon, 0, SupportRig.ROOF_TOP + 6.8, 24, .8F, 0);
+            else drawItem(info, drawn, out, beacon, 0, SupportRig.ROOF_TOP + 6.8, 24, .8F, 0, info.packedLight());
             if (truck.beaconLit() && mast >= 1) {
                 var pose = info.poseStack();
                 pose.pushPose();
@@ -235,7 +245,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
      */
     private void drawSpecialBlock(RenderPassInfo<VehicleRenderState> info, com.geckolib.cache.model.GeoBone drawn,
                                   net.minecraft.client.renderer.SubmitNodeCollector out, net.minecraft.world.level.block.state.BlockState state,
-                                  double x, double y, double z, float scale) {
+                                  double x, double y, double z, float scale, int light) {
         var render = new net.minecraft.client.renderer.block.BlockModelRenderState();
         this.blockModels.update(render, state, BLOCK_DISPLAY);
         if (render.isEmpty()) return;
@@ -244,7 +254,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
         pose.translate((float) (-x / 16) - drawn.pivotX() / 16, (float) (y / 16) - drawn.pivotY() / 16, (float) (z / 16) - drawn.pivotZ() / 16);
         pose.scale(scale, scale, scale);
         pose.translate(-.5F, -.5F, -.5F);
-        render.submit(pose, out, info.packedLight(), net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
+        render.submit(pose, out, light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
         pose.popPose();
     }
 
@@ -273,7 +283,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
     /** Draw an item's model centred at a model point (pixels), turned about Y by {@code yaw} degrees and scaled. */
     private static void drawItem(RenderPassInfo<VehicleRenderState> info, com.geckolib.cache.model.GeoBone drawn,
                                  net.minecraft.client.renderer.SubmitNodeCollector out, net.minecraft.world.item.ItemStack stack,
-                                 double x, double y, double z, float scale, float yaw) {
+                                 double x, double y, double z, float scale, float yaw, int light) {
         var minecraft = net.minecraft.client.Minecraft.getInstance();
         var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
         minecraft.getItemModelResolver().updateForTopItem(state, stack, net.minecraft.world.item.ItemDisplayContext.NONE, minecraft.level, null, 0);
@@ -286,7 +296,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
         // With no display context the item's model spans its own 0..1 cube: centre it on the point, as drawBlock does.
         // (Without this a chest, whose item is a special model, was drawn half a block off, inside the slide-out's wall.)
         pose.translate(-.5F, -.5F, -.5F);
-        state.submit(pose, out, info.packedLight(), net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
+        state.submit(pose, out, light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
         pose.popPose();
     }
 }

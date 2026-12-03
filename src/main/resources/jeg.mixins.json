@@ -49,6 +49,7 @@
     "VehicleSoundEngineMixin",
     "VehicleAudioChannelMixin",
     "VehicleAudioLibraryMixin",
+    "StereoHrtfLibraryMixin",
     "EditBoxAccessor",
     "FogRendererFarDrawMixin",
     "GameRendererBlastDistortionMixin",

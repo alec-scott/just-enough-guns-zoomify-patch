@@ -145,6 +145,65 @@ loom {
         }
     }
 }
+// The player's own client settings, as they play on the yftm server (the user, 2026-12-03: "ensure your testing is with
+// the same modpack and setting as the server"): their sound options (Directional Audio, volumes) and the configs of the
+// pack's client mods that change what is heard (Sound Physics Remastered is switched off in their client). A radio fix
+// measured with Directional Audio off and Sound Physics on had not been heard as the player hears it. The snapshot lives
+// in src/gametest/resources/pack-config/player/; refresh it from the Prism instance with ./gradlew syncPlayerSettings
+// (-PplayerInstance=<.minecraft dir> for another instance). pack-config/server/ holds the server's configs. Applied to
+// pack play clients and -PwithPack game tests.
+def playerSettingsDir = file("src/gametest/resources/pack-config/player")
+def playerOptionKeys = { String key -> key == "directionalAudio" || key == "soundDevice" || key.startsWith("soundCategory_") }
+ext.applyPlayerSettings = { File runDir ->
+    def snapshot = new File(playerSettingsDir, "options.txt")
+    if (snapshot.exists()) {
+        def values = snapshot.readLines().findAll { it.contains(":") }.collectEntries { line ->
+            def at = line.indexOf(":")
+            [(line.substring(0, at)): line.substring(at + 1)]
+        }
+        def options = new File(runDir, "options.txt")
+        def kept = options.exists() ? options.readLines().findAll { line -> !values.keySet().any { line.startsWith(it + ":") } } : []
+        options.parentFile.mkdirs()
+        options.text = (kept + values.collect { key, value -> key + ":" + value }).join("\n") + "\n"
+    }
+    // The player's client mod configs, then the yftm server's own configs (jeg-server.toml as the server runs it, read
+    // with the yftm MCP: bullets don't break blocks there, enemy vehicles convert at 0.005, no yt-dlp).
+    [new File(playerSettingsDir, "config"), file("src/gametest/resources/pack-config/server/config")].each { configs ->
+        if (configs.isDirectory()) {
+            configs.eachFileRecurse(groovy.io.FileType.FILES) { source ->
+                def target = new File(runDir, "config/" + configs.toPath().relativize(source.toPath()).toString())
+                target.parentFile.mkdirs()
+                target.bytes = source.bytes
+            }
+        }
+    }
+}
+tasks.register("syncPlayerSettings") {
+    group = "yftm"
+    description = "Copies the player's sound options and client mod configs from their Prism instance into pack-config/player."
+    doLast {
+        def instance = file(project.findProperty("playerInstance")
+                ?: System.getenv("APPDATA") + "/PrismLauncher/instances/mc-mods-prism/.minecraft")
+        def options = new File(instance, "options.txt")
+        if (!options.exists()) {
+            throw new GradleException("no options.txt in " + instance)
+        }
+        playerSettingsDir.mkdirs()
+        new File(playerSettingsDir, "options.txt").text = options.readLines()
+                .findAll { line -> line.contains(":") && playerOptionKeys(line.substring(0, line.indexOf(":"))) }.join("\n") + "\n"
+        ["sound_physics_remastered/soundphysics.properties", "sound_physics_remastered/occlusion.properties",
+         "sound_physics_remastered/reflectivity.properties", "ambientsounds-client.json"].each { path ->
+            def source = new File(instance, "config/" + path)
+            if (source.exists()) {
+                def target = new File(playerSettingsDir, "config/" + path)
+                target.parentFile.mkdirs()
+                target.bytes = source.bytes
+            }
+        }
+        logger.lifecycle("player settings copied from " + instance)
+    }
+}
+
 tasks.matching { it.name in ["runPackClient", "runPackClient2"] }.configureEach {
     def isSecond = it.name == "runPackClient2"
     doFirst {
@@ -200,6 +259,7 @@ tasks.matching { it.name in ["runPackClient", "runPackClient2"] }.configureEach 
         }
         setLines(new File(runDir, "options.txt"), ":",
                 [resourcePacks: "[\"vanilla\",\"fabric\"," + packResourcePacks.keySet().collect { "\"file/" + it + "\"" }.join(",") + "]"])
+        applyPlayerSettings(runDir)
     }
 }
 // Pack clients run in build/run/packClient(2), not clientGameTest — don't wipe clientGameTest while a test is running.
@@ -438,6 +498,9 @@ if (project.hasProperty("withFreshAnimations") || (withPack && !packExclude.cont
                 def lines = options.exists() ? options.readLines().findAll { !it.startsWith("resourcePacks:") } : []
                 options.parentFile.mkdirs()
                 options.text = (lines + enabled).join("\n") + "\n"
+            }
+            if (withPack) {
+                applyPlayerSettings(file("build/run/clientGameTest"))
             }
         }
     }

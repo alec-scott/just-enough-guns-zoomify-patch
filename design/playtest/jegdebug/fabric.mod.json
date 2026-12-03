@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "jegdebug",
+  "version": "0.2.0",
+  "name": "JEG radio debug (temporary)",
+  "environment": "client",
+  "entrypoints": { "client": ["jegdebug.JegDebugClient"] },
+  "depends": { "jeg": "*", "fabric-api": "*" }
+}

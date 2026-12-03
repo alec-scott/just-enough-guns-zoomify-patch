@@ -48,17 +48,17 @@ public final class AircraftLights {
         /** A road vehicle's reversing lamp: on only while it reverses. */
         REVERSE,
         /**
-         * A lamp inside a walk-in cabin (the CH-47's dome lights): on at night, on the battery, so it lights the cabin for
-         * the people in it with the engines off.
+         * A walk-in cabin's lamp (the CH-47's dome light): its lit lens. The light it gives the cabin is
+         * {@link #interiorLamp}'s.
          */
         CABIN,
-        /** The red jump light over a ramp: flashes while the ramp travels (ChinookEntity#jumpLightRed). On the battery. */
+        /** The red jump light over a ramp: flashes while the ramp travels (ChinookEntity#jumpLightRed). */
         JUMP_RED,
-        /** The green jump light over a ramp: steady while the ramp stands open. On the battery. */
+        /** The green jump light over a ramp: steady while the ramp stands open. */
         JUMP_GREEN
     }
 
-    /** Lights that work on the battery: whenever the aircraft isn't a wreck, engines or no engines. */
+    /** Lights inside a cabin or over its ramp: not lights for the world outside (no ground light from them). */
     public static boolean onBattery(Kind kind) {
         return kind == Kind.CABIN || kind == Kind.JUMP_RED || kind == Kind.JUMP_GREEN;
     }
@@ -183,21 +183,11 @@ public final class AircraftLights {
 
     private static final int WARM = 0xFFC27A;
 
-    /**
-     * The FSV-6's room, lit only by its one fitted lamp (none fitted, the room is dark): a soft warm glow on the lamp and a
-     * warm wash over the walls, bunks and bays round it (spill, wrapped like cockpit light). The shell's lit cells give
-     * the matching block light. Render space negates the model's X: the lamp hook is at model x 0, z 16, the middle of
-     * the room ({@code SupportVehicleRenderer.LAMP_HOOK}); the glow sits on the lantern's body, drawn at 0.65 scale.
-     */
     /*
-     * Softened on 2026-11-17 (the user wanted the lantern more ambient, with a softer exposure): the glow on the lantern
-     * from .3 to .18 and the wash from .38/.16/.12 to .2/.08/.06, spread a little wider so it fills rather than pools.
+     * The FSV-6's room lamp is no longer a glow and a drawn wash here (a dot of light on the lantern and a hard-edged
+     * pool on the ceiling, the user's report, 2026-12-03): it lights the room as a torch would, through the model's light
+     * values (interiorLamp, VehicleVertexLight), and the fitted lantern is drawn lit.
      */
-    private static final List<PointLight> TRUCK_ROOM_LAMP = List.of(
-            new PointLight(Kind.POSITION, 0F, 41F, 16F, WARM, .18F, 0F, 0F, 0),
-            new PointLight(Kind.COCKPIT, 0F, 40F, 16F, WARM, 0F, 3.6F, .2F, 0),
-            new PointLight(Kind.COCKPIT, -16F, 34F, 16F, WARM, 0F, 1.8F, .08F, 0),
-            new PointLight(Kind.COCKPIT, 16F, 34F, 16F, WARM, 0F, 1.8F, .06F, 0));
     /** Outside: the awning's light strip, on whenever the generator is. */
     private static final List<PointLight> TRUCK_AWNING = List.of(
             new PointLight(Kind.POSITION, -43F, 44.8F, 16F, WARM, .28F, 1.8F, .2F, 0));
@@ -206,22 +196,11 @@ public final class AircraftLights {
             new PointLight(Kind.POSITION, -11F, 103.9F, -21.8F, SEARCH_WHITE, .3F, 1.2F, .15F, 0),
             new PointLight(Kind.POSITION, -17F, 103.9F, -21.8F, SEARCH_WHITE, .3F, 1.2F, .15F, 0));
 
-    /** The FSV-6 on its generator: deploying or packing (awning), deployed (and the mast), each with or without a lamp. */
-    private static final LightSet TRUCK_DEPLOYING = truckSet(false, false), TRUCK_DEPLOYING_LAMP = truckSet(true, false),
-            TRUCK_MAST_UP = truckSet(false, true), TRUCK_MAST_UP_LAMP = truckSet(true, true);
+    /** The FSV-6 on its generator: deploying or packing (awning), deployed (and the mast). */
+    private static final LightSet TRUCK_DEPLOYING = truckSet(false), TRUCK_MAST_UP = truckSet(true);
 
-    /**
-     * Driving (or parked off its generator) with a lamp fitted: the road lights and the lamp, so the room is still lit by
-     * its lantern on the move. The room's block light only exists while deployed, so on the move the lamp's drawn light
-     * is all there is.
-     */
-    private static final LightSet TRUCK_LAMP = new LightSet(
-            java.util.stream.Stream.concat(TRUCK.lights().stream(), TRUCK_ROOM_LAMP.stream()).toList(),
-            TRUCK.searchlight(), List.of(), null, false);
-
-    private static LightSet truckSet(boolean lamp, boolean mast) {
+    private static LightSet truckSet(boolean mast) {
         List<PointLight> lights = new java.util.ArrayList<>(TRUCK_AWNING);
-        if (lamp) lights.addAll(TRUCK_ROOM_LAMP);
         if (mast) lights.addAll(TRUCK_MAST);
         return new LightSet(List.copyOf(lights), null, List.of(), null, false);
     }
@@ -364,6 +343,9 @@ public final class AircraftLights {
      * appropriate lighting inside and outside of the heli"). The lenses are dark glass in the texture; these light them.
      */
     private static final int CABIN_WHITE = 0xFFE4C4;
+    /** The CH-47's dome lamp: over the middle of its cabin (render px). */
+    private static final float CH47_LAMP_Y = 62.5F;
+    private static final float CH47_LAMP_Z = -7.5F;
     private static final LightSet CH47 = new LightSet(List.of(
             new PointLight(Kind.POSITION, -36.2F, 22.5F, -54.0F, RED, 0.4F, 1.4F, 0.45F, 0.0F),
             new PointLight(Kind.POSITION, 36.2F, 22.5F, -54.0F, GREEN, 0.4F, 1.4F, 0.45F, 0.0F),
@@ -371,9 +353,10 @@ public final class AircraftLights {
             new PointLight(Kind.BEACON, 0.0F, 105.4F, 99.5F, RED, 0.85F, 2.2F, 0.7F, 0.0F),
             new PointLight(Kind.BEACON, 0.0F, 8.2F, 21.5F, RED, 0.8F, 2.0F, 0.6F, 0.5F),
             new PointLight(Kind.COCKPIT, 0.0F, 33.0F, -112.0F, 0x78FF96, 0.0F, 1.2F, 0.24F, 0.0F),
-            new PointLight(Kind.CABIN, 0.0F, 62.5F, -56.5F, CABIN_WHITE, 0.16F, 3.6F, 0.36F, 0.0F),
-            new PointLight(Kind.CABIN, 0.0F, 62.5F, -7.5F, CABIN_WHITE, 0.16F, 3.6F, 0.36F, 0.0F),
-            new PointLight(Kind.CABIN, 0.0F, 62.5F, 41.5F, CABIN_WHITE, 0.16F, 3.6F, 0.36F, 0.0F),
+            // One dome lamp, in the middle of the cabin, lighting it as a torch would (interiorLamp). Three of them each
+            // threw a hard-edged pool round a bright dot (the user, 2026-12-03: "a singular source ... spread outwards
+            // like a torch"); the other two lenses stay dark.
+            new PointLight(Kind.CABIN, 0.0F, 62.5F, CH47_LAMP_Z, CABIN_WHITE, 0.16F, 0.0F, 0.0F, 0.0F),
             new PointLight(Kind.JUMP_RED, -9.6F, 62.0F, 64.8F, RED, 0.24F, 2.2F, 0.32F, 0.0F),
             new PointLight(Kind.JUMP_GREEN, 9.6F, 62.0F, 64.8F, GREEN, 0.24F, 2.2F, 0.3F, 0.0F)
     // The two landing lights: one beam between them and no lens glare of its own (a pair, as the road vehicles' headlamps).
@@ -410,10 +393,8 @@ public final class AircraftLights {
         return switch (vehicle.vehicleDataId().getPath()) {
             case "bulldozer" -> BULLDOZER;
             case "truck" -> {
-                if (!(vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity support)) yield TRUCK;
-                boolean lamp = !support.fittedForDisplay(ttv.migami.jeg.vehicle.support.SupportModules.LAMP).isEmpty();
-                if (!support.generatorRunning()) yield lamp ? TRUCK_LAMP : TRUCK;
-                yield support.isDeployed() ? (lamp ? TRUCK_MAST_UP_LAMP : TRUCK_MAST_UP) : (lamp ? TRUCK_DEPLOYING_LAMP : TRUCK_DEPLOYING);
+                if (!(vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity support) || !support.generatorRunning()) yield TRUCK;
+                yield support.isDeployed() ? TRUCK_MAST_UP : TRUCK_DEPLOYING;
             }
             case "bmp2" -> BMP2;
             case "plz05" -> PLZ05;
@@ -450,18 +431,140 @@ public final class AircraftLights {
         return vehicle.propellerSpeed() > 0.01F || vehicle.helicopterStartupProgress() > 0.0F;
     }
 
-    /** The beams' switch at dusk, 0 off to 1 on, easing up over a few ticks when it is thrown. */
-    /** The CH-47's dome lamps: where they are in its model (blocks) and how far each lights the cabin (blocks). */
-    public static float[][] ch47CabinLamps() {
-        java.util.List<float[]> lamps = new java.util.ArrayList<>();
-        for (PointLight light : CH47.lights()) {
-            if (light.kind() == Kind.CABIN) {
-                lamps.add(new float[]{light.x() / 16.0F, light.y() / 16.0F, light.z() / 16.0F, light.spillRadius() * 1.6F});
-            }
-        }
-        return lamps.toArray(new float[0][]);
+    /**
+     * The vehicle's lamps are on: someone is aboard (a player riding it or standing in its cabin) or it is running
+     * ({@link #isPowered}). A wreck is dark. (2026-12-03, the user: lamps "should be on vehicles if a player is in them
+     * or the vehicle is operational": a parked, empty FSV-6's headlamps glowed at noon, and the CH-47's cabin lamps
+     * lit an empty, shut-down aircraft all night.)
+     */
+    public static boolean lampsOn(VehicleEntity vehicle) {
+        return !vehicle.isWrecked() && (isPowered(vehicle) || playerAboard(vehicle));
     }
 
+    /** A player is riding the vehicle, or standing in its walk-in cabin. */
+    public static boolean playerAboard(VehicleEntity vehicle) {
+        for (Entity passenger : vehicle.getPassengers()) {
+            if (passenger instanceof net.minecraft.world.entity.player.Player) {
+                return true;
+            }
+        }
+        float[] box = cabinBox(vehicle, 1.0F);
+        if (box == null) {
+            return false;
+        }
+        Matrix4f toModel = modelToWorld(vehicle, 1.0F).invert();
+        Vector3f at = new Vector3f();
+        for (net.minecraft.world.entity.player.Player player : vehicle.level().players()) {
+            if (player.isSpectator() || player.distanceToSqr(vehicle) > 16.0D * 16.0D) {
+                continue;
+            }
+            // Feet a little above the floor, so a player standing on it counts.
+            toModel.transformPosition(at.set((float) (player.getX() - vehicle.getX()), (float) (player.getY() - vehicle.getY()) + 0.3F,
+                    (float) (player.getZ() - vehicle.getZ())));
+            if (at.x >= box[0] && at.x <= box[3] && at.y >= box[1] && at.y <= box[4] && at.z >= box[2] && at.z <= box[5]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A walk-in cabin's one lamp, lighting it as a torch lights a room: {@code level} block light at the lamp
+     * ({@code x, y, z}), one less for every block away, everywhere inside the cabin's box and nowhere outside it, so its
+     * light doesn't show on the hull's outside. In the model's render space, in blocks.
+     * <p>
+     * It lights the model through its light values (VehicleVertexLight), so it is real light: shader packs light,
+     * colour and shadow it as they do a torch's, and it fades smoothly across a face, never stopping at an edge. Drawn as
+     * an additive wash, the lamps threw hard-edged pools round a bright dot under Photon (the user, 2026-12-03).
+     */
+    public record InteriorLamp(float x, float y, float z, float minX, float minY, float minZ, float maxX, float maxY,
+                               float maxZ, float level) {
+        /** How far (blocks) past the cabin's walls a point still counts as inside: a face on the wall's inner side. */
+        private static final float MARGIN = 0.06F;
+
+        public boolean inside(float px, float py, float pz) {
+            return px >= this.minX - MARGIN && px <= this.maxX + MARGIN && py >= this.minY - MARGIN && py <= this.maxY + MARGIN
+                    && pz >= this.minZ - MARGIN && pz <= this.maxZ + MARGIN;
+        }
+
+        /** The lamp's block light at a point (0..15, fractional), or -1 outside the cabin. */
+        public float lightAt(float px, float py, float pz) {
+            if (!this.inside(px, py, pz)) {
+                return -1.0F;
+            }
+            float dx = px - this.x;
+            float dy = py - this.y;
+            float dz = pz - this.z;
+            return Math.max(0.0F, this.level - Mth.sqrt(dx * dx + dy * dy + dz * dz));
+        }
+
+        /** {@code packed} with its block light raised to the lamp's at a point, as a whole level (for blocks drawn aboard). */
+        public int light(int packed, float px, float py, float pz) {
+            int lamp = Math.round(this.lightAt(px, py, pz));
+            int block = net.minecraft.util.LightCoordsUtil.block(packed);
+            return lamp > block ? net.minecraft.util.LightCoordsUtil.pack(lamp, net.minecraft.util.LightCoordsUtil.sky(packed)) : packed;
+        }
+    }
+
+    /** The CH-47's dome lamp at its lens: about a torch's (14), as the cabin blocks' lamp level was. */
+    private static final float CH47_LAMP_LEVEL = 13.0F;
+
+    /**
+     * The cabin a vehicle's lamp lights, {minX, minY, minZ, maxX, maxY, maxZ} in its model's render space (blocks), or
+     * null for a vehicle without one. The CH-47's is its walk-in cabin (ChinookEntity: render space is its data frame
+     * turned half round, so X and Z change sign); the FSV-6's its room, as wide as its slide-outs stand
+     * (SupportRig: the walls' inner faces).
+     */
+    @org.jetbrains.annotations.Nullable
+    static float[] cabinBox(VehicleEntity vehicle, float partialTick) {
+        if (vehicle instanceof ttv.migami.jeg.vehicle.entity.ChinookEntity) {
+            return new float[]{(float) -ttv.migami.jeg.vehicle.entity.ChinookEntity.HALF_IN, (float) ttv.migami.jeg.vehicle.entity.ChinookEntity.FLOOR_Y,
+                    (float) -ttv.migami.jeg.vehicle.entity.ChinookEntity.BULKHEAD_Z,
+                    (float) ttv.migami.jeg.vehicle.entity.ChinookEntity.HALF_IN, (float) ttv.migami.jeg.vehicle.entity.ChinookEntity.ROOF_Y,
+                    (float) -ttv.migami.jeg.vehicle.entity.ChinookEntity.HINGE_Z};
+        }
+        if (vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity truck) {
+            float half = (float) (ttv.migami.jeg.vehicle.util.SupportRig.INTERIOR_X - ttv.migami.jeg.vehicle.util.SupportRig.SLIDE_TRAVEL
+                    * (1.0F - ttv.migami.jeg.vehicle.util.SupportRig.slides(truck.deployProgress(partialTick)))) / 16.0F;
+            return new float[]{-half, (float) ttv.migami.jeg.vehicle.util.SupportRig.FLOOR_Y / 16.0F,
+                    (float) ttv.migami.jeg.vehicle.util.SupportRig.INTERIOR_FRONT / 16.0F,
+                    half, (float) ttv.migami.jeg.vehicle.util.SupportRig.CEILING_Y / 16.0F,
+                    (float) ttv.migami.jeg.vehicle.util.SupportRig.INTERIOR_REAR / 16.0F};
+        }
+        return null;
+    }
+
+    /**
+     * The vehicle's cabin lamp while it is lit, or null. The CH-47's dome lamp is on while its lamps are
+     * ({@link #lampsOn}). The FSV-6's room has a lamp only when one is fitted, hanging from the hook in the middle of the
+     * ceiling, as bright as the room's light cells make it while deployed (SupportShell#lampLevel), and lit while the
+     * room is set up or the vehicle's lamps are on.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static InteriorLamp interiorLamp(VehicleEntity vehicle, float partialTick) {
+        float[] box = cabinBox(vehicle, partialTick);
+        if (box == null) {
+            return null;
+        }
+        if (vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity truck) {
+            var fitted = truck.fittedForDisplay(ttv.migami.jeg.vehicle.support.SupportModules.LAMP);
+            int level = ttv.migami.jeg.vehicle.support.SupportShell.lampLevel(ttv.migami.jeg.vehicle.support.SupportModules.lampLight(fitted));
+            if (fitted.isEmpty() || level <= 0 || truck.isWrecked() || !(truck.isDeployed() || lampsOn(truck))) {
+                return null;
+            }
+            // The lantern's body, hung at 0.65 scale from the hook (SupportVehicleRenderer#drawFittings).
+            return new InteriorLamp((float) -SupportVehicleRenderer.LAMP_HOOK[0] / 16.0F,
+                    (float) (ttv.migami.jeg.vehicle.util.SupportRig.CEILING_Y - 8 * 0.65F) / 16.0F,
+                    (float) SupportVehicleRenderer.LAMP_HOOK[1] / 16.0F, box[0], box[1], box[2], box[3], box[4], box[5], level);
+        }
+        if (!lampsOn(vehicle)) {
+            return null;
+        }
+        return new InteriorLamp(0.0F, CH47_LAMP_Y / 16.0F, CH47_LAMP_Z / 16.0F, box[0], box[1], box[2], box[3], box[4], box[5],
+                CH47_LAMP_LEVEL);
+    }
+
+    /** The beams' switch at dusk, 0 off to 1 on, easing up over a few ticks when it is thrown. */
     public static float nightSwitch(float partialTick) {
         return Mth.lerp(partialTick, nightRampO, nightRamp);
     }
@@ -469,7 +572,7 @@ public final class AircraftLights {
     /** The searchlight's (or taxi light's) brightness, 0..1: on at night, and for a taxi light only with the gear down. */
     public static float searchlightLevel(VehicleEntity vehicle, Searchlight light, float partialTick) {
         float level = nightSwitch(partialTick);
-        if (level <= 0.0F || !isPowered(vehicle)) {
+        if (level <= 0.0F || !lampsOn(vehicle)) {
             return 0.0F;
         }
         if (light.taxi()) {
@@ -494,8 +597,11 @@ public final class AircraftLights {
     /** Brake and reversing lamps follow what the vehicle is doing; other lights flash on their own beat. */
     public static float flash(VehicleEntity vehicle, PointLight light, float seconds, float seed) {
         if (vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity truck) {
-            if (light.kind() == Kind.BRAKE) return truck.braking() ? 1.0F : 0.28F;
-            if (light.kind() == Kind.REVERSE) return truck.reversing() ? 1.0F : 0.0F;
+            // The server's flags, or what this client sees the hull do (as every other road vehicle): the driver's client
+            // moves a packed FSV-6, so the server's own motion of it never showed braking (its brake lamps never lit,
+            // the user's report, 2026-12-03).
+            if (light.kind() == Kind.BRAKE) return truck.braking() || truck.clientBraking() ? 1.0F : 0.28F;
+            if (light.kind() == Kind.REVERSE) return truck.reversing() || truck.clientReversing() ? 1.0F : 0.0F;
         } else if (light.kind() == Kind.BRAKE) {
             return vehicle.clientBraking() || vehicle.clientReversing() ? 1.0F : 0.28F;
         } else if (light.kind() == Kind.REVERSE) {
@@ -504,9 +610,6 @@ public final class AircraftLights {
         if (vehicle instanceof ttv.migami.jeg.vehicle.entity.ChinookEntity chinook) {
             if (light.kind() == Kind.JUMP_RED) return chinook.jumpLightRed() ? 1.0F : 0.0F;
             if (light.kind() == Kind.JUMP_GREEN) return chinook.jumpLightGreen() ? 1.0F : 0.0F;
-        }
-        if (light.kind() == Kind.CABIN) {
-            return nightRamp;
         }
         return flash(light, seconds, seed);
     }
@@ -633,12 +736,41 @@ public final class AircraftLights {
             Spot spot = new Spot(pos, radius, luminance);
             SMOOTHED.put(vehicle.getId(), spot);
             SPOTS.put(searchlightKey(vehicle), spot);
+            if (!vehicle.isJet() && vehicle.vehicleData().defaults().vehicleType()
+                    != ttv.migami.jeg.vehicle.data.subdata.VehicleType.HELICOPTER) {
+                addBeamTrail(vehicle, from, spot);
+            }
         }
     }
 
-    /** The spot key of a vehicle's searchlight; its lamps follow it (up to {@link #MAX_LAMP_SPOTS}). */
+    /**
+     * A road vehicle's headlights light the ground from the bumper out to where the beam lands, brightening along the
+     * way, as a real pair of headlamps does: lit only where the beam landed, they showed as a round pool floating ahead
+     * of the vehicle (the user, 2026-12-03: "resonate from the vehicle headlights instead of just appearing like a
+     * circle on the ground"). Lights along the beam, each dimmer the nearer the lamps, lower as the beam drops to the
+     * ground; from the smoothed landing spot, so they don't flicker as the hull rocks.
+     */
+    private static void addBeamTrail(VehicleEntity vehicle, Vec3 lens, Spot landing) {
+        for (int k = 0; k < BEAM_TRAIL.length; k++) {
+            float t = BEAM_TRAIL[k];
+            float luminance = landing.luminance() * BEAM_TRAIL_LEVEL[k];
+            if (luminance < 3.0F) {
+                continue;
+            }
+            SPOTS.put(searchlightKey(vehicle) + 1 + MAX_LAMP_SPOTS + k, new Spot(lens.lerp(landing.pos(), t), 1.0F, luminance));
+        }
+    }
+
+    /** Where along the beam (lens 0, landing 1) its trail lights are, and how bright each is beside the landing spot. */
+    private static final float[] BEAM_TRAIL = {0.3F, 0.55F, 0.8F};
+    private static final float[] BEAM_TRAIL_LEVEL = {0.6F, 0.78F, 0.92F};
+
+    /**
+     * The spot key of a vehicle's searchlight; its lamps follow it (up to {@link #MAX_LAMP_SPOTS}), then its beam's
+     * trail ({@link #BEAM_TRAIL}).
+     */
     private static int searchlightKey(VehicleEntity vehicle) {
-        return vehicle.getId() * (MAX_LAMP_SPOTS + 1);
+        return vehicle.getId() * (MAX_LAMP_SPOTS + 1 + BEAM_TRAIL.length);
     }
 
     private static final int MAX_LAMP_SPOTS = 15;
@@ -647,7 +779,7 @@ public final class AircraftLights {
 
     /** Each lit lamp as a small light source at the lamp, so it lights the airframe and ground round it. */
     private static void addLampSpots(ClientLevel level, VehicleEntity vehicle, LightSet set) {
-        if (!isPowered(vehicle) || set.lights().isEmpty()) {
+        if (!lampsOn(vehicle) || set.lights().isEmpty()) {
             return;
         }
         // Lamps inside a cabin aren't world lights: the whole model takes one light level, so a cabin lamp lit the

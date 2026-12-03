@@ -376,6 +376,9 @@ own Y axis by `VehicleEntity.wheelSteer`: the angle a real wheelbase gives for h
 driver's input being synced, and backing through a turn steers the other way. A wheel that both steers and rolls can be
 one bone (GeckoLib rolls about X before it steers about Y). `Lav150WheelsClientGameTest` pins the roll per block and the
 steer's sign and size.
+A steered bone turns by **minus** the right-positive angle (positive Y is to the left). The FSV-6 steers its own
+wheels (`SupportVehicleEntity.tickPresentation`) and had taken the hull's yaw change unnegated, so its wheels turned
+against every bend (2026-12-03). An angle worked out from the hull's turn must also flip when it backs up.
 
 **An 8x8 steers its front two axles by Ackermann** (the LAV-25, first). One angle for both axles scrubs the second axle's
 tyres at full lock. Add `"steer_ratio": {"<bone>": distance to the turn centre / "wheelbase"}` to the `"wheels"` block:
@@ -415,8 +418,9 @@ on tyre, lamp on housing, end wall on outer wall). `design/support/generate.py`'
 smaller of each such pair out by 0.04 px within a bone; scan both poses after changes.
 
 **Light on the model.** GeckoLib lights the whole model with one value, read at the entity's origin. When the origin is
-under a floor or in a block (the FSV-6 stands its floor a block up), override `getBlockLightLevel` and
-`getSkyLightLevel` in the renderer to read the light where the occupants are.
+under a floor or in a block (the FSV-6 stands its floor a block up), override `getSkyLightLevel` in the renderer to read
+the sky where the occupants are. Don't raise `getBlockLightLevel` to a room's light: every vertex takes at least the
+model's block light (below), so the FSV-6's deployed room lit its whole outside at night until 2026-12-03.
 
 **Opaque models, glass apart.** Vehicles draw opaque (`RenderTypes.entityCutout`) so shader packs light and shadow
 them like mobs; drawn translucent (as from the port until 2026-11-15) Photon gave every vehicle a flat, washed-out
@@ -424,14 +428,38 @@ look (`VehicleLookCompareClientGameTest` shows both). Glass is any partly transp
 splits it out of the texture (painted ones too) and `VehicleGlassLayer` draws only it, translucent. So give glass an
 alpha between 1 and 254, and every other pixel 0 or 255.
 
+**Choose the glass's look in code, not in each texture.** `VehicleGlassTextures.style(id)` gives a vehicle `CLEAR` or
+`TINTED` glass whatever its texture (and every paint job) paints it; `styled(...)` remakes only the glass pixels (clear
+keeps the painted streaks as reflections; tinted is one even smoke), at most 2048 texels across (a full copy of the CH-47's 4096 skin would be 64 MiB). The
+CH-47 has clear glass, its mesh windows included (`VehicleMesh.attach` takes a glass texture), and the FSV-6 dark tint
+(the user, 2026-12-03: its pale glass read as frosted and the CH-47's skin painted its windows near-black). Add a new
+vehicle to `style` when its glass should be either.
+
 **Lit vertex by vertex.** Minecraft lights an entity with one value read at its origin, so a vehicle nosed into a
 hangar was lit wholly as daylight, the half under the roof as bright as the cab in the sun (plain under Photon, whose
 interiors are far darker than vanilla's; 2026-11-26). `VehicleVertexLight` gives each vertex of the model and its glass
 the sky light of the block it is in (a vertex inside a solid block takes the brightest open block round it); block
-light stays the renderer's own unless the vertex's block is brighter, so the FSV-6's room lamp and LambDynamicLights
-still light the whole vehicle. A layer that draws the model again with `passInfo.packedLight()` should take its buffer
-and light from `VehicleVertexLight.begin(...)` the same way (and call `end()` after); only the main pass, which draws the
-whole model, calls `endWholeModel()`.
+light stays the renderer's own unless the vertex's block is brighter, so LambDynamicLights still lights the whole
+vehicle. A layer that draws the model again with `passInfo.packedLight()` should take its buffer and light from
+`VehicleVertexLight.begin(...)` the same way (and call `end()` after); only the main pass, which draws the whole model,
+calls `endWholeModel()`.
+
+**Read a vertex's light off its face, not at it.** Vertices come relative to the camera, so a vertex on a block's edge
+lands a hair either side of it as the camera moves. A vehicle standing on the grid (the FSV-6 deployed, its walls on
+block edges) read the block inside and outside by turns and flickered as the player walked round it (2026-12-03).
+`VehicleVertexLight` looks a vertex's light up `NORMAL_OFFSET` out along its face's normal and takes a coordinate
+within `SNAP` of an edge as on it. Any new per-vertex world lookup must do the same.
+
+**A walk-in cabin has one lamp, lit like a torch (2026-12-03).** The CH-47's three dome lamps and the FSV-6's lantern each
+drew a bright dot and an additive wash, which Photon cut off in hard-edged pools (the user: "a singular source ... should
+naturally spread outwards like a torch"). Now a cabin's lamp is real light: `AircraftLights.interiorLamp` gives its place,
+its level (13 for the CH-47's dome lamp, the room cells' 11 for the FSV-6's lantern) and the cabin's box (`cabinBox`, the
+walls' inner faces), and `VehicleVertexLight` raises every vertex inside the box to the lamp's level less one per block,
+in sixteenths of a level so it fades smoothly. Near the camera the main pass cuts the cabin's long flat faces into half-block
+cells, or a ceiling whose corners are all as far from the lamp would be lit evenly. Nothing outside the box takes it, so
+the hull's outside stays dark. Blocks aboard take it too (`CabinBlockEffects.light`, the FSV-6's fittings), and the lamp
+itself is drawn at full light. A new walk-in vehicle: add its box to `cabinBox` and its lamp to `interiorLamp`; don't
+draw a wash.
 
 **Draw only what can be seen (2026-11-26).** Measured in the pack client with the ArmourTest fleet in view on an RTX
 3080 at 1440p: 161 fps with no vehicles near, 52 with about twenty in view under Photon (13 ms a frame; Photon's entity
@@ -450,6 +478,24 @@ nothing on screen (`VehicleDrawCulling`; `/jegcull on|off` in the dev client for
   sphere at the pivot out to its farthest vertex holds it however it is posed, and a light farther than its radius plus
   three of the sphere's radii can't reach any of its faces. `/jegcull check` draws those cubes anyway and counts any
   that come out lit (none of 155,682 on the deployed FSV-6).
+- The lamp spill is cached per vehicle (`VehicleLightsLayer.SpillCache`, 2026-12-03). A player's base with the FSV-6
+  and the CH-47 parked lit had the pass at a quarter of the render thread's work, every face's light worked out again
+  each frame although none of it changed. Each face (in draw order) keeps its corners and the lights in reach of it in
+  the model's own frame, so the hull of a parked or driven vehicle and its lamps don't move there. Its light is
+  reused while those stay within 2 mm and the lights' colour, strength, reach and wrap don't change; a turning part
+  (rotor, wheel, door) or a flickering light works out only the faces it touches. Positions and texture coordinates
+  are always fresh. The cache alone took only about a quarter off: most of the pass was writing vertices (Iris adds
+  data to each). So when a flat face's light is worked out, its cells are merged where the light changes evenly:
+  a block of cells becomes one quad when the light the GPU spreads over it (linearly on each triangle) is within
+  3/255 of every grid point inside, otherwise it is halved, down to single cells. The merge is cached with the light.
+  The spill now ends at 48 blocks (it was 128), takes cells twice as large past 16 blocks and four times past 32,
+  and isn't drawn in a shader pack's shadow pass. `/jegcull` switches the cache with the rest
+  (`VehicleDrawCulling.spillCache`); `/jegcull check` runs without it. Measured on a parked CH-47 at night from 9 blocks
+  (pack client, Photon): spill pass 3.0 ms a frame and 20,100 quads without, 0.5 ms and 2,500 quads with; 95 to 117 fps.
+  `SpillCacheClientGameTest` pins it: at least 90% of the faces from the cache (100% measured), the picture the same
+  with the cache off (exact without shaders), nothing drawn at 60 blocks, and shots at 12, 24 and 40 blocks to look
+  at. A new light kind needs nothing extra, as long as its `spills` entry is the same from frame to frame while the
+  light is steady.
 - GeckoLib turns every cube about Z, Y and X on every draw, a matrix multiply each, even at zero angle: 69% of the
   vehicle models' per-cube turns are zero (96% of the FSV-6's). `GeoCubeRotationMixin` leaves the zero ones out; the
   matrices come out the same, for every GeckoLib model in the game, not only vehicles.
@@ -1020,7 +1066,8 @@ needs nothing extra; check its gunner in F5 (`Mi28GunnerAimClientGameTest` third
 
 ### Light from lamps on long faces
 
-A vehicle's lamps light it by drawing it again, washed, with the light worked out at each face's corners. A long
+A vehicle's outside lamps light it by drawing it again, washed, with the light worked out at each face's corners (a cabin's
+lamp lights it through its light values instead: see "A walk-in cabin has one lamp"). A long
 face (a cable run, a ceiling panel) then carries one end's colour all along it (neon green lines from a green jump
 light) or, with every corner out of a lamp's reach, stays black round it. `VehicleLightsLayer` lights such faces near a
 lamp cell by cell (0.4 m), laying the cells on the two triangles the face is drawn as: a bilinear patch on a face that
@@ -1419,6 +1466,22 @@ loudness. Prepare every asset through `design/ground-vehicles/presence.py`:
 Older assets across the fleet are likely to share the fault (sub-heavy, peak-normalised); measure one with
 `presence.check` before touching it.
 
+### Behind the listener: check the device, not only the sound (2026-12-03)
+
+The user on yftm: a vehicle radio was "much quieter" when they faced away from it. Every dev run measured level, but
+the user's own client was running OpenAL in **7.1 surround on stereo headphones** with HRTF refused (status 5,
+"unsupported format"). That happened at every launch and engine restart, while the same OpenAL build opened the same
+device as stereo HRTF outside the game. Sounds behind went to the rear channels and came out 12 dB down.
+`StereoHrtfLibraryMixin` now asks for stereo HRTF output whenever Directional Audio is on (guarded by
+`StereoHrtfClientGameTest`); with it, the user's client measured level facing toward and away.
+- **Dev runs hid it:** the play scripts forced `stereo-mode = headphones` in `alsoft.ini`. Test the player's own client
+  when a sound fault won't reproduce.
+- **Read the player's real state:** a temporary client mod (`design/playtest/jegdebug/`)
+  logged `ALC_HRTF_SOFT`, `ALC_HRTF_STATUS_SOFT`, `ALC_OUTPUT_MODE_SOFT` and the source and listener once a second.
+  mcpfabric in the player's instance turned their view, and a WASAPI process-loopback recorder captured the game.
+- **Spot it in a recording:** with HRTF a side source reaches the far ear about 0.9 ms late. No delay, but a left/right
+  difference in the bass, means HRTF is not running.
+
 ### A gearbox for wheeled engines (2026-12-03)
 
 A pickup's engine that only rises with speed sounds like a single long gear. `GroundVehicleSounds` takes `gears` and
@@ -1481,6 +1544,20 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   way disappears: the blast flash's lens streak showed as a one-sided grey bar across the sky (2026-12-02). Wind every
   quad the same way, fade to black as well as to clear, and leave purely decorative glare out under shaders
   (`ShaderPacks.inUse()`). The missile trail glow and the impact markers use the same pass: check them under Photon.
+- **Headlights light the road from the bumper out.** A road vehicle's beam lands as one LambDynamicLights spot, which
+  showed as a round pool floating ahead of it (the user, 2026-12-03). `AircraftLights.addBeamTrail` adds three dimmer
+  lights along the beam between the lens and the landing spot (`BEAM_TRAIL`), so the lit ground starts at the lamps and
+  brightens outward. Aircraft searchlights keep the single spot.
+- **No halo on a lens the glow texture lights.** A tail or reversing lamp drawn with a halo on a lens that already
+  glows (the FSV-6's) read as a ball stuck to the lamp, plain while reversing (2026-12-03): `VehicleLightsLayer` leaves
+  `BRAKE` and `REVERSE` halos out on vehicles with a glow texture. The lit lens and the spill on the bumper show them.
+- **A land vehicle's beacon flashes as its dome.** The FSV-6's glow texture paints its roof beacons' domes solid
+  amber, so they glowed steady, with a halo over each that read as a bulb in a glass cube (2026-12-03).
+  `VehicleGlowLayer` scales the glow of vertices within `DOME_REACH` of each `BEACON` by `AircraftLights.flash`, and
+  `VehicleLightsLayer` gives such a beacon its spill on the roof but no halo. This only applies where the glow texture
+  lights the dome (the FSV-6, the BD-40, whose dome also flashes by day when its other lamps are dark). A beacon with no
+  glow-lit dome (the TOM-6's) keeps its halo, or it would not show at all, and so do aircraft beacons, which show as a
+  point of light from far off.
 - **Only white lamps light the world.** World light has no colour: vanilla's is warm and a shader pack tints all block
   light one colour, so the AH-6's red and green position lights lit the ground yellow-orange under Photon
   (2026-11-26). `AircraftLights.addLampSpots` passes only near-white lamps (`whiteLamp`) to LambDynamicLights; a
@@ -1502,8 +1579,8 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
     Colored Lights only covers placed blocks and held items; real coloured lamps would need a ray-traced lighting mod
     such as Photonics, which isn't in the pack.
   - *Light inside the model.* A walk-in room or cabin is part of the model, not blocks, so the world's light there is
-    the outdoor light at that spot. Interior lamps are drawn and given to the blocks aboard by the vehicle itself
-    (`CabinBlockEffects.light`, the FSV-6's room lamp); keep doing that.
+    the outdoor light at that spot. Its lamp is given to the model and the blocks aboard by the vehicle itself
+    (`AircraftLights.interiorLamp`); keep doing that.
 - **Material maps (LabPBR), not used yet.** Photon reads `_n`/`_s` maps for normals, metal reflections, roughness and
   emission, but only with its Normal Mapping and Specular Mapping options on, which are off by default and off in the
   user's settings. For the pack as set up they would change nothing, and every vehicle texture (and every repaint)
@@ -1547,15 +1624,17 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   1.8 m, and the CH-47 now about its cabin's middle, at the pilot's eye. Every pose (drawing, cabin, seats, lights,
   hitboxes) takes the same height. A big airframe can take less of the kick (`strafeSwayScale`).
   `Ch47FlightFeelClientGameTest` measures the view's wrong-way slide against the Mi-28's.
-- **A cabin's lamps run on the battery.** `Kind.CABIN`, `JUMP_RED` and `JUMP_GREEN` (`AircraftLights.onBattery`)
-  work with the engines off, so people standing in the CH-47 have light. Cabin lamps light only at night. Keep them
-  out of LambDynamicLights: the whole model takes one light level, so a cabin lamp lit the outside of the hull too.
-  Lamps in the texture are dark lenses, and the light set lights them. Formation strips are a night light
-  (`Strip.nightOnly`): by day the CH-47's showed as neon-green bars on the hull.
+- **Lamps are on while someone is aboard or the vehicle runs** (`AircraftLights.lampsOn`: a player riding it or standing
+  in its cabin, or `isPowered`; never on a wreck). The lights layer, the glow texture (`VehicleGlowLayer`, for vehicles
+  with a light set; turrets keep theirs), the beams and the ground light all follow it (the user, 2026-12-03: an empty,
+  parked FSV-6's headlamps glowed at noon, and the CH-47's cabin lamps lit a shut-down aircraft all night). Cabin and jump
+  lights (`AircraftLights.onBattery`) stay out of LambDynamicLights: the hull's outside would take their light. Lamps in
+  the texture are dark lenses, and the light set lights them. Formation strips are a night light (`Strip.nightOnly`): by
+  day the CH-47's showed as neon-green bars on the hull.
 - **Cockpit light is a night light.** `Kind.COCKPIT` spill is drawn additive over the whole model; by day it painted the
   AH-6's windscreen pillar lime, and under Photon it bloomed the Mi-28's frame orange. On aircraft it follows
-  `AircraftLights.nightSwitch` and is cut to `SHADER_COCKPIT_SPILL` under a shader pack (`VehicleLightsLayer`); the
-  FSV-6's room lamp (a closed room) keeps its level. Check every cockpit from the seat at noon and at midnight.
+  `AircraftLights.nightSwitch` and is cut to `SHADER_COCKPIT_SPILL` under a shader pack (`VehicleLightsLayer`). Check
+  every cockpit from the seat at noon and at midnight.
 - **HUD.** Build the vehicle's state panel with `HudPanel` (`vehicle/client/overlay`), never with hand-placed text:
   it is drawn in the information layer, top left, beside every other vehicle's panel (user, 2026-11-17: the HUD must
   be clean, modern and 20% smaller, not cluttered). The look is `HudKit`:

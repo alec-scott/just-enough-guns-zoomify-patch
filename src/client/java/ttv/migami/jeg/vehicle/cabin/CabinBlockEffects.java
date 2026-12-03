@@ -359,28 +359,23 @@ public final class CabinBlockEffects {
 
     /**
      * The light a block aboard is drawn with: the cabin's own (the aircraft's light, which the walls round it have), and
-     * as block light the dome lamps' at night and the light of every block aboard that gives it, a level less a block
-     * away (a block that gives light is lit by its own). A block that glows as it is drawn (magma) is drawn full bright,
+     * as block light the dome lamp's while it is lit (as the cabin's walls are: AircraftLights#interiorLamp) and the light
+     * of every block aboard that gives it, a level less a block away (a block that gives light is lit by its own). A block that glows as it is drawn (magma) is drawn full bright,
      * as placed. The furnace was drawn by the world's light at the cabin (full daylight at midnight under a shader pack)
      * and the chests by the aircraft's alone, so they stood black beside the lamp-lit walls; lamps placed aboard lit
      * nothing (2026-11-26).
      *
-     * @param lamps the dome lamps' positions and reaches in the model's frame (blocks), and how far on they are
+     * @param lamp the cabin's lamp while lit, or null; in the model's frame (blocks), as {@code drawnCentre} is
      */
-    public static int light(int hullLight, Map<BlockPos, BlockState> grid, BlockPos cell, Vec3 drawnCentre, float[][] lamps, float lampLevel) {
+    public static int light(int hullLight, Map<BlockPos, BlockState> grid, BlockPos cell, Vec3 drawnCentre,
+                            @org.jetbrains.annotations.Nullable ttv.migami.jeg.vehicle.client.render.AircraftLights.InteriorLamp lamp) {
         BlockState self = grid.get(cell);
         if (self != null && self.emissiveRendering(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) {
             return LightCoordsUtil.FULL_BRIGHT;
         }
         int block = LightCoordsUtil.block(hullLight);
-        if (lampLevel > 0.0F) {
-            for (float[] lamp : lamps) {
-                double d = drawnCentre.distanceTo(new Vec3(lamp[0], lamp[1], lamp[2]));
-                float reach = 1.0F - (float) (d / lamp[3]);
-                if (reach > 0.0F) {
-                    block = Math.max(block, Math.round(LAMP_LIGHT * lampLevel * reach));
-                }
-            }
+        if (lamp != null) {
+            block = Math.max(block, Math.round(lamp.lightAt((float) drawnCentre.x, (float) drawnCentre.y, (float) drawnCentre.z)));
         }
         for (Map.Entry<BlockPos, BlockState> other : grid.entrySet()) {
             int emission = emission(other.getValue());
@@ -390,9 +385,6 @@ public final class CabinBlockEffects {
         }
         return LightCoordsUtil.pack(Mth.clamp(block, 0, 15), LightCoordsUtil.sky(hullLight));
     }
-
-    /** A dome lamp's light at its lens, as block light. */
-    private static final int LAMP_LIGHT = 13;
 
     /** The blocks aboard that give light, for the light they cast on the cabin round them (cells). */
     public static List<BlockPos> emitters(Map<BlockPos, BlockState> grid) {

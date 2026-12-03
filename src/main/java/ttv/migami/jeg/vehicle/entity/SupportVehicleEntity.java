@@ -800,7 +800,11 @@ public final class SupportVehicleEntity extends VehicleEntity {
         if (Math.abs(along) > 2) along = 0;
         this.travel += (float) along;
         float turn = Mth.wrapDegrees(this.getYRot() - this.yRotO);
-        float steerTarget = Math.abs(along) < 1.0E-3 ? this.landInput().strafeAxis() * 20F : Mth.clamp(turn * 6F, -32F, 32F);
+        // The wheel angle is positive to the left (as the input's strafe axis), so a right turn (yaw rising) going forward
+        // is a negative angle, and backing up the hull swings the other way for the same wheels: the wheels had turned
+        // against the bend while driving (the user's report, 2026-12-03).
+        float steerTarget = Math.abs(along) < 1.0E-3 ? this.landInput().strafeAxis() * 20F
+                : Mth.clamp(-turn * 6F * (float) Math.signum(along), -32F, 32F);
         this.steer += (steerTarget - this.steer) * .2F;
         if (this.engineRunning() && this.tickCount % Math.max(2, 8 - 4 * Math.abs(this.landInput().forwardAxis())) == 0) {
             Vec3 stack = SupportRig.world(this, SupportRig.EXHAUST_TIP.x, SupportRig.EXHAUST_TIP.y, SupportRig.EXHAUST_TIP.z);

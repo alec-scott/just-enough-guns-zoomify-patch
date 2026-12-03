@@ -188,18 +188,19 @@ public final class Ch47Renderer extends AbstractVehicleGeoRenderer<ChinookEntity
         var paint = chinook.paint();
         var skin = paint == null ? SKIN_TEXTURE
                 : ttv.migami.jeg.vehicle.client.resource.VehiclePaintTextures.painted(SKIN_TEXTURE, paint, "ch47");
-        VehicleMesh.get(SKIN_MESH).attach(pass, skin, near);
+        // Its windows clear (the skin paints them near-black; the user, 2026-12-03: "make the glass clear for the chinook").
+        VehicleMesh.get(SKIN_MESH).attach(pass, skin, ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.styled(skin,
+                ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.GlassStyle.CLEAR), near);
         Map<BlockPos, BlockState> grid = CabinClient.grid(chinook.getId());
         if (grid.isEmpty()) {
             return;
         }
         // Every block aboard is drawn as the cabin is (the aircraft's light, faces shaded by their normals) and lit by the
-        // dome lamps and any block aboard that gives light (CabinBlockEffects#light): drawn as moving blocks lit by the world at
+        // dome lamp and any block aboard that gives light (CabinBlockEffects#light): drawn as moving blocks lit by the world at
         // the cabin, a furnace stood in full daylight at midnight under a shader pack, while the chests drawn by the
         // aircraft's light alone stood black beside the lamp-lit walls (the user, 2026-11-25).
-        float[][] lamps = AircraftLights.ch47CabinLamps();
         float partialTick = Mth.clamp(pass.renderState().ageInTicks - chinook.tickCount, 0.0F, 1.0F);
-        float lampLevel = AircraftLights.nightSwitch(partialTick);
+        AircraftLights.InteriorLamp lamp = AircraftLights.interiorLamp(chinook, partialTick);
         pass.model().getBone("cabin").ifPresent(bone -> pass.addPerBoneRender(bone, (info, drawn, out) -> {
             var poseStack = info.poseStack();
             int hullLight = info.packedLight();
@@ -211,7 +212,7 @@ public final class Ch47Renderer extends AbstractVehicleGeoRenderer<ChinookEntity
                 poseStack.translate((float) drawnCorner.x, (float) drawnCorner.y, (float) drawnCorner.z);
                 BlockState state = entry.getValue();
                 int light = ttv.migami.jeg.vehicle.cabin.CabinBlockEffects.light(hullLight, grid, entry.getKey(),
-                        drawnCorner.add(0.5D, 0.5D, 0.5D), lamps, lampLevel);
+                        drawnCorner.add(0.5D, 0.5D, 0.5D), lamp);
                 // Chests, shulker boxes and the enchanting table's book are drawn by their block entity (lids, pages).
                 net.minecraft.world.level.block.entity.BlockEntity entity = ttv.migami.jeg.vehicle.cabin.CabinBlockEffects
                         .blockEntity(chinook.getId(), entry.getKey(), state);
