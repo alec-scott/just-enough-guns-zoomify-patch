@@ -12,14 +12,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.Reference;
+import ttv.migami.jeg.vehicle.client.resource.DefaultVehicleResource;
 import ttv.migami.jeg.vehicle.client.screen.VehicleAssemblingScreen;
+import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The vehicle assembling table shows what each vehicle needs: picking one lists its items with how many are carried, and
@@ -57,6 +61,8 @@ public class VehicleAssemblingScreenClientGameTest implements FabricClientGameTe
             }
             shot(context, "vehicle_assembling_open");
 
+            click(context, "›", failures);
+            context.waitTicks(2);
             click(context, "BMP-2", failures);
             context.waitTicks(2);
             String bmp = context.computeOnClient(mc -> String.valueOf(screen(mc).selectedVehicle()) + " " + screen(mc).canAssemble());
@@ -69,8 +75,8 @@ public class VehicleAssemblingScreenClientGameTest implements FabricClientGameTe
             click(context, Component.translatable("gui.jeg.vehicle_assembling.category.air").getString(), failures);
             context.waitTicks(2);
             List<String> air = context.computeOnClient(mc -> screen(mc).listedVehicles().stream().map(Identifier::getPath).toList());
-            if (!air.equals(List.of("ah6", "mi28", "tom6", "a10"))) {
-                failures.append("the Air tab should list the AH-6, Mi-28, bush plane and A-10, got ").append(air).append('\n');
+            if (!air.equals(List.of("ah6", "mi28", "ch47", "tom6", "a10"))) {
+                failures.append("the Air tab should list the AH-6, Mi-28, Chinook, bush plane and A-10, got ").append(air).append('\n');
             }
             click(context, "AH-6", failures);
             context.waitTicks(2);
@@ -99,6 +105,8 @@ public class VehicleAssemblingScreenClientGameTest implements FabricClientGameTe
             shot(context, "vehicle_assembling_defences");
 
             click(context, Component.translatable("gui.jeg.vehicle_assembling.filter.all").getString(), failures);
+            context.waitTicks(2);
+            click(context, "›", failures);
             context.waitTicks(2);
             click(context, "BMP-2", failures);
             context.waitTicks(2);
@@ -146,6 +154,27 @@ public class VehicleAssemblingScreenClientGameTest implements FabricClientGameTe
                 context.waitTicks(3);
                 shot(context, "vehicle_assembling_model_" + id.getPath());
             }
+
+            // Info tab: lists each vehicle's ammo items (and Unarmed for unarmed vehicles).
+            click(context, Component.translatable("gui.jeg.vehicle_assembling.tab.info").getString(), failures);
+            context.waitTicks(2);
+            for (var checkEntry : List.of(
+                    Map.entry("bmp2", List.of("autocannon_shell", "rifle_ammo", "medium_anti_ground_missile")),
+                    Map.entry("mk42", List.of("shell_5in_he", "shell_5in_ap", "shell_5in_cm", "shell_5in_gs")),
+                    Map.entry("a10", List.of("rifle_ammo", "medium_anti_ground_missile", "large_anti_ground_missile")),
+                    Map.entry("truck", List.<String>of()))) {
+                Identifier vid = Reference.id(checkEntry.getKey());
+                context.runOnClient(mc -> screen(mc).show(vid));
+                context.waitTicks(2);
+                List<String> got = context.computeOnClient(mc -> screen(mc).infoAmmoItems(vid).stream().map(Identifier::getPath).toList());
+                if (!got.equals(checkEntry.getValue())) {
+                    failures.append("info tab ammo for ").append(checkEntry.getKey()).append(": expected ")
+                            .append(checkEntry.getValue()).append(", got ").append(got).append('\n');
+                }
+                shot(context, "vehicle_assembling_info_" + checkEntry.getKey());
+            }
+            click(context, Component.translatable("gui.jeg.vehicle_assembling.tab.build").getString(), failures);
+            context.waitTicks(2);
             int scale = context.computeOnClient(mc -> mc.options.guiScale().get());
             for (int gui : new int[]{2, 3, 4}) {
                 context.runOnClient(mc -> {
@@ -159,17 +188,71 @@ public class VehicleAssemblingScreenClientGameTest implements FabricClientGameTe
             context.runOnClient(mc -> {
                 mc.options.guiScale().set(scale);
                 mc.resizeGui();
+                mc.player.closeContainer();
             });
-            context.runOnClient(mc -> mc.setScreen(null));
+            server.runCommand("tp @a 320 -60 0");
+            context.waitTicks(10);
+            world.getClientLevel().waitForChunksRender();
+            server.runCommand("setblock 322 -60 0 jeg:vehicle_assembling_table");
+            server.runOnServer(s -> {
+                ServerPlayer player = s.getPlayerList().getPlayers().get(0);
+                player.openMenu((MenuProvider) s.overworld().getBlockEntity(new BlockPos(322, -60, 0)));
+            });
+            context.waitTicks(10);
+            context.runOnClient(VehicleAssemblingScreenClientGameTest::checkDistantPickupPreview);
+            shot(context, "vehicle_assembling_distant_pickup");
+            context.runOnClient(mc -> mc.player.closeContainer());
         }
         if (failures.length() > 0) {
             throw new AssertionError(failures.toString());
         }
     }
 
+    private static void checkDistantPickupPreview(Minecraft mc) {
+        Identifier pickup = Reference.id("pickup");
+        screen(mc).show(pickup);
+        VehicleEntity preview;
+        try {
+            var method = VehicleAssemblingScreen.class.getDeclaredMethod("preview", Identifier.class);
+            method.setAccessible(true);
+            preview = (VehicleEntity) method.invoke(screen(mc), pickup);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("could not read the screen's pickup preview", e);
+        }
+        if (preview == null || mc.player.distanceTo(preview) <= 100.0F) {
+            throw new AssertionError("expected a pickup preview more than 100 blocks from the player");
+        }
+        Identifier fullModel = Reference.id("entity/vehicle/pickup");
+        Identifier previewModel = DefaultVehicleResource.model(preview);
+        if (!fullModel.equals(previewModel)) {
+            throw new AssertionError("the distant pickup preview should use " + fullModel + ", got " + previewModel);
+        }
+
+        if (!(preview.getType().create(mc.level, EntitySpawnReason.LOAD) instanceof VehicleEntity pickupEntity)) {
+            throw new AssertionError("could not create an ordinary pickup for the LOD comparison");
+        }
+        int[] distances = {0, 64, 128};
+        List<Identifier> models = List.of(fullModel, Reference.id("entity/vehicle/lod/pickup_lod1"),
+                Reference.id("entity/vehicle/lod/pickup_lod2"));
+        for (int i = 0; i < distances.length; i++) {
+            int distance = distances[i];
+            pickupEntity.snapTo(mc.player.getX() + distance, mc.player.getY(), mc.player.getZ(), 0.0F, 0.0F);
+            Identifier worldModel = DefaultVehicleResource.model(pickupEntity);
+            if (!models.get(i).equals(worldModel)) {
+                throw new AssertionError("an ordinary pickup at " + distance + " blocks should use " + models.get(i)
+                        + ", got " + worldModel);
+            }
+        }
+        LOGGER.info("vehicle assembling: distant pickup preview uses {}; ordinary pickup uses {} at 0, 64 and 128 blocks",
+                previewModel, models);
+    }
+
     /** A screenshot without the recipe and advancement toasts the items given at the start pop up over the panel. */
     private static void shot(ClientGameTestContext context, String name) {
-        context.runOnClient(mc -> mc.getToastManager().clear());
+        context.runOnClient(mc -> {
+            mc.getToastManager().clear();
+            mc.gui.getChat().clearMessages(true);
+        });
         context.waitTick();
         context.takeScreenshot(name);
     }

@@ -21,6 +21,13 @@ public final class DefaultVehicleResource {
     private static final String FALLBACK = "generic_vehicle";
     private static final double LOD_1_DISTANCE = 32.0D;
     private static final double LOD_2_DISTANCE = 96.0D;
+    /** Client-only stand-ins shown on a screen (the assembling table's preview): always drawn with the full model. */
+    private static final java.util.Set<VehicleEntity> PREVIEWS = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    public static void markPreview(VehicleEntity vehicle) {
+        PREVIEWS.add(vehicle);
+    }
     private static final Identifier FALLBACK_MODEL = Reference.id(MODEL_ROOT + FALLBACK);
     private static final Identifier FALLBACK_ANIMATION = Reference.id(ANIMATION_ROOT + FALLBACK);
     private static final Identifier FALLBACK_TEXTURE = Identifier.withDefaultNamespace("textures/block/iron_block.png");
@@ -126,7 +133,7 @@ public final class DefaultVehicleResource {
     }
 
     private static int lodLevel(VehicleEntity vehicle) {
-        if (Minecraft.getInstance().player == null) {
+        if (Minecraft.getInstance().player == null || PREVIEWS.contains(vehicle)) {
             return 0;
         }
         double distance = Minecraft.getInstance().player.distanceTo(vehicle);

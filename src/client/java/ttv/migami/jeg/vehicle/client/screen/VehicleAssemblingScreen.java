@@ -57,6 +57,11 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     private static final Component MISSING = Component.translatable("gui.jeg.vehicle_assembling.missing");
     private static final Component NONE = Component.translatable("gui.jeg.vehicle_assembling.none");
     private static final Component DRAG = Component.translatable("gui.jeg.vehicle_assembling.drag");
+    private static final Component TAB_BUILD = Component.translatable("gui.jeg.vehicle_assembling.tab.build");
+    private static final Component TAB_INFO = Component.translatable("gui.jeg.vehicle_assembling.tab.info");
+    private static final Component INFO_NO_WEAPONS = Component.translatable("gui.jeg.vehicle_assembling.info.no_weapons");
+    private static final Component INFO_CRAFTED_AT = Component.translatable("gui.jeg.vehicle_assembling.info.crafted_at");
+    private static final Component INFO_CRAFTED_TOOLTIP = Component.translatable("gui.jeg.vehicle_assembling.info.crafted_tooltip");
 
     private static final int CARD = 0xF2151A1F, CARD_EDGE = 0xFF2B323A, WELL_RIM = 0xFF262D35, WELL = 0xFF101418;
     private static final int STAGE = 0xFF0C0F12, STAGE_FLOOR = 0xFF1B2228;
@@ -78,6 +83,7 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     /** The vehicle card: the turning model, its name, what it takes and Assemble. */
     private static final int CARD_X = 180, CARD_W = 136, CARD_TOP = 35, CARD_BOTTOM = 236;
     private static final int STAGE_X = CARD_X + 4, STAGE_Y = CARD_TOP + 5, STAGE_W = CARD_W - 8, STAGE_H = 76;
+    private static final int INFO_TABS_Y = STAGE_Y + STAGE_H + 3, INFO_TAB_H = 12;
     private static final int ASSEMBLE_Y = CARD_BOTTOM - 19, ASSEMBLE_H = 15, ASSEMBLE_W = CARD_W - 8;
     /** Degrees the model turns a second on its own, and per GUI pixel dragged. */
     private static final float SPIN_RATE = 24.0F, DRAG_RATE = 1.4F;
@@ -93,6 +99,9 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     private Identifier selectedId;
     @Nullable
     private Button assembleButton;
+    @Nullable
+    private Flat buildTabButton, infoTabButton;
+    private boolean infoTab;
     /** Client-only stand-ins drawn in the preview, one per vehicle shown, never added to the world. */
     private final Map<Identifier, VehicleEntity> previews = new HashMap<>();
     private float spin = 210.0F;
@@ -116,6 +125,12 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
         this.addFilterButtons();
         this.addRecipeButtons();
         this.addPageButtons();
+        int tabGap = 3;
+        int tabW = (CARD_W - 12 - tabGap) / 2;
+        int tabX = this.leftPos + CARD_X + 6;
+        int tabY = this.topPos + INFO_TABS_Y;
+        this.buildTabButton = this.addRenderableWidget(new Flat(tabX, tabY, tabW, INFO_TAB_H, TAB_BUILD, Style.TAB, b -> this.setInfoTab(false)));
+        this.infoTabButton = this.addRenderableWidget(new Flat(tabX + tabW + tabGap, tabY, tabW, INFO_TAB_H, TAB_INFO, Style.TAB, b -> this.setInfoTab(true)));
         this.assembleButton = this.addRenderableWidget(new Flat(this.leftPos + CARD_X + 4, this.topPos + ASSEMBLE_Y, ASSEMBLE_W, ASSEMBLE_H,
                 ASSEMBLE, Style.PRIMARY, button -> {
                     VehicleAssemblyRecipe recipe = this.selected();
@@ -140,11 +155,23 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     }
 
     private void updateAssembleButton() {
-        if (this.assembleButton != null) {
-            VehicleAssemblyRecipe recipe = this.selected();
-            this.assembleButton.active = recipe != null && this.hasCost(recipe);
-            this.assembleButton.visible = recipe != null;
+        VehicleAssemblyRecipe recipe = this.selected();
+        boolean hasRecipe = recipe != null;
+        if (this.buildTabButton != null && this.infoTabButton != null) {
+            this.buildTabButton.visible = hasRecipe;
+            this.infoTabButton.visible = hasRecipe;
+            this.buildTabButton.on = !this.infoTab;
+            this.infoTabButton.on = this.infoTab;
         }
+        if (this.assembleButton != null) {
+            this.assembleButton.active = hasRecipe && this.hasCost(recipe);
+            this.assembleButton.visible = hasRecipe && !this.infoTab;
+        }
+    }
+
+    public void setInfoTab(boolean info) {
+        this.infoTab = info;
+        this.updateAssembleButton();
     }
 
     /** One tab per category the table has something in; the one shown is lit. */
@@ -256,7 +283,7 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     /** The order within each category: light to heavy, utility last. */
     private static final List<String> ORDER = List.of(
             "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow",
-            "lav150", "lav25", "bmp2", "yx100", "plz05", "truck", "bulldozer",
+            "lav150", "lav25", "lavad", "bmp2", "yx100", "plz05", "truck", "bulldozer",
             "ah6", "mi28", "ch47", "tom6", "a10",
             "speedboat",
             "type63", "howitzer", "mk42", "bl132",
@@ -389,6 +416,7 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
                 EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(VehicleDataManager.get(vehicleId).defaults().entityType()));
                 if (type.create(mc.level, EntitySpawnReason.LOAD) instanceof VehicleEntity made) {
                     made.snapTo(0.0D, 0.0D, 0.0D, 0.0F, 0.0F);
+                    ttv.migami.jeg.vehicle.client.resource.DefaultVehicleResource.markPreview(made);
                     made.yRotO = 0.0F;
                     made.xRotO = 0.0F;
                     vehicle = made;
@@ -435,22 +463,22 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
         return mouseX >= x0 && mouseX < x0 + STAGE_W && mouseY >= y0 && mouseY < y0 + STAGE_H;
     }
 
-    /** Under the model: the vehicle's full name, its kind and whether it can be built, then each item it takes. */
+    /** Under the model: the Build/Info tabs, the vehicle's name, then either its recipe or its seats/HP/ammo info. */
     private void drawDetails(GuiGraphicsExtractor guiGraphics, VehicleAssemblyRecipe recipe, int mouseX, int mouseY) {
         int left = this.leftPos + CARD_X + 6;
         int right = this.leftPos + CARD_X + CARD_W - 6;
         int centre = this.leftPos + CARD_X + CARD_W / 2;
-        int top = this.topPos + STAGE_Y + STAGE_H + 4;
-        List<FormattedCharSequence> name = this.font.split(HudKit.hud(vehicleName(recipe.resultVehicle())), right - left);
-        if (name.size() > 2) {
-            name = name.subList(0, 2);
-        }
-        for (FormattedCharSequence line : name) {
-            guiGraphics.text(this.font, line, centre - this.font.width(line) / 2, top, HudKit.TEXT, false);
-            top += 10;
-        }
+        int top = this.topPos + INFO_TABS_Y + INFO_TAB_H + 3;
+        String fittedName = this.fitText(vehicleName(recipe.resultVehicle()).getString(), right - left);
+        HudKit.centred(guiGraphics, this.font, Component.literal(fittedName), centre, top, HudKit.TEXT);
+        top += 10;
         guiGraphics.fill(left, top + 1, right, top + 2, HudKit.DIVIDER);
         top += 4;
+
+        if (this.infoTab) {
+            this.drawInfo(guiGraphics, recipe.resultVehicle(), left, right, top, mouseX, mouseY);
+            return;
+        }
 
         Player player = this.minecraft == null ? null : this.minecraft.player;
         int rows = recipe.ingredients().size();
@@ -466,20 +494,94 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
             Component count = Component.literal(Math.min(have, 9999) + "/" + ingredient.count());
             HudKit.text(guiGraphics, this.font, count, left + 20, textY, enough ? HudKit.OK : HudKit.BAD);
             int nameX = left + 20 + HudKit.width(this.font, count) + 5;
-            String itemName = item.getName(stack).getString();
-            int room = right - nameX;
-            if (HudKit.width(this.font, Component.literal(itemName)) > room) {
-                while (!itemName.isEmpty() && HudKit.width(this.font, Component.literal(itemName + "…")) > room) {
-                    itemName = itemName.substring(0, itemName.length() - 1);
-                }
-                itemName = itemName.stripTrailing() + "…";
-            }
-            HudKit.text(guiGraphics, this.font, itemName, nameX, textY, HudKit.TEXT);
+            HudKit.text(guiGraphics, this.font, this.fitText(item.getName(stack).getString(), right - nameX), nameX, textY, HudKit.TEXT);
             if (mouseX >= left && mouseX < right && mouseY >= rowY && mouseY < rowY + step) {
                 guiGraphics.setTooltipForNextFrame(this.font, stack, mouseX, mouseY);
             }
             rowY += step;
         }
+    }
+
+    private void drawInfo(GuiGraphicsExtractor guiGraphics, Identifier vehicleId, int left, int right, int top, int mouseX, int mouseY) {
+        var data = VehicleDataManager.get(vehicleId).defaults();
+        int seats = data.seats().size();
+        Component seatLabel = seats == 1
+                ? Component.translatable("gui.jeg.vehicle_assembling.info.seat_one")
+                : Component.translatable("gui.jeg.vehicle_assembling.info.seats", seats);
+        Component healthLabel = Component.translatable("gui.jeg.vehicle_assembling.info.health", Math.round(data.maxHealth()));
+        HudKit.icon(guiGraphics, HudKit.ICON_SEAT, left, top, HudKit.MUTED);
+        HudKit.text(guiGraphics, this.font, seatLabel, left + 10, top + 1, HudKit.MUTED);
+        // Leave room for the Inventory Profiles Next button on the card's right edge.
+        int hpRight = right - 12;
+        int hpWidth = HudKit.width(this.font, healthLabel);
+        HudKit.icon(guiGraphics, HudKit.ICON_HULL, hpRight - hpWidth - 10, top, HudKit.MUTED);
+        HudKit.rightAligned(guiGraphics, this.font, healthLabel, hpRight, top + 1, HudKit.MUTED);
+        top += 11;
+        guiGraphics.fill(left, top, right, top + 1, HudKit.DIVIDER);
+        top += 3;
+
+        List<AmmoEntry> entries = ammoEntries(vehicleId);
+        if (entries.isEmpty()) {
+            HudKit.text(guiGraphics, this.font, INFO_NO_WEAPONS, left, top + 2, HudKit.MUTED);
+            return;
+        }
+        int bottom = this.topPos + CARD_BOTTOM - 5;
+        int step = Mth.clamp((bottom - top) / entries.size(), 15, 19);
+        int rowY = top;
+        for (AmmoEntry entry : entries) {
+            Item item = BuiltInRegistries.ITEM.getValue(entry.ammoId());
+            ItemStack stack = new ItemStack(item);
+            guiGraphics.item(stack, left, rowY);
+            int textX = left + 20;
+            int room = right - textX;
+            if (step >= 17) {
+                HudKit.text(guiGraphics, this.font, this.fitText(item.getName(stack).getString(), room), textX, rowY + 1, HudKit.TEXT);
+                HudKit.text(guiGraphics, this.font, this.fitText(INFO_CRAFTED_AT.getString(), room), textX, rowY + 9, HudKit.MUTED);
+            } else {
+                HudKit.text(guiGraphics, this.font, this.fitText(item.getName(stack).getString(), room), textX, rowY + 5, HudKit.TEXT);
+            }
+            if (mouseX >= left && mouseX < right && mouseY >= rowY && mouseY < rowY + step) {
+                List<Component> tooltip = new ArrayList<>();
+                tooltip.add(item.getName(stack));
+                for (Identifier weaponId : entry.weapons()) {
+                    tooltip.add(Component.translatable("item." + weaponId.getNamespace() + "." + weaponId.getPath())
+                            .withStyle(net.minecraft.ChatFormatting.GRAY));
+                }
+                tooltip.add(INFO_CRAFTED_TOOLTIP.copy().withStyle(net.minecraft.ChatFormatting.GOLD));
+                guiGraphics.setComponentTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
+            }
+            rowY += step;
+        }
+    }
+
+    private String fitText(String text, int room) {
+        if (room <= 4) {
+            return "";
+        }
+        if (HudKit.width(this.font, Component.literal(text)) <= room) {
+            return text;
+        }
+        while (!text.isEmpty() && HudKit.width(this.font, Component.literal(text + "…")) > room) {
+            text = text.substring(0, text.length() - 1);
+        }
+        return text.stripTrailing() + "…";
+    }
+
+    private record AmmoEntry(Identifier ammoId, List<Identifier> weapons) {}
+
+    private static List<AmmoEntry> ammoEntries(Identifier vehicleId) {
+        Map<Identifier, List<Identifier>> byAmmo = new java.util.LinkedHashMap<>();
+        for (var weapon : VehicleDataManager.get(vehicleId).defaults().weapons()) {
+            byAmmo.computeIfAbsent(weapon.ammoId(), k -> new ArrayList<>()).add(weapon.weaponId());
+        }
+        List<AmmoEntry> entries = new ArrayList<>(byAmmo.size());
+        byAmmo.forEach((ammo, weapons) -> entries.add(new AmmoEntry(ammo, List.copyOf(weapons))));
+        return entries;
+    }
+
+    /** For checks: the ammo item ids listed on the Info tab for {@code vehicleId}. */
+    public List<Identifier> infoAmmoItems(Identifier vehicleId) {
+        return ammoEntries(vehicleId).stream().map(AmmoEntry::ammoId).toList();
     }
 
     /** Recessed wells under the inventory slots, as in the vehicle's hold. */
