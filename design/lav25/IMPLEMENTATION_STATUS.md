@@ -63,6 +63,16 @@ the engine runs through a five-speed box (`GroundVehicleSounds.LAV_8X8`). Played
 output): idling about -33 dBFS, driving -26 to -28, the 25 mm and the coax clearly over both (the coax's burst peaked the mix
 at 0 dBFS before the 3 dB cut).
 
+## Gun elevation and gunner's sight (2026-12-04, found building the LAV-AD)
+
+- The gunner's and commander's `min_pitch`/`max_pitch` were -8 / 60, but they are view pitch (negative is up): the gun rose
+  only 8 degrees and dipped 60. Now -60 / 8 in the data and `refit.py`, so it lays -8 to +60 as built.
+- With the gun able to rise, the gunner's `"transform": "barrel"` camera (behind the trunnion) sank into the turret above
+  about 30 degrees. It is now `"transform": "turret"` at x 0.45, y 0.95, z 0.4: on the turret roof, turning with the turret.
+- `Lav25ClientGameTest` re-run with `-PwithPack`: passes (radius 7.73, 100.1 km/h, swims 10.4 km/h, turret 1.80 / 1.25
+  deg/tick). Played: gunner's view at 60 degrees up (open sky) and level (deck and barrel below the crosshair, nothing in the
+  way); at 20 degrees down the view stops at 8 degrees. Screens in `.team/2026-12-03-lavad/screens/18-21`.
+
 ## Limits (written down)
 
 - **The roof-hatch pintle M240 and the M257 smoke dischargers (2 x 4)** are not built: the vehicle systems have no second gun

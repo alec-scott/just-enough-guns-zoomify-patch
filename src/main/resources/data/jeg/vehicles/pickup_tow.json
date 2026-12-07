@@ -17,7 +17,7 @@
   "seats": [
     {"index": 0, "x": 0.45, "y": -0.25, "z": 0.62, "driver": true, "enclosed": true, "hide_passenger": false, "ban_hand": true, "min_pitch": -50.0, "max_pitch": 50.0, "min_yaw": -110.0, "max_yaw": 110.0},
     {"index": 1, "x": -0.45, "y": -0.25, "z": 0.62, "driver": false, "enclosed": true, "hide_passenger": false, "ban_hand": false, "min_pitch": -50.0, "max_pitch": 50.0, "min_yaw": -110.0, "max_yaw": 110.0},
-    {"index": 2, "x": 0.25, "y": 0.62, "z": -1.7, "driver": false, "enclosed": false, "hide_passenger": false, "ban_hand": true, "min_pitch": -40.0, "max_pitch": 40.0, "min_yaw": -180.0, "max_yaw": 180.0, "sensitivity_x": 0.55, "sensitivity_y": 0.75, "sensitivity_z": 1.0,
+    {"index": 2, "x": 0.25, "y": 0.62, "z": -1.7, "driver": false, "enclosed": false, "hide_passenger": false, "ban_hand": true, "min_pitch": -20.0, "max_pitch": 20.0, "min_yaw": -180.0, "max_yaw": 180.0, "sensitivity_x": 0.55, "sensitivity_y": 0.75, "sensitivity_z": 1.0,
      "zoom_camera": {"x": 0.2, "y": 0.16, "z": 0.1, "use_fixed_camera_pos": true, "transform": "barrel"}}
   ],
   "engine": {"type": "wheel", "acceleration": 0.015, "max_forward_speed": 2.2, "max_reverse_speed": 0.6, "friction": 0.82, "steering_speed": 0.5, "energy_cost_rate": 32},

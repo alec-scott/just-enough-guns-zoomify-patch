@@ -36,7 +36,8 @@ blackout drive lamp, tail, brake and reversing lamps come on with the engine.
 
 ## Not built (limits)
 
-- The roof-hatch pintle M240 and the M257 smoke dischargers (2 x 4 tubes): neither has a system for a land vehicle here.
+- The roof-hatch pintle M240: no system for it on a land vehicle here. The M257 dischargers are not modelled firing; G
+  throws the built-in smoke screen every land vehicle has.
 - The real vehicle's 6V53T has no CC0 recording; its engine is a real heavy diesel (credits in `sounds/vehicle/lav25/`).
 - SBW's TOW box was removed: the real LAV-25 has none (that is the LAV-AT).
 

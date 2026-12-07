@@ -5,7 +5,7 @@
   "front": "-Z in the model, +Z in vehicle data",
   "scale_from_source": 0.73,
   "elevation_degrees": [
-    -7.5,
+    -5.0,
     74.0
   ],
   "turret_origin": [

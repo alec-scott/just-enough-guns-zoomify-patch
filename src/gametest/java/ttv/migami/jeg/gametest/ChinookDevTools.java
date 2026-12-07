@@ -24,6 +24,7 @@ import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.vehicle.cabin.CabinClient;
 import ttv.migami.jeg.vehicle.cabin.CabinMath;
 import ttv.migami.jeg.vehicle.entity.ChinookEntity;
+import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
  * Dev-only (gametest source set, never in the jar): {@code /jegfly <hover|circuit|land|off> [speed] [radius]} flies the
@@ -51,6 +52,30 @@ final class ChinookDevTools {
     }
 
     static void init() {
+        net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) ->
+                dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("jegseatprobe")
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("frames",
+                                com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 5000)).executes(c -> {
+                            traceFrames = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "frames");
+                            return 1;
+                        }))));
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, damage) -> {
+            if (entity instanceof net.minecraft.server.level.ServerPlayer player && player.entityTags().contains("ch47_probe")) {
+                LOG.info("[ch47-damage] t={} player={} type={} direct={} attacker={} damage={} health={} pos={} motion={}",
+                        player.level().getGameTime(), player.getName().getString(), source.typeHolder().getRegisteredName(),
+                        source.getDirectEntity(), source.getEntity(), damage, player.getHealth(),
+                        player.position(), player.getDeltaMovement());
+            }
+            return true;
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for (var player : server.getPlayerList().getPlayers()) {
+                if (player.entityTags().contains("ch47_probe")) {
+                    LOG.info("[ch47-tick] t={} player={} vehicle={} health={} pos={} motion={}", player.level().getGameTime(),
+                            player.getName().getString(), player.getVehicle(), player.getHealth(), player.position(), player.getDeltaMovement());
+                }
+            }
+        });
         // Dev clients have no real session, so a second one can join a world opened to LAN only once it is offline:
         // /jegoffline, then /publish (design/playtest/second_client.py).
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> dispatcher.register(Commands.literal("jegoffline")
@@ -245,9 +270,9 @@ final class ChinookDevTools {
             return;
         }
         traceFrames--;
-        ChinookEntity nearest = null;
+        VehicleEntity nearest = mc.player.getVehicle() instanceof VehicleEntity vehicle ? vehicle : null;
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity instanceof ChinookEntity c && (nearest == null || c.distanceToSqr(mc.player) < nearest.distanceToSqr(mc.player))) {
+            if (nearest == null && entity instanceof ChinookEntity c) {
                 nearest = c;
             }
         }
@@ -257,16 +282,18 @@ final class ChinookDevTools {
         float partialTick = delta.getGameTimeDeltaPartialTick(false);
         org.joml.Matrix4d pose = nearest.localToWorld(partialTick);
         org.joml.Vector3d at = pose.getTranslation(new org.joml.Vector3d());
-        Vec3 camera = mc.gameRenderer.getMainCamera().position();
+        var view = mc.gameRenderer.getMainCamera();
+        Vec3 camera = view.position();
         Vec3 cameraLocal = CabinMath.toLocal(pose, camera);
-        LOG.info("[chinook-trace] t {} p {} pos {} {} {} yaw {} pitch {} roll {} cam {} {} {} camLocal {} {} {} seat {} pilot {} aboard {}",
+        Vec3 lookLocal = CabinMath.toLocal(pose, camera.add(Vec3.directionFromRotation(view.xRot(), view.yRot()))).subtract(cameraLocal);
+        LOG.info("[chinook-trace] t {} p {} pos {} {} {} yaw {} pitch {} roll {} cam {} {} {} camLocal {} {} {} seat {} pilot {} aboard {} lookLocal {}",
                 mc.level.getGameTime(), String.format("%.3f", partialTick),
                 String.format("%.4f", at.x), String.format("%.4f", at.y), String.format("%.4f", at.z),
                 String.format("%.3f", nearest.getViewYRot(partialTick)), String.format("%.3f", nearest.getViewXRot(partialTick)),
-                String.format("%.3f", nearest.roll()),
+                String.format("%.3f", nearest.roll(partialTick)),
                 String.format("%.4f", camera.x), String.format("%.4f", camera.y), String.format("%.4f", camera.z),
                 String.format("%.4f", cameraLocal.x), String.format("%.4f", cameraLocal.y), String.format("%.4f", cameraLocal.z),
-                nearest.seatOf(mc.player), nearest.getControllingPassenger() == mc.player, CabinClient.isAboard());
+                nearest.seatOf(mc.player), nearest.getControllingPassenger() == mc.player, CabinClient.isAboard(), lookLocal);
     }
 
     private static void frame(GuiGraphicsExtractor graphics, DeltaTracker delta) {

@@ -7,9 +7,9 @@
     "C": "minecraft:copper_ingot"
   },
   "pattern": [
-    "I",
-    "T",
-    "C"
+    " I ",
+    "ITI",
+    " C "
   ],
   "result": {
     "id": "jeg:shell_5in_he",

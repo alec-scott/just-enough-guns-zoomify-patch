@@ -28,7 +28,7 @@ import render_geo as R  # noqa: E402
 ID = "bmp2"
 SBW_ID = "bmp_2"
 SCALE = 0.73
-ELEVATION_MIN, ELEVATION_MAX = -7.5, 74.0  # SBW's (view pitch -74..7.5 in the data, which the enemy AI uses)
+ELEVATION_MIN, ELEVATION_MAX = -5.0, 74.0
 LINKS = 50
 
 NAMED = {

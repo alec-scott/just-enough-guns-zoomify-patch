@@ -49,8 +49,8 @@
       "enclosed": true,
       "hide_passenger": true,
       "ban_hand": true,
-      "min_pitch": -8.0,
-      "max_pitch": 60.0,
+      "min_pitch": -60.0,
+      "max_pitch": 8.0,
       "sensitivity_x": 0.55,
       "sensitivity_y": 0.73,
       "sensitivity_z": 1.0
@@ -64,8 +64,8 @@
       "enclosed": true,
       "hide_passenger": true,
       "ban_hand": false,
-      "min_pitch": -8.0,
-      "max_pitch": 60.0,
+      "min_pitch": -60.0,
+      "max_pitch": 8.0,
       "sensitivity_x": 0.55,
       "sensitivity_y": 0.73,
       "sensitivity_z": 1.0

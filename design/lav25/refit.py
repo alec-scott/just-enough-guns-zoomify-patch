@@ -344,10 +344,10 @@ def draft_data(rig, obb, wheel_block):
          "zoom_camera": {"x": 0.62, "y": 0.9, "z": 2.0, "use_fixed_camera_pos": True}},
         # Turret crew ride the turret (turret_riders): the gunner left, the commander right.
         {"index": 1, "x": 0.4, "y": round(turret_y - 0.95, 4), "z": rig["turret_origin"][2] - 0.1, "driver": False, "enclosed": True,
-         "hide_passenger": True, "ban_hand": True, "min_pitch": ELEVATION[0], "max_pitch": ELEVATION[1],
+         "hide_passenger": True, "ban_hand": True, "min_pitch": -ELEVATION[1], "max_pitch": -ELEVATION[0],
          "sensitivity_x": 0.55, "sensitivity_y": 0.73, "sensitivity_z": 1.0},
         {"index": 2, "x": -0.4, "y": round(turret_y - 0.95, 4), "z": rig["turret_origin"][2] - 0.1, "driver": False, "enclosed": True,
-         "hide_passenger": True, "ban_hand": False, "min_pitch": ELEVATION[0], "max_pitch": ELEVATION[1],
+         "hide_passenger": True, "ban_hand": False, "min_pitch": -ELEVATION[1], "max_pitch": -ELEVATION[0],
          "sensitivity_x": 0.55, "sensitivity_y": 0.73, "sensitivity_z": 1.0},
     ]
     # Six dismounts on inward-facing benches along the hull sides, the rear compartment, out the twin rear doors.

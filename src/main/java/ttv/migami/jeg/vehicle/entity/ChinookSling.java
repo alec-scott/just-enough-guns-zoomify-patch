@@ -402,7 +402,8 @@ public final class ChinookSling {
         }
         if (this.partingId >= 0) {
             net.minecraft.world.entity.Entity parted = this.chinook.level().getEntity(this.partingId);
-            if (parted == null || ++this.partingTicks > 100 || !parted.getBoundingBox().intersects(this.chinook.getBoundingBox().inflate(0.5D))) {
+            if (parted == null || ++this.partingTicks > 100
+                    || (this.partingTicks > 15 && !parted.getBoundingBox().intersects(this.chinook.getBoundingBox().inflate(0.5D)))) {
                 this.partingId = -1;
             }
         }

@@ -7,9 +7,9 @@
     "G": "minecraft:gunpowder"
   },
   "pattern": [
-    "I",
-    "T",
-    "G"
+    " I ",
+    "ITI",
+    " G "
   ],
   "result": {
     "id": "jeg:rocket_107mm_he",

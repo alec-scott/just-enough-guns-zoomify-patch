@@ -35,7 +35,7 @@ main gun when alone and a passenger in the gunner's seat takes it over.
   cameras; passengers 3 and 4 get their own cameras (they shared 1's and 2's); `up_step` 1.25; third-person camera
   at 11 blocks; dismounting at the rear doors; entity box 3.4 × 2.4.
 - The muzzle flashes show only while their gun fires (the generic idle left them drawn all the time).
-- The enemy AI keeps its numbers: the turret seat, its pitch limits (−74° to 7.5° view pitch) and the id.
+- The enemy AI uses the same view-pitch limits as the crew (-74 to +5 degrees).
 - `EnemyVehicleRaidClientGameTest` (fleet plan 0.9): an enemy LAV-150 and BMP-2 close in, lay on and fire at a player.
 
 ## Later passes

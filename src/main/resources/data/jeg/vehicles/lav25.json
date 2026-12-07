@@ -51,12 +51,12 @@
       "enclosed": true,
       "hide_passenger": true,
       "ban_hand": true,
-      "min_pitch": -8.0,
-      "max_pitch": 60.0,
+      "min_pitch": -60.0,
+      "max_pitch": 8.0,
       "sensitivity_x": 0.55,
       "sensitivity_y": 0.73,
       "sensitivity_z": 1.0,
-      "zoom_camera": {"x": 0.2, "y": 0.55, "z": -0.5, "use_fixed_camera_pos": true, "transform": "barrel"}
+      "zoom_camera": {"x": 0.45, "y": 0.95, "z": 0.4, "use_fixed_camera_pos": true, "transform": "turret"}
     },
     {
       "index": 2,
@@ -68,8 +68,8 @@
       "enclosed": true,
       "hide_passenger": true,
       "ban_hand": false,
-      "min_pitch": -8.0,
-      "max_pitch": 60.0,
+      "min_pitch": -60.0,
+      "max_pitch": 8.0,
       "sensitivity_x": 0.55,
       "sensitivity_y": 0.73,
       "sensitivity_z": 1.0
