@@ -36,6 +36,8 @@ public final class VehicleWeaponStats {
     private static final Identifier TYPE63_LOAD = Reference.id("vehicle.type63.load");
     private static final Identifier PLZ05_LOAD = Reference.id("vehicle.plz05.load");
     private static final Identifier YX100_LOAD = Reference.id("vehicle.yx100.load");
+    /** A real Stinger-class launch (design/lavad/prepare_audio.py). */
+    private static final Identifier STINGER_LAUNCH = Reference.id("vehicle.lavad.stinger_launch");
 
     private static final Map<Identifier, GunStats> STATS = createStats();
 
@@ -355,6 +357,17 @@ public final class VehicleWeaponStats {
                 Reference.id("vehicle_9m336_missile"),
                 vehicleMissileStats(Reference.id("vehicle_9m336_missile"), MEDIUM_ANTI_AIR_MISSILE, 4, 260, 50, 260.0F)
         );
+        // The LAV-AD's Stingers: two four-round pods, a round every 1.5 s once locked (RESEARCH-GAPS.md 3), the pods
+        // reloaded from the hull's eight in 13 s (SBW's 260 ticks).
+        stats.put(Reference.id("vehicle_fim92_missile"), new GunStats(Reference.id("vehicle_fim92_missile"), MEDIUM_ANTI_AIR_MISSILE,
+                "jeg:magazine", 8, 260, 0, 30, 260.0F, 1.0F, 160, false, true, 0.0F, 1, STINGER_LAUNCH, null, STINGER_LAUNCH,
+                ROCKET_RELOAD_START, ROCKET_RELOAD_LOAD, ROCKET_RELOAD_END, null, null, 0.22F, 0xFF7744, 3.0F));
+        // The LAV-AD's GAU-12/U: five barrels, 1,800 rounds a minute in life; here a round a tick once spun up (1,200, the
+        // most a tick allows; the HPJ-11's and the GAU-8's rate). 385 ready rounds, refilled from the hold in 10 s; M792
+        // HEI-T's red tracer, 30 blocks a tick (1,040-1,100 m/s in life; the HPJ-11's speed), 0.6 degrees of spread.
+        stats.put(Reference.id("vehicle_gau12_cannon"), new GunStats(Reference.id("vehicle_gau12_cannon"), AUTOCANNON_SHELL, "jeg:magazine",
+                385, 200, 0, 1, 12.0F, 30.0F, 90, true, false, 0.6F, 1, null, null, null,
+                null, null, null, null, null, 0.16F, 0xFF5A2A, 2.8F));
         // The Mk42's 5"/54 (design/mk42/BRIEF.md): fires ShellEntity shells (Mk42Entity#fireShell), not bullets, so
         // damage, speed and life here only describe it; the warheads and ballistics are in Mk42Entity. A 20-round
         // loader drum, 30 ticks a shot (40 a minute), 6 s to refill the drum from the hold. Vehicle reloads run at 0.64 of

@@ -18,6 +18,10 @@
       "required": false
     },
     {
+      "id": "jeg:lavad",
+      "required": false
+    },
+    {
       "id": "jeg:speedboat",
       "required": false
     },

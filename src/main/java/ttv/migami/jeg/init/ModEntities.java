@@ -248,6 +248,8 @@ public final class ModEntities {
                     .sized(2.9F, 3.2F).clientTrackingRange(14).updateInterval(1).build(entityKey("bulldozer")));
     public static final DeferredHolder<EntityType<?>, EntityType<ConfiguredVehicleEntity>> LAV150 = configuredVehicle("lav150", 2.6F, 2.6F);
     public static final DeferredHolder<EntityType<?>, EntityType<ConfiguredVehicleEntity>> LAV25 = configuredVehicle("lav25", 2.6F, 2.7F);
+    /** The LAV-AD (design/lavad): the LAV-25's hull with the Blazer air defence turret. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ConfiguredVehicleEntity>> LAVAD = configuredVehicle("lavad", 2.6F, 2.9F);
     /** The speedboat (design/speedboat/rig.json): planing hull, bow gun with its gunner. */
     public static final DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.entity.SpeedboatEntity>> SPEEDBOAT = REGISTER.register("speedboat",
             () -> EntityType.Builder.<ttv.migami.jeg.vehicle.entity.SpeedboatEntity>of(ttv.migami.jeg.vehicle.entity.SpeedboatEntity::new, MobCategory.MISC)

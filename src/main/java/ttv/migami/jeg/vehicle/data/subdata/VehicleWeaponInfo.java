@@ -1,6 +1,8 @@
 package ttv.migami.jeg.vehicle.data.subdata;
 
+import java.util.List;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * @param turretMounted whether the muzzle turns with the vehicle's turret; null keeps the default (unguided weapons and,
@@ -9,7 +11,21 @@ import net.minecraft.resources.Identifier;
  *                      across the vehicle's centre line ({@code "mirror": true} in the muzzle).
  */
 public record VehicleWeaponInfo(Identifier weaponId, Identifier ammoId, int energyCost, boolean guided, int seatIndex, double muzzleX, double muzzleY, double muzzleZ,
-                                Boolean turretMounted, boolean mirrored) {
+                                Boolean turretMounted, boolean mirrored, List<Vec3> tubes) {
+    /**
+     * @param tubes a launcher's tube mouths (vehicle data space at rest, as the muzzle), in firing order; empty for one
+     *              muzzle. A magazine launcher fires the next loaded tube ({@code "tubes"} in the muzzle; the LAV-AD's
+     *              eight Stingers in two pods).
+     */
+    public VehicleWeaponInfo {
+        tubes = tubes == null ? List.of() : List.copyOf(tubes);
+    }
+
+    public VehicleWeaponInfo(Identifier weaponId, Identifier ammoId, int energyCost, boolean guided, int seatIndex, double muzzleX, double muzzleY, double muzzleZ,
+                             Boolean turretMounted, boolean mirrored) {
+        this(weaponId, ammoId, energyCost, guided, seatIndex, muzzleX, muzzleY, muzzleZ, turretMounted, mirrored, List.of());
+    }
+
     public VehicleWeaponInfo(Identifier weaponId, Identifier ammoId, int energyCost, boolean guided, int seatIndex, double muzzleX, double muzzleY, double muzzleZ,
                              Boolean turretMounted) {
         this(weaponId, ammoId, energyCost, guided, seatIndex, muzzleX, muzzleY, muzzleZ, turretMounted, false);

@@ -17,13 +17,15 @@ import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.init.ModSounds;
 import ttv.migami.jeg.vehicle.entity.Hpj11Entity;
+import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
  * The HPJ-11's gun as it is heard (design/hpj11/prepare_audio.py; real CIWS recordings): the barrels spooling up, the
  * firing loop up close (a Phalanx) and from far off (a C-RAM at a distance), mixed on the aircraft distance curve so
  * the gun carries as far as a helicopter's, the burst's ring-out when it stops, and the barrels running down. It
  * replaces the generic vehicle fire loop for the HPJ-11 (FabricClientBootstrap skips it), which faded out by 56 blocks
- * and simply cut off.
+ * and simply cut off. The LAV-AD's GAU-12/U is heard the same way from its own recordings (design/lavad/prepare_audio.py:
+ * "vehicle.lavad.gau12_*").
  */
 public final class CiwsAudio {
     /** How loud the gun is before distance (helicopter guns are 2.5): a 30 mm rotary at thousands of rounds a minute. */
@@ -35,6 +37,27 @@ public final class CiwsAudio {
     private static final ArrayDeque<String> EVENTS = new ArrayDeque<>();
 
     private CiwsAudio() {}
+
+    /** The sound ids' prefix of a vehicle whose rotary gun is heard here, or null for any other vehicle. */
+    public static String soundPrefix(Entity entity) {
+        if (entity instanceof Hpj11Entity) return "vehicle.hpj11.";
+        if (entity instanceof VehicleEntity vehicle && "lavad".equals(vehicle.vehicleDataId().getPath())) return "vehicle.lavad.gau12_";
+        return null;
+    }
+
+    /** The vehicle's firing is heard here, not through the generic vehicle fire loop (the LAV-AD's Stingers are not). */
+    public static boolean ownsFireSound(VehicleEntity vehicle) {
+        return soundPrefix(vehicle) != null && (vehicle instanceof Hpj11Entity || gunFiring(vehicle));
+    }
+
+    /** The rotary gun is the weapon firing (the LAV-AD's Stingers fire from the same vehicle and are not it). */
+    private static boolean gunFiring(VehicleEntity vehicle) {
+        if (!vehicle.isWeaponFiring()) return false;
+        if (vehicle instanceof Hpj11Entity) return true;
+        var weapons = vehicle.vehicleData().defaults().weapons();
+        int slot = vehicle.activeFireWeaponSlot();
+        return slot >= 0 && slot < weapons.size() && VehicleEntity.GAU12_CANNON.equals(weapons.get(slot).weaponId());
+    }
 
     private static final class State {
         Loop near, far;
@@ -52,7 +75,9 @@ public final class CiwsAudio {
         }
         Set<Integer> seen = new HashSet<>();
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Hpj11Entity ciws)) continue;
+            String prefix = soundPrefix(entity);
+            if (prefix == null) continue;
+            VehicleEntity ciws = (VehicleEntity) entity;
             double distance = camera.position().distanceTo(ciws.position());
             if (distance >= AircraftSoundRange.MAX_RANGE) continue;
             seen.add(ciws.getId());
@@ -61,25 +86,25 @@ public final class CiwsAudio {
             float near = volume * AircraftSoundRange.nearShare(distance);
             float far = volume * AircraftSoundRange.distantShare(distance);
 
-            s.sinceFiring = ciws.isWeaponFiring() && !ciws.isWrecked() ? 0 : s.sinceFiring + 1;
+            s.sinceFiring = gunFiring(ciws) && !ciws.isWrecked() ? 0 : s.sinceFiring + 1;
             if (s.sinceFiring <= HOLD_TICKS) {
-                s.near = loop(mc, s.near, ciws, "fire", near);
-                s.far = loop(mc, s.far, ciws, "fire_distant", far);
+                s.near = loop(mc, s.near, ciws, prefix, "fire", near);
+                s.far = loop(mc, s.far, ciws, prefix, "fire_distant", far);
             } else if (s.near != null || s.far != null) {
                 stopLoops(s);
-                oneShot(mc, ciws, "fire_stop", near);
-                oneShot(mc, ciws, "fire_stop_distant", far);
+                oneShot(mc, ciws, prefix, "fire_stop", near);
+                oneShot(mc, ciws, prefix, "fire_stop_distant", far);
             }
 
             // The barrels: a motor winding up from rest, and running down from full speed (heard close by only).
             float spin = ciws.rotaryGunSpin();
             if (spin > 0.05F && s.lastSpin <= 0.05F) {
-                oneShot(mc, ciws, "spin_up", near * 0.9F);
+                oneShot(mc, ciws, prefix, "spin_up", near * 0.9F);
                 s.spinningDown = false;
             } else if (spin > s.lastSpin) {
                 s.spinningDown = false;
             } else if (spin < s.lastSpin && !s.spinningDown && s.lastSpin > 0.5F) {
-                oneShot(mc, ciws, "spin_down", near * 0.9F);
+                oneShot(mc, ciws, prefix, "spin_down", near * 0.9F);
                 s.spinningDown = true;
             }
             s.lastSpin = spin;
@@ -103,17 +128,17 @@ public final class CiwsAudio {
         while (EVENTS.size() > 64) EVENTS.removeFirst();
     }
 
-    private static SoundEvent sound(String name) {
-        var holder = ModSounds.ALL.get(Reference.id("vehicle.hpj11." + name));
+    private static SoundEvent sound(String prefix, String name) {
+        var holder = ModSounds.ALL.get(Reference.id(prefix + name));
         return holder == null ? null : holder.get();
     }
 
-    private static Loop loop(Minecraft mc, Loop current, Hpj11Entity ciws, String name, float volume) {
+    private static Loop loop(Minecraft mc, Loop current, VehicleEntity ciws, String prefix, String name, float volume) {
         if (current != null && !current.isStopped()) {
             current.level = volume;
             return current;
         }
-        SoundEvent sound = sound(name);
+        SoundEvent sound = sound(prefix, name);
         if (sound == null) return null;
         Loop loop = new Loop(ciws, sound, volume);
         event(ciws, name);
@@ -121,8 +146,8 @@ public final class CiwsAudio {
         return loop;
     }
 
-    private static void oneShot(Minecraft mc, Hpj11Entity ciws, String name, float volume) {
-        SoundEvent sound = sound(name);
+    private static void oneShot(Minecraft mc, VehicleEntity ciws, String prefix, String name, float volume) {
+        SoundEvent sound = sound(prefix, name);
         if (sound == null || volume < 0.005F) return;
         event(ciws, name);
         Vec3 at = ciws.position().add(0.0D, 1.5D, 0.0D);
@@ -139,10 +164,10 @@ public final class CiwsAudio {
 
     /** A loop at the mount, its level set from outside each tick (distance is applied by the caller). */
     private static final class Loop extends AbstractTickableSoundInstance {
-        private final Hpj11Entity ciws;
+        private final VehicleEntity ciws;
         float level;
 
-        Loop(Hpj11Entity ciws, SoundEvent sound, float level) {
+        Loop(VehicleEntity ciws, SoundEvent sound, float level) {
             super(sound, SoundSource.PLAYERS, SoundInstance.createUnseededRandom());
             this.ciws = ciws;
             this.level = level;

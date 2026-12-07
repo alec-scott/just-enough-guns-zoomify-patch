@@ -96,6 +96,7 @@ import ttv.migami.jeg.vehicle.client.render.Hpj11Renderer;
 import ttv.migami.jeg.vehicle.client.render.LaserTowerRenderer;
 import ttv.migami.jeg.vehicle.client.render.Lav150Renderer;
 import ttv.migami.jeg.vehicle.client.render.Lav25Renderer;
+import ttv.migami.jeg.vehicle.client.render.LavAdRenderer;
 import ttv.migami.jeg.vehicle.client.render.Mi28Renderer;
 import ttv.migami.jeg.vehicle.client.render.SpeedboatRenderer;
 import ttv.migami.jeg.vehicle.client.render.Tom6Renderer;
@@ -308,6 +309,7 @@ public final class FabricClientBootstrap {
         EntityRendererRegistry.register(ModEntities.TRUCK.get(), ttv.migami.jeg.vehicle.client.render.SupportVehicleRenderer::new);
         EntityRendererRegistry.register(ModEntities.LAV150.get(), Lav150Renderer::new);
         EntityRendererRegistry.register(ModEntities.LAV25.get(), Lav25Renderer::new);
+        EntityRendererRegistry.register(ModEntities.LAVAD.get(), LavAdRenderer::new);
         EntityRendererRegistry.register(ModEntities.PICKUP.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup"));
         EntityRendererRegistry.register(ModEntities.PICKUP_HMG.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_hmg"));
         EntityRendererRegistry.register(ModEntities.PICKUP_ROCKET.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_rocket"));
@@ -577,8 +579,8 @@ public final class FabricClientBootstrap {
         });
         for (Entity entity : minecraft.level.entitiesForRendering()) {
             if (!(entity instanceof VehicleEntity vehicle)
-                    // The HPJ-11's gun has its own near and distant loops (CiwsAudio).
-                    || vehicle instanceof ttv.migami.jeg.vehicle.entity.Hpj11Entity
+                    // The HPJ-11's gun and the LAV-AD's GAU-12 have their own near and distant loops (CiwsAudio).
+                    || ttv.migami.jeg.vehicle.client.audio.CiwsAudio.ownsFireSound(vehicle)
                     || !vehicle.isWeaponFiring()
                     || vehicle.distanceToSqr(player) > fireAudioRangeSqr(vehicle)
                     || VEHICLE_FIRE_SOUNDS.containsKey(vehicle.getId())

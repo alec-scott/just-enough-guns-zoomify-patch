@@ -26,6 +26,7 @@ public final class VehicleAssemblyRecipeManager {
     private static final Set<Identifier> ENABLED_ASSEMBLY_VEHICLES = Set.of(
             Reference.id("lav150"),
             Reference.id("lav25"),
+            Reference.id("lavad"),
             Reference.id("pickup"),
             Reference.id("pickup_hmg"),
             Reference.id("pickup_rocket"),

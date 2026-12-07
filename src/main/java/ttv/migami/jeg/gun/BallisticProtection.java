@@ -103,8 +103,10 @@ public final class BallisticProtection {
             case "vehicle_30mm_cannon_he" -> 3.20F;
             // The HPJ-11's 30 mm (proximity-fuzed): through aircraft and light vehicles, not a tank's front.
             case "vehicle_hpj11_ciws" -> 7.50F;
+            // The LAV-AD's GAU-12/U (25 mm, M792 HEI-T and PGU-20 API): below the HPJ-11's 30 mm.
+            case "vehicle_gau12_cannon" -> 7.00F;
             case "vehicle_70mm_rocket", "vehicle_80mm_rocket" -> 5.50F;
-            case "vehicle_9m336_missile" -> 8.40F;
+            case "vehicle_9m336_missile", "vehicle_fim92_missile" -> 8.40F;
             case "vehicle_bmp2_missile" -> 10.80F;
             case "vehicle_9m120_driver_missile", "vehicle_9m120_passenger_missile" -> 11.80F;
             case "vehicle_kh39_missile", "vehicle_agm65g_missile" -> 13.20F;

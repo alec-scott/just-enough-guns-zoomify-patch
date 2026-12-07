@@ -219,6 +219,10 @@ public final class NetworkHandler {
 
     private static void handleVehicleDismount(VehicleDismountPayload payload, ServerPlayer player) {
         if (player.getVehicle() instanceof VehicleEntity vehicle && vehicle.getId() == payload.vehicleId()) {
+            if (!vehicle.canDismountPlayer(player)) {
+                player.sendOverlayMessage(Component.literal("Exit blocked"));
+                return;
+            }
             vehicle.forgetSeatAssignment(player);
             GunEvents.clearVehicleSeatReturn(player);
             player.stopRiding();

@@ -41,6 +41,7 @@ public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolea
             Map.entry("bmp2", new GroundVehicleSounds(1.0F, 1.7F, true, true, 60)),
             Map.entry("lav150", new GroundVehicleSounds(0.8F, 1.4F, false, true, 22)),
             Map.entry("lav25", LAV_8X8),
+            Map.entry("lavad", LAV_8X8),
             Map.entry("plz05", new GroundVehicleSounds(1.1F, 1.8F, true, true, 20)),
             Map.entry("yx100", new GroundVehicleSounds(1.2F, 2.0F, true, true, 80)),
             // An open helm behind a windscreen: no cab loop.

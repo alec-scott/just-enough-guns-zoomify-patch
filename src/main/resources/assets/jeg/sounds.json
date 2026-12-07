@@ -1840,6 +1840,48 @@
       {"name": "jeg:vehicle/mk42/load_3"}
     ]
   },
+  "vehicle.lavad.gau12_fire": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.gau12",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/gau12_fire"}
+    ]
+  },
+  "vehicle.lavad.gau12_fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.gau12",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/gau12_fire_distant"}
+    ]
+  },
+  "vehicle.lavad.gau12_fire_stop": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.gau12",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/gau12_fire_stop"}
+    ]
+  },
+  "vehicle.lavad.gau12_fire_stop_distant": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.gau12",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/gau12_fire_stop_distant"}
+    ]
+  },
+  "vehicle.lavad.gau12_spin_up": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.gau12_spin",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/gau12_spin_up"}
+    ]
+  },
+  "vehicle.lavad.gau12_spin_down": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.gau12_spin",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/gau12_spin_down"}
+    ]
+  },
+  "vehicle.lavad.stinger_launch": {
+    "subtitle": "subtitle.jeg.vehicle.lavad.stinger_launch",
+    "sounds": [
+      {"name": "jeg:vehicle/lavad/stinger_launch"}
+    ]
+  },
   "vehicle.tow.launch": {
     "subtitle": "subtitle.jeg.vehicle.tow.launch",
     "sounds": [

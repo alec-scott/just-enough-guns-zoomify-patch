@@ -1,0 +1,454 @@
+{
+  "model": "jeg:entity/vehicle/lavad",
+  "source": "Superb Warfare lav_ad, CrawKatt/SuperbWarfareReFabricated@c5189d1 (used with the SBW team's permission)",
+  "units_per_block": 16,
+  "front": "-Z in the model, +Z in vehicle data",
+  "scale_from_source": 0.8,
+  "elevation_degrees": [
+    -8.0,
+    60.0
+  ],
+  "turret_origin": [
+    0.0968,
+    2.0087,
+    -0.9275
+  ],
+  "trunnion": [
+    0.1842,
+    2.3645,
+    -1.1925
+  ],
+  "barrel_offset_from_turret": [
+    0.0874,
+    0.3558,
+    -0.265
+  ],
+  "gatling_muzzle_rest": [
+    0.1375,
+    2.415,
+    0.386
+  ],
+  "gatling_axis_px": [
+    2.2716,
+    38.468,
+    16.58
+  ],
+  "stinger_tubes_rest": [
+    [
+      0.2456,
+      3.0019,
+      -0.1241
+    ],
+    [
+      0.0379,
+      3.0019,
+      -0.1241
+    ],
+    [
+      0.2456,
+      2.7644,
+      -0.1241
+    ],
+    [
+      0.0379,
+      2.7644,
+      -0.1241
+    ],
+    [
+      -1.0294,
+      2.9749,
+      -0.1241
+    ],
+    [
+      -1.2371,
+      2.9749,
+      -0.1241
+    ],
+    [
+      -1.0294,
+      2.7374,
+      -0.1241
+    ],
+    [
+      -1.2371,
+      2.7374,
+      -0.1241
+    ]
+  ],
+  "wheels": {
+    "wheel_front_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        1.7768
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_front2_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        0.6843
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear2_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        -0.6982
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear_left": {
+      "centre": [
+        1.0954,
+        0.498,
+        -1.7557
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_front_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        1.7768
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_front2_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        0.6843
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear2_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        -0.6982
+      ],
+      "radius_px": 7.822
+    },
+    "wheel_rear_right": {
+      "centre": [
+        -1.0954,
+        0.498,
+        -1.7557
+      ],
+      "radius_px": 7.822
+    }
+  },
+  "wheel_block": {
+    "roll": [
+      {
+        "bones": [
+          "wheel_front_left",
+          "wheel_front2_left",
+          "wheel_rear2_left",
+          "wheel_rear_left",
+          "wheel_front_right",
+          "wheel_front2_right",
+          "wheel_rear2_right",
+          "wheel_rear_right"
+        ],
+        "radius": 7.822
+      }
+    ],
+    "steer": [
+      "wheel_front_left",
+      "wheel_front2_left",
+      "wheel_front_right",
+      "wheel_front2_right"
+    ],
+    "wheelbase": 3.0037,
+    "steer_ratio": {
+      "wheel_front_left": 1.0,
+      "wheel_front2_left": 0.6363,
+      "wheel_front_right": 1.0,
+      "wheel_front2_right": 0.6363
+    }
+  },
+  "steer_pivot_z": -1.2269,
+  "steer_wheelbase": {
+    "wheel_front_left": 3.0037,
+    "wheel_front2_left": 1.9112,
+    "wheel_front_right": 3.0037,
+    "wheel_front2_right": 1.9112
+  },
+  "rear_door_hinges": {
+    "left": [
+      -0.0,
+      0.7503,
+      -2.6753
+    ],
+    "right": [
+      -0.0,
+      0.7503,
+      -2.6753
+    ]
+  },
+  "model_bounds": [
+    [
+      -1.3409,
+      0.0091,
+      -2.9994
+    ],
+    [
+      1.3589,
+      4.6612,
+      3.4029
+    ]
+  ],
+  "hull_bounds": [
+    [
+      -1.2569,
+      0.5921,
+      -2.9895
+    ],
+    [
+      1.3161,
+      2.0312,
+      3.4029
+    ]
+  ],
+  "turret_bounds": [
+    [
+      -1.0305,
+      1.8044,
+      -2.0056
+    ],
+    [
+      1.3589,
+      3.3237,
+      -0.0132
+    ]
+  ],
+  "hitbox": [
+    {
+      "part": "body",
+      "covers": "lower hull",
+      "x": 0.0,
+      "y": 1.2578,
+      "z": 0.2018,
+      "half_width": 1.2569,
+      "half_height": 0.6657,
+      "half_depth": 3.2011
+    },
+    {
+      "part": "body",
+      "covers": "upper hull",
+      "x": 0.0,
+      "y": 1.6093,
+      "z": 0.203,
+      "half_width": 1.3161,
+      "half_height": 0.422,
+      "half_depth": 3.1925
+    },
+    {
+      "part": "main_engine",
+      "covers": "engine, front right",
+      "x": -0.6581,
+      "y": 1.4218,
+      "z": 2.4378,
+      "half_width": 0.6581,
+      "half_height": 0.2345,
+      "half_depth": 0.9578
+    },
+    {
+      "part": "wheel_left",
+      "covers": "left wheels",
+      "x": 1.0954,
+      "y": 0.498,
+      "z": 0.0105,
+      "half_width": 0.1574,
+      "half_height": 0.4889,
+      "half_depth": 2.2551
+    },
+    {
+      "part": "wheel_right",
+      "covers": "right wheels",
+      "x": -1.0954,
+      "y": 0.498,
+      "z": 0.0105,
+      "half_width": 0.1574,
+      "half_height": 0.4889,
+      "half_depth": 2.2551
+    },
+    {
+      "part": "turret",
+      "covers": "turret",
+      "x": 0.1642,
+      "y": 2.5641,
+      "z": -1.0094,
+      "half_width": 1.1947,
+      "half_height": 0.7597,
+      "half_depth": 0.9962,
+      "follows": "turret"
+    },
+    {
+      "part": "turret",
+      "covers": "left pod and gun",
+      "x": 0.177,
+      "y": 2.6981,
+      "z": -0.6723,
+      "half_width": 0.2429,
+      "half_height": 0.4225,
+      "half_depth": 1.0583,
+      "follows": "barrel"
+    },
+    {
+      "part": "turret",
+      "covers": "right pod",
+      "x": -1.117,
+      "y": 2.6635,
+      "z": -0.9238,
+      "half_width": 0.2239,
+      "half_height": 0.4301,
+      "half_depth": 0.8047,
+      "follows": "barrel"
+    }
+  ],
+  "cubes": {
+    "source": 891,
+    "after_cut": 790,
+    "removed_by_bone": {
+      "gatling": 2,
+      "gatling_barrels_part_1": 8,
+      "gatling_barrels_part_2": 4,
+      "gatling_barrels_part_3": 4,
+      "gatling_barrels_part_4": 4,
+      "gatling_part_2": 4,
+      "gatling_part_5": 1,
+      "gatling_part_6": 1,
+      "gatling_part_7": 1,
+      "gatling_part_8": 1,
+      "gatling_part_9": 1,
+      "pod_arm_left": 1,
+      "turret_body": 19,
+      "turret_shell": 10,
+      "trunnion_left": 3,
+      "turret_side_right": 1,
+      "turret_side_left": 1,
+      "hull_lower_part_3": 2,
+      "hull_lower_part_4": 2,
+      "hull_lower_part_11": 2,
+      "hull_lower_part_12": 2,
+      "hull_upper": 11,
+      "hull_upper_part_1": 2,
+      "hull_upper_part_2": 3,
+      "hull_upper_part_3": 4,
+      "hull_upper_part_4": 4,
+      "wheel_rear2_left": 1,
+      "wheel_front2_right": 1,
+      "wheel_rear2_right": 1
+    },
+    "faces_source": 3238,
+    "faces_after_cut": 1998
+  },
+  "texture_size": [
+    2048,
+    960
+  ],
+  "coplanar_face_pairs": {
+    "in_source": 87,
+    "after_refit": 0
+  },
+  "bone_names": {
+    "root": "root",
+    "base": "hull_root",
+    "turret": "turret",
+    "driver_camera": "driver_camera",
+    "driver_zoom_camera": "driver_zoom_camera",
+    "barrel": "barrel",
+    "rocket_right": "stinger_pod_right",
+    "rocket_left": "stinger_pod_left",
+    "gun": "gatling",
+    "rot_barrel": "gatling_barrels",
+    "tube": "gatling_tubes",
+    "bone11": "pod_arm_right",
+    "bone9": "pod_arm_left",
+    "bone6": "turret_body",
+    "bone7": "turret_shell",
+    "bone8": "trunnion_right",
+    "bone10": "trunnion_left",
+    "bone38": "turret_side_right",
+    "bone39": "turret_side_left",
+    "dizuo": "turret_base",
+    "low": "hull_lower",
+    "propeller_left": "propeller_left",
+    "propeller_right": "propeller_right",
+    "rudder_1_left": "rudder_front_left",
+    "rudder_2_left": "rudder_rear_left",
+    "rudder_2_right": "rudder_rear_right",
+    "rudder_1_right": "rudder_front_right",
+    "door_left": "rear_door_left",
+    "door_right": "rear_door_right",
+    "up": "hull_upper",
+    "light_right": "headlamp_right",
+    "light_left": "headlamp_left",
+    "line": "antenna_mast",
+    "paiqiguan": "exhaust",
+    "Wheel": "running_gear",
+    "wheelL0Turn": "wheel_front_left",
+    "wheelL1Turn": "wheel_front2_left",
+    "wheelL2": "wheel_rear2_left",
+    "wheelL3": "wheel_rear_left",
+    "wheelR3": "wheel_rear_right",
+    "wheelR0Turn": "wheel_front_right",
+    "wheelR1Turn": "wheel_front2_right",
+    "wheelR2": "wheel_rear2_right",
+    "bone21": "gatling_barrels_part_1",
+    "bone22": "gatling_barrels_part_2",
+    "bone23": "gatling_barrels_part_3",
+    "bone24": "gatling_barrels_part_4",
+    "tube1": "gatling_tubes_part_1",
+    "tube2": "gatling_tubes_part_2",
+    "tube3": "gatling_tubes_part_3",
+    "tube4": "gatling_tubes_part_4",
+    "tube5": "gatling_tubes_part_5",
+    "bone12": "gatling_part_1",
+    "bone13": "gatling_part_2",
+    "bone15": "gatling_part_3",
+    "bone14": "gatling_part_4",
+    "bone16": "gatling_part_5",
+    "bone17": "gatling_part_6",
+    "bone18": "gatling_part_7",
+    "bone19": "gatling_part_8",
+    "bone20": "gatling_part_9",
+    "front_low_right": "hull_lower_part_1",
+    "front_low_left": "hull_lower_part_2",
+    "sight_low_right": "hull_lower_part_3",
+    "sight_low_left": "hull_lower_part_4",
+    "bone28": "propeller_left_part_1",
+    "bone27": "propeller_left_part_2",
+    "bone26": "propeller_left_part_3",
+    "bone30": "propeller_right_part_1",
+    "bone31": "propeller_right_part_2",
+    "bone32": "propeller_right_part_3",
+    "bone25": "hull_lower_part_5",
+    "bone29": "hull_lower_part_6",
+    "bone2": "hull_lower_part_7",
+    "bone3": "hull_lower_part_8",
+    "bone4": "hull_lower_part_9",
+    "bone5": "hull_lower_part_10",
+    "zhou": "hull_lower_part_11",
+    "zhou2": "hull_lower_part_12",
+    "up_front_left": "hull_upper_part_1",
+    "up_front_right": "hull_upper_part_2",
+    "up_right": "hull_upper_part_3",
+    "up_left": "hull_upper_part_4",
+    "guanchachuang": "hull_upper_part_5",
+    "ctd3": "hull_upper_part_5_part_1",
+    "ctw": "hull_upper_part_5_part_2",
+    "bone33": "hull_upper_part_5_part_2_part_1",
+    "bone34": "hull_upper_part_5_part_2_part_1_part_1",
+    "bone35": "hull_upper_part_5_part_2_part_1_part_2",
+    "bone36": "hull_upper_part_5_part_2_part_2",
+    "bone37": "hull_upper_part_5_part_2_part_2_part_1",
+    "bone": "hull_upper_part_6",
+    "bone40": "hull_upper_part_7"
+  }
+}

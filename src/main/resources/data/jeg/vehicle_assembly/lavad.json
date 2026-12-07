@@ -1,0 +1,8 @@
+{
+  "result_vehicle": "jeg:lavad",
+  "ingredients": [
+    {"item": "minecraft:iron_ingot", "count": 52},
+    {"item": "minecraft:copper_ingot", "count": 20},
+    {"item": "minecraft:redstone", "count": 20}
+  ]
+}

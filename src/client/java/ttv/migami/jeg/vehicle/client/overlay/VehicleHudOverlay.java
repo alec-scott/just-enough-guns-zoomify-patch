@@ -528,6 +528,8 @@ public final class VehicleHudOverlay {
             case "vehicle_9m120_driver_missile", "vehicle_9m120_passenger_missile" -> Reference.id("textures/overlay/vehicle/weapon/icons/missile_9m120.png");
             case "vehicle_kh39_missile" -> Reference.id("textures/overlay/vehicle/weapon/icons/kh_39.png");
             case "vehicle_9m336_missile" -> Reference.id("textures/overlay/vehicle/weapon/icons/ru_9m336.png");
+            case "vehicle_gau12_cannon" -> Reference.id("textures/overlay/vehicle/weapon/icons/cannon_25mm_gau12.png");
+            case "vehicle_fim92_missile" -> Reference.id("textures/overlay/vehicle/weapon/icons/fim_92.png");
             default -> null;
         };
     }

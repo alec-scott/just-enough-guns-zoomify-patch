@@ -324,9 +324,9 @@ public final class GroundVehicleAudio {
                 || vehicle.vehicleData().amphibious().swims();
     }
 
-    /** Vehicles that share one engine's recordings: the pickup and its technicals. */
+    /** Vehicles that share one engine's recordings: the pickup and its technicals; the LAV-25 and the LAV-AD. */
     private static String soundFamily(String id) {
-        return id.startsWith("pickup") ? "pickup" : id;
+        return id.startsWith("pickup") ? "pickup" : id.equals("lavad") ? "lav25" : id;
     }
 
     /**

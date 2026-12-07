@@ -680,7 +680,7 @@ public final class EnemyVehicleController {
     }
 
     private static float landTurretMaxPitch(VehicleEntity vehicle) {
-        return "bmp2".equals(vehicleKind(vehicle)) ? 7.5F : 32.5F;
+        return "bmp2".equals(vehicleKind(vehicle)) ? 5.0F : 32.5F;
     }
 
     private static Aim airAimAt(VehicleEntity vehicle, Vec3 targetPos, String kind) {

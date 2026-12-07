@@ -1,0 +1,58 @@
+{
+  "gau12_fire": {
+    "s": 2.35,
+    "peak": 0.758,
+    "loop_seam_db": -0.28,
+    "rms": -11.2,
+    "loudest_100ms": -10.9,
+    "sub60": -28.3
+  },
+  "gau12_fire_stop": {
+    "s": 2.2,
+    "peak": 0.79,
+    "loop_seam_db": null,
+    "rms": -16.6,
+    "loudest_100ms": -9.5,
+    "sub60": -27.3
+  },
+  "gau12_fire_distant": {
+    "s": 2.52,
+    "peak": 0.631,
+    "loop_seam_db": 0.74,
+    "rms": -14.0,
+    "loudest_100ms": -13.2,
+    "sub60": -29.8
+  },
+  "gau12_fire_stop_distant": {
+    "s": 2.24,
+    "peak": 0.701,
+    "loop_seam_db": null,
+    "rms": -21.0,
+    "loudest_100ms": -13.2,
+    "sub60": -16.8
+  },
+  "gau12_spin_up": {
+    "s": 0.9,
+    "peak": 0.688,
+    "loop_seam_db": null,
+    "rms": -21.3,
+    "loudest_100ms": -16.1,
+    "sub60": -30.1
+  },
+  "gau12_spin_down": {
+    "s": 1.35,
+    "peak": 0.461,
+    "loop_seam_db": null,
+    "rms": -25.1,
+    "loudest_100ms": -17.0,
+    "sub60": -41.7
+  },
+  "stinger_launch": {
+    "s": 5.5,
+    "peak": 0.748,
+    "loop_seam_db": null,
+    "rms": -16.0,
+    "loudest_100ms": -8.2,
+    "sub60": -32.1
+  }
+}

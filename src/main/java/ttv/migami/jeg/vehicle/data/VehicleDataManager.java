@@ -536,10 +536,24 @@ public final class VehicleDataManager {
                     muzzle == null ? Double.NaN : getDouble(muzzle, "y", Double.NaN),
                     muzzle == null ? Double.NaN : getDouble(muzzle, "z", Double.NaN),
                     weapon.has("turret_mounted") ? Boolean.valueOf(getBoolean(weapon, "turret_mounted", true)) : null,
-                    muzzle != null && getBoolean(muzzle, "mirror", false)
+                    muzzle != null && getBoolean(muzzle, "mirror", false),
+                    parseTubes(muzzle)
             ));
         }
         return List.copyOf(weapons);
+    }
+
+    /** A launcher's tube mouths, {@code "tubes": [[x, y, z], ...]} in the muzzle; none for a single muzzle. */
+    private static List<net.minecraft.world.phys.Vec3> parseTubes(@org.jetbrains.annotations.Nullable JsonObject muzzle) {
+        if (muzzle == null || !muzzle.has("tubes") || !muzzle.get("tubes").isJsonArray()) {
+            return List.of();
+        }
+        java.util.ArrayList<net.minecraft.world.phys.Vec3> tubes = new java.util.ArrayList<>();
+        for (JsonElement tube : muzzle.getAsJsonArray("tubes")) {
+            JsonArray xyz = tube.getAsJsonArray();
+            tubes.add(new net.minecraft.world.phys.Vec3(xyz.get(0).getAsDouble(), xyz.get(1).getAsDouble(), xyz.get(2).getAsDouble()));
+        }
+        return List.copyOf(tubes);
     }
 
     private static TurretInfo parseTurret(JsonObject object, TurretInfo fallback) {

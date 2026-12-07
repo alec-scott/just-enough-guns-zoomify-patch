@@ -137,6 +137,19 @@ public record VehicleMissileProfile(
                     6.0D,
                     70.0F,
                     20.0F
+            ),
+            // The LAV-AD's Stingers (design/lavad/BRIEF.md): the Igla's seeker, flight and warhead (the order: "lock and track
+            // an aircraft as the Igla does"), from eight tubes in two pods.
+            Reference.id("vehicle_fim92_missile"), new VehicleMissileProfile(
+                    GuidanceMode.LOCK_ON,
+                    TargetMode.AIR_ENTITY,
+                    160,
+                    3.8D,
+                    0.18D,
+                    4.0F,
+                    6.0D,
+                    70.0F,
+                    20.0F
             )
     );
 

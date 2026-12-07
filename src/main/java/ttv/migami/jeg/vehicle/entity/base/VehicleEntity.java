@@ -146,7 +146,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final int DISMOUNT_LERP_SUPPRESSION_TICKS = 20;
     private static final int DISMOUNT_FOLLOWUP_SYNC_TICKS = 40;
     private static final double OBB_ENTITY_COLLISION_EPSILON = 1.0E-4D;
-    private static final Set<String> RADAR_WARNING_VEHICLES = Set.of("lav150", "lav25", "bmp2", "ah6", "mi28", "speedboat");
+    private static final Set<String> RADAR_WARNING_VEHICLES = Set.of("lav150", "lav25", "lavad", "bmp2", "ah6", "mi28", "speedboat");
 
     private static final EntityDataAccessor<String> DATA_VEHICLE_ID = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> DATA_HEALTH = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.FLOAT);
@@ -230,6 +230,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final int VEHICLE_WARNING_DISPLAY_TICKS = 60;
     private static final int VEHICLE_WARNING_SOUND_INTERVAL_TICKS = 10;
     private static final int RAM_DAMAGE_COOLDOWN_TICKS = 10;
+    private static final int AIRCRAFT_DISMOUNT_RAM_GRACE_TICKS = 15;
     private static final String TAG_VEHICLE_ID = "VehicleDataId";
     private static final String TAG_HEALTH = "Health";
     private static final String TAG_ENERGY = "Energy";
@@ -269,6 +270,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final Map<String, String> VEHICLE_IDLE_ANIMATIONS = Map.ofEntries(
             Map.entry("lav150", "animation.lav_150.idle"),
             Map.entry("lav25", "animation.lav25.idle"),
+            Map.entry("lavad", "animation.lavad.idle"),
             Map.entry("speedboat", "animation.speedboat.idle"),
             Map.entry("tom6", "animation.tom6.idle"),
             Map.entry("laser_tower", "animation.lt.idle"),
@@ -509,6 +511,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private UUID carryOnPlacer;
     private long carryOnPlacementTime = Long.MIN_VALUE;
     private final Map<UUID, Integer> recentDismountSeatAssignments = new HashMap<>();
+    private final Map<UUID, Integer> aircraftDismountRamGrace = new HashMap<>();
     private final Set<UUID> preservedSeatAssignments = new HashSet<>();
     private final Map<Integer, Integer> loadedAmmoByWeaponSlot = new HashMap<>();
     private final Map<Integer, Integer> selectedWeaponSlotBySeat = new HashMap<>();
@@ -915,7 +918,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     private boolean usesCustomObbEntityCollision() {
         return switch (this.vehicleDataId().getPath()) {
-            case "lav150", "lav25", "bmp2", "speedboat", "ah6", "mi28", "ch47", "truck", "bulldozer",
+            case "lav150", "lav25", "lavad", "bmp2", "speedboat", "ah6", "mi28", "ch47", "truck", "bulldozer",
                  "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow" -> true;
             default -> false;
         };
@@ -1717,6 +1720,14 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (this.jetObserved && this.level().isClientSide() && !this.shouldRunClientPrediction()) {
             return this.jetObservedRoll;
         }
+        if (this.syncedStateInterpolation != null && !this.isLocalInstanceAuthoritative()
+                && !Float.isNaN(this.syncedStateInterpolation.helicopterRoll)) {
+            if (!this.isWrecked() && this.tickCount - this.lastSyncedStateTick <= SyncedStateInterpolation.VANILLA_PACKET_SUPPRESSION_TICKS) {
+                return this.syncedStateInterpolation.helicopterRoll;
+            }
+            this.syncedStateInterpolation.helicopterRoll = Float.NaN;
+            this.syncedStateInterpolation.helicopterRollSteps = 0;
+        }
         return this.entityData.get(DATA_ROLL);
     }
 
@@ -2109,6 +2120,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 // The fire control lays the gun, whatever its gunner looks at.
                 this.turretAimTargetYaw = Mth.wrapDegrees(lay[0]);
                 this.turretAimTargetPitch = lay[1];
+            } else if (this.getPassengers().isEmpty() && !Float.isNaN(this.turretAimTargetYaw)) {
+                // Nobody is left to aim it: drop the last aim so it stops turning (and stops dirtying its synced angles).
+                this.turretAimTargetYaw = Float.NaN;
+                this.turretAimTargetPitch = Float.NaN;
+                this.turretYawSpeed = 0.0F;
+                this.turretPitchSpeed = 0.0F;
             }
         }
         if (this.level().isClientSide() || !turret.slewLimited() || Float.isNaN(this.turretAimTargetYaw)) {
@@ -2712,11 +2729,15 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         Vec3 actualMovement = this.position().subtract(before);
         actualMovement = this.stopAtVehicleEntityImpact(before, pos, actualMovement, velocityBeforeMove);
         this.applyVehicleImpactDamage(pos, actualMovement, wasVerticallySupported, unsupportedTicksBeforeMove);
-        if (!this.onGround() && !this.verticalCollisionBelow && unsupportedTicksBeforeMove == 0 && Double.isNaN(this.airborneStartY)) {
-            this.airborneStartY = before.y();
-            this.airborneMaxY = Math.max(before.y(), this.getY());
+        if (this.isSlung()) {
+            this.resetAirborneImpactTracking();
+        } else {
+            if (!this.onGround() && !this.verticalCollisionBelow && unsupportedTicksBeforeMove == 0 && Double.isNaN(this.airborneStartY)) {
+                this.airborneStartY = before.y();
+                this.airborneMaxY = Math.max(before.y(), this.getY());
+            }
+            this.updateVehicleSupportTicks();
         }
-        this.updateVehicleSupportTicks();
     }
 
     private void resetAirborneImpactTracking() {
@@ -2875,7 +2896,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     private Vec3 stopAtVehicleEntityImpact(Vec3 before, Vec3 requestedMovement, Vec3 actualMovement, Vec3 velocityBeforeMove) {
-        if (this.level().isClientSide()
+        boolean serverSide = !this.level().isClientSide();
+        VehicleType type = this.vehicleData().defaults().vehicleType();
+        if ((type == VehicleType.HELICOPTER || type == VehicleType.AIRCRAFT)
+                || (!serverSide && !this.shouldRunClientPrediction())
                 || this.noPhysics
                 || this.isRemoved()
                 || this.vehicleData().defaults().collisionLevel() == CollisionLevel.NONE
@@ -2896,15 +2920,17 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                     || (!sweptBox.intersects(targetBox) && !this.vehicleEntityCollisionIntersects(target))) {
                 continue;
             }
-            double relativeSpeed = this.vehicleRelativeCollisionSpeed(target, velocityBeforeMove, target.getDeltaMovement());
             this.setPos(before.x(), before.y(), before.z());
             this.setDeltaMovement(Vec3.ZERO);
-            target.setDeltaMovement(Vec3.ZERO);
-            this.needsSync = true;
-            target.needsSync = true;
-            this.hurtMarked = true;
-            target.hurtMarked = true;
-            this.damageVehicleEntityCollision(target, relativeSpeed);
+            if (serverSide) {
+                double relativeSpeed = this.vehicleRelativeCollisionSpeed(target, velocityBeforeMove, target.getDeltaMovement());
+                target.setDeltaMovement(Vec3.ZERO);
+                this.needsSync = true;
+                target.needsSync = true;
+                this.hurtMarked = true;
+                target.hurtMarked = true;
+                this.damageVehicleEntityCollision(target, relativeSpeed);
+            }
             return Vec3.ZERO;
         }
         return actualMovement;
@@ -3327,7 +3353,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                     // prediction showed as the aircraft slowing from 21 to 6 m/s and gathering speed again (2026-11-25).
                     target = target.add(new Vec3(motionX, motionY, motionZ).scale(InterpolationHandler.DEFAULT_INTERPOLATION_STEPS));
                 }
-                interpolation.interpolateToSyncedState(target, yaw, pitch);
+                interpolation.interpolateToSyncedState(target, yaw, pitch, roll);
             } else {
                 int lerpSteps = this.authoritativeVehicleStateSyncInterval(false);
                 super.lerpPositionAndRotationStep(lerpSteps > 0 ? lerpSteps : MOVING_DRIVER_STATE_SYNC_INTERVAL, x, y, z, yaw, pitch);
@@ -3346,7 +3372,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             // be, as the regular syncs do.
             this.lastSyncedStateTick = this.tickCount;
             handover.interpolateToSyncedState(new Vec3(x, y, z).add(new Vec3(motionX, motionY, motionZ)
-                    .scale(InterpolationHandler.DEFAULT_INTERPOLATION_STEPS)), yaw, pitch);
+                    .scale(InterpolationHandler.DEFAULT_INTERPOLATION_STEPS)), yaw, pitch, roll);
             this.setDeltaMovement(motionX, motionY, motionZ);
             if (this.level().isClientSide()) {
                 this.dismountLerpSuppressionTicks = DISMOUNT_LERP_SUPPRESSION_TICKS;
@@ -3426,6 +3452,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final class SyncedStateInterpolation extends InterpolationHandler {
         private static final int VANILLA_PACKET_SUPPRESSION_TICKS = 5;
         private final VehicleEntity vehicle;
+        private float helicopterRoll = Float.NaN;
+        private float helicopterRollTarget;
+        private int helicopterRollSteps;
 
         private SyncedStateInterpolation(VehicleEntity vehicle) {
             super(vehicle);
@@ -3452,6 +3481,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 return;
             }
             super.interpolate();
+            if (this.helicopterRollSteps > 0) {
+                this.helicopterRoll = Mth.rotLerp(1.0F / this.helicopterRollSteps, this.helicopterRoll, this.helicopterRollTarget);
+                this.helicopterRollSteps--;
+            }
         }
 
         @Override
@@ -3459,8 +3492,16 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             return this.vehicle.isJet() ? this.vehicle.jetObservedSteps > 0 : super.hasActiveInterpolation();
         }
 
-        private void interpolateToSyncedState(Vec3 position, float yRot, float xRot) {
+        private void interpolateToSyncedState(Vec3 position, float yRot, float xRot, float roll) {
             super.interpolateTo(position, yRot, xRot);
+            if (this.vehicle.keepsCameraLevel()) {
+                // The tracked roll can update before the tick snapshots the old pose, so it jumps a frame ahead of pitch.
+                if (Float.isNaN(this.helicopterRoll)) {
+                    this.helicopterRoll = this.vehicle.roll();
+                }
+                this.helicopterRollTarget = roll;
+                this.helicopterRollSteps = DEFAULT_INTERPOLATION_STEPS;
+            }
         }
     }
 
@@ -3780,7 +3821,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                     forward.x, forward.y, forward.z, 0.12D);
             return;
         }
-        if (weaponPath.endsWith("_hmg") || weaponPath.endsWith("_rws") || weaponPath.endsWith("_ciws") || weaponPath.startsWith("vehicle_sentry_")) {
+        if (weaponPath.endsWith("_hmg") || weaponPath.endsWith("_rws") || weaponPath.endsWith("_ciws") || weaponPath.startsWith("vehicle_sentry_")
+                || weaponPath.equals("vehicle_gau12_cannon")) {
             // A pintle gun fired from an open hatch sits in its gunner's face: a modest flash, as the helicopters' guns.
             // So does a remote gun firing past its operator's camera (the HPJ-11's cannon flare and the sentry's full
             // machine-gun flash filled their operators' views).
@@ -3869,9 +3911,16 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return weapon != null && this.isRotaryWeapon(weapon);
     }
 
-    /** A rotary gun spools up before it fires and runs down after (the Mi-28's chin gun, the HPJ-11's 30 mm). */
+    /** The LAV-AD's five-barrel GAU-12/U. */
+    public static final Identifier GAU12_CANNON = ttv.migami.jeg.Reference.id("vehicle_gau12_cannon");
+
+    /**
+     * A rotary gun spools up before it fires and runs down after (the Mi-28's chin gun, the HPJ-11's 30 mm, the LAV-AD's
+     * GAU-12/U).
+     */
     protected boolean isRotaryWeapon(VehicleWeaponInfo weapon) {
-        return "mi28".equals(this.vehicleDataId().getPath()) && VehicleSoundHelper.isHelicopterGun(this, weapon);
+        return "mi28".equals(this.vehicleDataId().getPath()) && VehicleSoundHelper.isHelicopterGun(this, weapon)
+                || GAU12_CANNON.equals(weapon.weaponId());
     }
 
     /** The rotary gun is wanted with nobody at its trigger (an air defence engaging on automatic). */
@@ -3992,7 +4041,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * ground vehicle gun with a report (fleet plan Phase 0.3).
      */
     protected boolean firesLongRangeRounds(VehicleWeaponInfo weapon) {
-        return this.reportFor(weapon) != null;
+        // The LAV-AD's GAU-12 has no report (CiwsAudio loops instead) but flies the long-range path as the HPJ-11's gun.
+        return this.reportFor(weapon) != null || GAU12_CANNON.equals(weapon.weaponId());
     }
 
     private Vec3 weaponMuzzlePosition(VehicleWeaponInfo weapon, Vec3 direction, double fallbackForwardOffset, double fallbackHeight) {
@@ -4036,12 +4086,32 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             return null;
         }
         var turret = this.vehicleData().defaults().turret();
+        Vec3 at = this.restMuzzle(weapon);
         return this.articulatedBarrelPosition(
-                weapon.muzzleX() - turret.barrelX(),
-                weapon.muzzleY() - turret.originY() - turret.barrelY(),
-                weapon.muzzleZ() - turret.originZ() - turret.barrelZ(),
+                at.x - turret.barrelX(),
+                at.y - turret.originY() - turret.barrelY(),
+                at.z - turret.originZ() - turret.barrelZ(),
                 1.0F
         );
+    }
+
+    /** Set while a missile leaves: its round is already off the magazine count, so the tube is the one before the count's. */
+    private boolean launchingFromTube;
+
+    /**
+     * The weapon's muzzle at rest, in vehicle data space: for a launcher with tubes (the LAV-AD's Stinger pods), the tube
+     * whose round goes next, in the tubes' firing order, by the rounds still loaded; otherwise its one muzzle.
+     */
+    private Vec3 restMuzzle(VehicleWeaponInfo weapon) {
+        var tubes = weapon.tubes();
+        if (!tubes.isEmpty()) {
+            int slot = this.vehicleData().defaults().weapons().indexOf(weapon);
+            if (slot >= 0) {
+                int rounds = this.weaponLoadedAmmo(slot) + (this.launchingFromTube ? 1 : 0);
+                return tubes.get(Math.floorMod(tubes.size() - rounds, tubes.size()));
+            }
+        }
+        return new Vec3(weapon.muzzleX(), weapon.muzzleY(), weapon.muzzleZ());
     }
 
     // ---- The Mavericks' hold-fire lock (VehicleMissileProfile#holdLockTicks; the A-10's AGM-65 1.0 s, the AGM-65G 1.5 s).
@@ -4221,8 +4291,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                     target = this.heldLockTarget(shooter, direction, profile);
                 }
             }
-        } else {
-            this.nextLockQueryTick = 0;
         }
         this.entityData.set(DATA_MISSILE_LOCKED, target != null);
         this.entityData.set(DATA_MISSILE_LOCK_TARGET, target == null ? -1 : target.getId());
@@ -4355,7 +4423,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (weapon == null) {
             return;
         }
+        this.launchingFromTube = true;
         Vec3 muzzle = this.weaponMuzzlePosition(weapon, direction, 1.25D, 0.95D);
+        this.launchingFromTube = false;
         VehicleMissileProfile profile = VehicleMissileProfile.get(weapon.weaponId());
         Vec3 velocity = direction.scale(profile.maxSpeed() * VehicleMissileEntity.LAUNCH_SPEED_SHARE).add(this.getDeltaMovement());
         // A jet's missiles go where the targeting pod looks while the pilot is zoomed in (the pod's point is sent only
@@ -4378,7 +4448,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         } else if (profile.usesLockOn()) {
             target = designated != null
                     ? this.findDesignatedTarget(shooter, designated, profile)
-                    : seekInput ? this.findLookTarget(shooter, seekDirection, this.seekRange(), this.seekMinDot(), profile) : null;
+                    : seekInput ? this.launchLockTarget(shooter, seekDirection, profile) : null;
         }
         VehicleMissileEntity missile = new VehicleMissileEntity(this.level(), shooter, target, muzzle, velocity, weapon.weaponId());
         if (designated != null) {
@@ -4401,6 +4471,28 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.onMissileLaunched(missile, shooter, weapon);
         this.level().addFreshEntity(missile);
         this.spawnVehicleMuzzleFlare(weapon, muzzle, direction);
+    }
+
+    /**
+     * What a lock-on missile leaving now goes to: the lock the crew holds (formed on where the gunner looks, the one the
+     * HUD shows and the target is warned of), else a search along the launch direction. A turret-laid launcher (the
+     * LAV-AD's pods) can fire while its turret is still slewing onto the target: a search along the pods then found
+     * nothing and the missile flew off unguided although the HUD showed a lock (2026-12-04).
+     */
+    @Nullable
+    private Entity launchLockTarget(LivingEntity shooter, Vec3 launchDirection, VehicleMissileProfile profile) {
+        if (this.entityData.get(DATA_MISSILE_LOCK_TARGET) >= 0) {
+            Entity held = this.heldLockTarget(shooter, shooter.getViewVector(1.0F).normalize(), profile);
+            if (held != null) {
+                return held;
+            }
+        }
+        if (this.tickCount < this.nextLockQueryTick) {
+            // A search ran inside this window already (seek held): firing must not add another full search to the budget.
+            return null;
+        }
+        this.nextLockQueryTick = this.tickCount + LOCK_QUERY_INTERVAL_TICKS;
+        return this.findLookTarget(shooter, launchDirection, this.seekRange(), this.seekMinDot(), profile);
     }
 
     /** Called as a guided weapon's missile leaves, before it is added: a launcher can set how it is guided (the TOW's wire). */
@@ -4608,6 +4700,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     private void tickRammingDamage() {
+        if (!this.aircraftDismountRamGrace.isEmpty()) {
+            this.aircraftDismountRamGrace.values().removeIf(expiry -> this.tickCount >= expiry);
+        }
         if (this.ramDamageCooldown > 0) {
             this.ramDamageCooldown--;
             return;
@@ -4632,7 +4727,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         for (LivingEntity target : this.level().getEntitiesOfClass(LivingEntity.class, this.partBounds().inflate(0.25D, 0.15D, 0.25D))) {
             // People standing in a walk-in cabin are inside the hull's boxes: a Chinook taking off killed one
             // ("crushed by a vehicle", the two-player play-test 2026-11-25; the trials' creative players were immune).
-            if (!target.isAlive() || target.getVehicle() == this || this.carriesAboard(target)) {
+            if (!target.isAlive() || target.getVehicle() == this || this.carriesAboard(target)
+                    || this.aircraftDismountRamGrace.containsKey(target.getUUID())) {
                 continue;
             }
             if (this.usesCustomObbEntityCollision() && this.obbCollisionCorrection(target.getBoundingBox()) == null) {
@@ -7649,6 +7745,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** Called each tick by the helicopter carrying this vehicle on its sling (server): its own movement is off. */
     public void markSlung() {
         this.slungUntil = this.level().getGameTime() + 2L;
+        this.resetAirborneImpactTracking();
     }
 
     /** Whether a helicopter's sling holds this vehicle now (server). */
@@ -9597,8 +9694,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      */
     public boolean preciseHitbox() {
         return switch (this.vehicleDataId().getPath()) {
-            // Data-configured vehicles whose collision boxes are fitted to the model (the LAV-25's seven).
-            case "lav25" -> true;
+            // Data-configured vehicles whose collision boxes are fitted to the model (the LAV-25's seven, the LAV-AD's eight).
+            case "lav25", "lavad" -> true;
             default -> false;
         };
     }
@@ -10128,6 +10225,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
         if (passenger instanceof LivingEntity living) {
             living.fallDistance = 0.0F;
+            VehicleType type = this.vehicleData().defaults().vehicleType();
+            if (!this.level().isClientSide() && !preserveSeatAssignment
+                    && (type == VehicleType.AIRCRAFT || type == VehicleType.HELICOPTER)) {
+                this.aircraftDismountRamGrace.put(passenger.getUUID(), this.tickCount + AIRCRAFT_DISMOUNT_RAM_GRACE_TICKS);
+            }
         }
         super.removePassenger(passenger);
         // Only the server drops a seat: the client takes its seats from the server's map. On any change of riders the
@@ -10159,32 +10261,60 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
         int fallbackIndex = this.getPassengers().indexOf(passenger);
         SeatInfo seat = this.dismountSeatForPassenger(passenger, fallbackIndex);
+        DismountLocation exit = this.findDismountLocation(passenger, seat);
+        if (exit == null) {
+            // Forced removal can reach this hook after the rider has already been detached.
+            return passenger.position();
+        }
+        passenger.setPose(exit.pose());
+        return exit.position();
+    }
+
+    public boolean canDismountPlayer(ServerPlayer player) {
+        return this.findDismountLocation(player,
+                this.seatForPassenger(player, this.getPassengers().indexOf(player))) != null;
+    }
+
+    private record DismountLocation(Vec3 position, Pose pose) {}
+
+    @Nullable
+    private DismountLocation findDismountLocation(LivingEntity passenger, @Nullable SeatInfo seat) {
         boolean hasConfiguredDismount = seat != null && seat.dismount() != DismountInfo.DEFAULT;
         DismountInfo dismount = hasConfiguredDismount ? seat.dismount() : this.vehicleData().defaults().dismount();
         Vec3 offset = this.rotateLocalOffset(dismount.x(), dismount.y(), dismount.z());
         Vec3 candidate = this.position().add(offset);
         if (hasConfiguredDismount && this.usesDirectConfiguredDismount()) {
-            return candidate;
+            DismountLocation direct = this.findValidDismountPosition(passenger, candidate);
+            if (direct != null) {
+                return direct;
+            }
         }
         Vec3 from = seat != null ? this.position().add(this.rotateLocalOffset(seat.x(), seat.y() + 0.5D, seat.z())) : null;
-        Vec3 configured = this.findReachableDismountPosition(passenger, from, candidate);
+        DismountLocation configured = this.findReachableDismountPosition(passenger, from, candidate);
         if (configured != null) {
             return configured;
         }
         if (hasConfiguredDismount) {
             // Blocked (a wall beside the hull): the nearest other seat's way out, so the crew of a vehicle against a wall
             // leave by the free side or the back rather than over the roof.
-            Vec3 alternative = this.findOtherSeatDismount(passenger, from, dismount);
+            DismountLocation alternative = this.findOtherSeatDismount(passenger, from, dismount);
             if (alternative != null) {
                 return alternative;
             }
         }
 
-        Vec3 side = this.findSideDismountPosition(passenger);
+        DismountLocation side = this.findSideDismountPosition(passenger);
         if (side != null) {
             return side;
         }
-        return super.getDismountLocationForPassenger(passenger);
+        Vec3 roof = super.getDismountLocationForPassenger(passenger);
+        if (DismountHelper.canDismountTo(this.level(), roof, passenger, Pose.STANDING)) {
+            return new DismountLocation(roof, Pose.STANDING);
+        }
+        if (passenger instanceof Player && DismountHelper.canDismountTo(this.level(), roof, passenger, Pose.CROUCHING)) {
+            return new DismountLocation(roof, Pose.CROUCHING);
+        }
+        return null;
     }
 
     @Nullable
@@ -10201,7 +10331,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     @Nullable
-    private Vec3 findSideDismountPosition(LivingEntity passenger) {
+    private DismountLocation findSideDismountPosition(LivingEntity passenger) {
         double clearance = (this.getBbWidth() + passenger.getBbWidth()) * 0.5D + 0.2D;
         Vec3[] offsets = {
                 this.rotateLocalOffset(clearance, 0.0D, 0.0D),
@@ -10209,7 +10339,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         };
         for (Vec3 offset : offsets) {
             Vec3 base = this.position().add(offset);
-            Vec3 candidate = this.findGroundedDismountPosition(passenger, base);
+            DismountLocation candidate = this.findGroundedDismountPosition(passenger, base);
             if (candidate != null) {
                 return candidate;
             }
@@ -10218,12 +10348,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     @Nullable
-    private Vec3 findGroundedDismountPosition(LivingEntity passenger, Vec3 base) {
+    private DismountLocation findGroundedDismountPosition(LivingEntity passenger, Vec3 base) {
         BlockPos exitPos = BlockPos.containing(base.x, this.getY(), base.z);
         BlockPos floorPos = exitPos.below();
         double exitHeight = this.level().getBlockFloorHeight(exitPos);
         if (DismountHelper.isBlockFloorValid(exitHeight)) {
-            Vec3 candidate = this.findValidDismountPosition(passenger, new Vec3(base.x, exitPos.getY() + exitHeight, base.z));
+            DismountLocation candidate = this.findValidDismountPosition(passenger, new Vec3(base.x, exitPos.getY() + exitHeight, base.z));
             if (candidate != null) {
                 return candidate;
             }
@@ -10237,7 +10367,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     /** The other seats' dismount spots, nearest to {@code own} first; the first clear one the passenger can reach. */
     @Nullable
-    private Vec3 findOtherSeatDismount(LivingEntity passenger, @Nullable Vec3 from, DismountInfo own) {
+    private DismountLocation findOtherSeatDismount(LivingEntity passenger, @Nullable Vec3 from, DismountInfo own) {
         var seats = this.vehicleData().defaults().seats();
         // Few seats, and only when the own spot is blocked: pick the nearest untried spot each round.
         java.util.Set<DismountInfo> tried = new java.util.HashSet<>();
@@ -10262,7 +10392,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 return null;
             }
             tried.add(best);
-            Vec3 found = this.findReachableDismountPosition(passenger, from,
+            DismountLocation found = this.findReachableDismountPosition(passenger, from,
                     this.position().add(this.rotateLocalOffset(best.x(), best.y(), best.z())));
             if (found != null) {
                 return found;
@@ -10272,7 +10402,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     /** A clear spot the passenger can get to from the seat: no block between them (a spot behind a wall is not a way out). */
     @Nullable
-    private Vec3 findReachableDismountPosition(LivingEntity passenger, @Nullable Vec3 from, Vec3 candidate) {
+    private DismountLocation findReachableDismountPosition(LivingEntity passenger, @Nullable Vec3 from, Vec3 candidate) {
         if (from != null) {
             Vec3 to = candidate.add(0.0D, 1.0D, 0.0D);
             if (this.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, passenger)).getType()
@@ -10284,11 +10414,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     @Nullable
-    private Vec3 findValidDismountPosition(LivingEntity passenger, Vec3 candidate) {
+    private DismountLocation findValidDismountPosition(LivingEntity passenger, Vec3 candidate) {
         for (Pose pose : passenger.getDismountPoses()) {
             if (DismountHelper.canDismountTo(this.level(), candidate, passenger, pose)) {
-                passenger.setPose(pose);
-                return candidate;
+                return new DismountLocation(candidate, pose);
             }
         }
         return null;
@@ -10334,8 +10463,20 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             size = 1.0D;
         }
         size *= 64.0D * getViewScale();
-        return distance < size * size;
+        return distance < Math.max(size * size, this.trackedRenderSqrDistance());
     }
+
+    /**
+     * Draw range squared, in 3D: wherever the server tracks it horizontally plus a height allowance, so a pilot far
+     * above a tracked vehicle still sees it. Scaled by the player's Entity Distance setting.
+     */
+    private double trackedRenderSqrDistance() {
+        double track = this.getType().clientTrackingRange() * 16.0D;
+        double range = Math.sqrt(track * track + TRACKED_HEIGHT_ALLOWANCE * TRACKED_HEIGHT_ALLOWANCE) * getViewScale();
+        return range * range;
+    }
+
+    private static final double TRACKED_HEIGHT_ALLOWANCE = 256.0D;
 
     @Override
     public boolean isPickable() {
