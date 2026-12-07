@@ -336,7 +336,7 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             case "ah6" -> updateHelicopterRotors(vehicle, partialTick, snapshots);
             case "ch47" -> Ch47Renderer.pose(vehicle, partialTick, snapshots);
             case "bmp2" -> {
-                updateTurret(vehicle, partialTick, snapshots, -74.0F, 7.5F);
+                updateTurret(vehicle, partialTick, snapshots, -5.0F, 74.0F);
                 // The muzzle flashes show only while that gun fires, flickering shot to shot (the generic idle left
                 // them drawn all the time). Weapon slots: 0 the 30 mm AP, 1 the coaxial machine gun, 2 the 30 mm HE, 3 the
                 // ATGM (the HE moved next to the AP, 2026-11-19).
@@ -364,6 +364,15 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 updateTurret(vehicle, partialTick, snapshots, -8.0F, 60.0F);
                 // The rear clamshell doors swing open on their outer hinges while someone boards or leaves (the pivots and
                 // hinges are model px of design/lav25/rig.json: the door bones' pivot sits on the hull's centre line).
+                float doors = VehicleDoors.open(vehicle, vehicle.getPassengers().size(), partialTick) * 100.0F * Mth.DEG_TO_RAD;
+                swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.8F, -16.3F, 45.6F);
+                swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.8F, 16.3F, 45.6F);
+            }
+            case "lavad" -> {
+                // The LAV-25's hull and doors (the same cubes) under the Blazer turret: the gun and both Stinger pods ride
+                // one elevating head ("barrel"); the GAU-12's five barrels spin while it runs.
+                updateTurret(vehicle, partialTick, snapshots, -8.0F, 60.0F);
+                snapshots.ifPresent("gatling_barrels", snapshot -> snapshot.setRotZ(vehicle.rotaryGunAngle(partialTick) * Mth.DEG_TO_RAD));
                 float doors = VehicleDoors.open(vehicle, vehicle.getPassengers().size(), partialTick) * 100.0F * Mth.DEG_TO_RAD;
                 swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.8F, -16.3F, 45.6F);
                 swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.8F, 16.3F, 45.6F);
@@ -586,6 +595,7 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             "yx100", new String[]{"hull"},
             "lav150", new String[]{"hull"},
             "lav25", new String[]{"hull_root"},
+            "lavad", new String[]{"hull_root"},
             "pickup", new String[]{"body"},
             "pickup_hmg", new String[]{"body"},
             "pickup_rocket", new String[]{"body"},

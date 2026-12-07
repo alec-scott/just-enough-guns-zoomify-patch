@@ -250,6 +250,7 @@ public final class MissileTrailRenderer {
             // A solid spot of flame first: added light alone washes out against a pale daytime sky, so a far missile
             // vanished in daylight even where it was drawn.
             motorsDrawn = views.size();
+            boolean shaders = ttv.migami.jeg.client.compat.ShaderPacks.inUse();
             VertexConsumer spot = bufferSource.getBuffer(RenderTypes.entityTranslucent(MissileBlastRenderer.softTexture()));
             for (MotorView motor : views) {
                 float size = Math.max(0.8F * motor.motor.size, motor.distance * MIN_SPOT_SPREAD);
@@ -263,8 +264,23 @@ public final class MissileTrailRenderer {
                 // An orange glow round a hot yellow-white centre: the sprite is soft, so only its middle reads at range.
                 MissileBlastRenderer.dot(spot, matrix, at, right, up, drawn, 1.0F, 0.62F, 0.25F, 0.95F);
                 MissileBlastRenderer.dot(spot, matrix, at, right, up, drawn * 0.5F, 1.0F, 0.95F, 0.75F, 1.0F);
+                if (shaders) {
+                    // The flame cone below is lightning-pass light, which a shader pack draws without its fade: a stack of
+                    // shrinking soft dots streams back from the nozzle instead.
+                    Vec3 back = motor.forward.scale(-1.0D);
+                    float length = 2.2F * motor.motor.size * motor.flicker * motor.far;
+                    for (int k = 1; k <= 3; k++) {
+                        float fraction = 0.28F * k;
+                        Vec3 along = motor.at.add(back.scale(length * fraction)).scale(shrink);
+                        MissileBlastRenderer.dot(spot, matrix, along, right, up, drawn * (0.62F - 0.14F * k), 1.0F, 0.55F - 0.1F * k, 0.14F,
+                                0.8F - 0.22F * k);
+                    }
+                }
             }
 
+            if (shaders) {
+                return;
+            }
             VertexConsumer glow = bufferSource.getBuffer(RenderTypes.lightning());
             for (MotorView motor : views) {
                 // Halo, hot core, and a flame cone streaming back from the nozzle. Seen from far beyond entity range

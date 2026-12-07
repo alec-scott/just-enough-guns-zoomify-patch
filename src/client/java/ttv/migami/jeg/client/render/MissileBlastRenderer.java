@@ -537,6 +537,24 @@ public final class MissileBlastRenderer {
         for (int i = 0; i < BLASTS.size(); i++) {
             BLASTS.get(i).renderGlow(glow, matrices[i], view, right, up, partialTick);
         }
+        if (ttv.migami.jeg.client.compat.ShaderPacks.inUse()) {
+            // What the lightning pass cannot draw under a shader pack (see renderGlow), as soft sprites in the translucent pass.
+            VertexConsumer soft = softLayer(bufferSource);
+            for (int i = 0; i < BLASTS.size(); i++) {
+                BLASTS.get(i).renderSoftGlow(soft, matrices[i], view, right, up, partialTick);
+            }
+        }
+    }
+
+    /** The soft sprite's translucent layer: a glow that fades by its own alpha under a shader pack, which the lightning pass loses. */
+    public static VertexConsumer softLayer(net.minecraft.client.renderer.MultiBufferSource bufferSource) {
+        ensureTextures(Minecraft.getInstance());
+        return bufferSource.getBuffer(RenderTypes.entityTranslucent(SOFT_TEXTURE));
+    }
+
+    /** A vertex of a quad on the soft sprite's solid centre, so its colour and alpha are the vertex's own. */
+    public static void softVertex(VertexConsumer consumer, Matrix4f matrix, float x, float y, float z, float r, float g, float b, float alpha) {
+        corner(consumer, matrix, x, y, z, r, g, b, alpha, 0.5F, 0.5F, FULL_BRIGHT);
     }
 
     /** The whole screen whites out for a moment when a blast goes off close by and in view. */
@@ -1083,6 +1101,37 @@ public final class MissileBlastRenderer {
 
         // ---- Light added on top ---------------------------------------------------------------------------------
 
+        /**
+         * Under a shader pack, the ground firelight and the sparks as soft sprites: Photon draws the lightning pass without
+         * the vertex fade, so the firelight showed as a flat white saucer and the sparks as white sticks (2026-12-05).
+         */
+        void renderSoftGlow(VertexConsumer consumer, Matrix4f matrix, Vec3 view, Vector3f right, Vector3f up, float partialTick) {
+            float t = this.age + partialTick;
+            if (!Double.isNaN(this.groundY)) {
+                float light = t < 16.0F ? 0.55F * (float) Math.pow(1.0F - t / 16.0F, 1.3D) : 0.0F;
+                if (this.incendiary && t < 140.0F) {
+                    light = Math.max(light, 0.22F * (1.0F - t / 140.0F) * (0.8F + 0.2F * Mth.sin(t * 1.7F) * Mth.sin(t * 0.63F)));
+                }
+                if (light > 0.003F) {
+                    double reach = this.radius * 0.6D + 2.0D * this.scale;
+                    Vec3 base = this.base().subtract(view).add(0.0D, 0.06D, 0.0D);
+                    ring(consumer, matrix, base, 0.0D, 0.0D, reach, 1.0F, 0.45F, 0.12F, light * 0.6F, true);
+                }
+            }
+            for (Spark spark : this.sparks) {
+                if (spark.age >= spark.life) {
+                    continue;
+                }
+                float f = (spark.age + partialTick) / spark.life;
+                Vec3 head = spark.position(partialTick).subtract(view);
+                Vec3 mid = head.subtract(spark.velocity.scale(0.35D));
+                float size = 0.07F * Mth.sqrt(this.scale);
+                float alpha = 0.85F * (1.0F - f) * (1.0F - f);
+                dot(consumer, matrix, head, right, up, size, 1.0F, 0.62F - 0.32F * f, 0.26F - 0.2F * f, alpha);
+                dot(consumer, matrix, mid, right, up, size * 0.7F, 1.0F, 0.55F - 0.3F * f, 0.2F - 0.15F * f, alpha * 0.6F);
+            }
+        }
+
         void renderGlow(VertexConsumer consumer, Matrix4f matrix, Vec3 view, Vector3f right, Vector3f up, float partialTick) {
             float t = this.age + partialTick;
             Vec3 core = this.centre.add(0.0D, 0.6D * this.scale, 0.0D).subtract(view);
@@ -1115,7 +1164,7 @@ public final class MissileBlastRenderer {
                 if (this.incendiary && t < 140.0F) {
                     light = Math.max(light, 0.22F * (1.0F - t / 140.0F) * (0.8F + 0.2F * Mth.sin(t * 1.7F) * Mth.sin(t * 0.63F)));
                 }
-                if (light > 0.003F) {
+                if (light > 0.003F && !ttv.migami.jeg.client.compat.ShaderPacks.inUse()) {
                     // Close round the fireball only: spread to 1.3x the radius it lay as a pale flat pool on the ground under
                     // the pack's shaders (the user, 2026-12-02: "cartoonish"); real firelight falls off fast.
                     double reach = this.radius * 0.6D + 2.0D * this.scale;
@@ -1133,7 +1182,7 @@ public final class MissileBlastRenderer {
             }
 
             for (Spark spark : this.sparks) {
-                if (spark.age >= spark.life) {
+                if (spark.age >= spark.life || ttv.migami.jeg.client.compat.ShaderPacks.inUse()) {
                     continue;
                 }
                 float f = (spark.age + partialTick) / spark.life;

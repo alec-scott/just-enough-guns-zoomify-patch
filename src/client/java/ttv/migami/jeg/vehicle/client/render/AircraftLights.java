@@ -196,13 +196,26 @@ public final class AircraftLights {
             new PointLight(Kind.POSITION, -11F, 103.9F, -21.8F, SEARCH_WHITE, .3F, 1.2F, .15F, 0),
             new PointLight(Kind.POSITION, -17F, 103.9F, -21.8F, SEARCH_WHITE, .3F, 1.2F, .15F, 0));
 
-    /** The FSV-6 on its generator: deploying or packing (awning), deployed (and the mast). */
-    private static final LightSet TRUCK_DEPLOYING = truckSet(false), TRUCK_MAST_UP = truckSet(true);
+    /** Mast heights the FSV-6's beacons are lit at while it deploys (the last is fully up, with the floodlights). */
+    private static final int TRUCK_STAGES = 8;
+    /** The FSV-6 on its generator, by how far the mast has raised the beacon mount (SupportRig.BEACON_RAISE px at the top). */
+    private static final LightSet[] TRUCK_DEPLOYED = new LightSet[TRUCK_STAGES + 1];
+    static {
+        for (int i = 0; i <= TRUCK_STAGES; i++) {
+            List<PointLight> lights = new java.util.ArrayList<>(TRUCK_AWNING);
+            if (i == TRUCK_STAGES) lights.addAll(TRUCK_MAST);
+            float raise = (float) ttv.migami.jeg.vehicle.util.SupportRig.BEACON_RAISE * i / TRUCK_STAGES;
+            // The beacons ride the mount, which the mast lifts: they flash on a deployed truck, where they once went dark.
+            lights.add(new PointLight(Kind.BEACON, -12F, 52F + raise, -40F, 0xFFAC35, .4F, 1.3F, .3F, 0));
+            lights.add(new PointLight(Kind.BEACON, 12F, 52F + raise, -40F, 0xFFAC35, .4F, 1.3F, .3F, .5F));
+            TRUCK_DEPLOYED[i] = new LightSet(List.copyOf(lights), null, List.of(), null, false);
+        }
+    }
 
-    private static LightSet truckSet(boolean mast) {
-        List<PointLight> lights = new java.util.ArrayList<>(TRUCK_AWNING);
-        if (mast) lights.addAll(TRUCK_MAST);
-        return new LightSet(List.copyOf(lights), null, List.of(), null, false);
+    private static LightSet truckDeployed(ttv.migami.jeg.vehicle.entity.SupportVehicleEntity truck) {
+        if (truck.isDeployed()) return TRUCK_DEPLOYED[TRUCK_STAGES];
+        float mast = ttv.migami.jeg.vehicle.util.SupportRig.mast(truck.deployProgress());
+        return TRUCK_DEPLOYED[Math.min(TRUCK_STAGES - 1, Math.round(mast * TRUCK_STAGES))];
     }
 
     /**
@@ -226,19 +239,22 @@ public final class AircraftLights {
     private static final LightSet YX100 = new LightSet(List.of(
             new PointLight(Kind.POSITION, -25.9F, 16.2F, -58.8F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
             new PointLight(Kind.POSITION, 25.9F, 16.2F, -58.8F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
-            new PointLight(Kind.BRAKE, -26.4F, 18.0F, 52.0F, RED, .14F, 1.0F, .2F, 0),
-            new PointLight(Kind.BRAKE, 26.4F, 18.0F, 52.0F, RED, .14F, 1.0F, .2F, 0)
+            new PointLight(Kind.BRAKE, -27.0F, 18.0F, 52.0F, RED, .14F, 1.0F, .2F, 0),
+            new PointLight(Kind.BRAKE, 27.0F, 18.0F, 52.0F, RED, .14F, 1.0F, .2F, 0),
+            new PointLight(Kind.REVERSE, -22.2F, 18.0F, 51.9F, WHITE, .14F, 1.2F, .2F, 0),
+            new PointLight(Kind.REVERSE, 22.2F, 18.0F, 51.9F, WHITE, .14F, 1.2F, .2F, 0)
     ), new Searchlight(0, 16.2F, -59.0F, 8, 24, 32, SEARCH_WHITE, false, false), List.of(), null, false);
     /**
      * The speedboat's navigation lights (design/speedboat): red to port and green to starboard at the cabin's front
      * corners, white on the masthead and at the stern, and the searchlight on the cabin roof.
      */
     private static final LightSet SPEEDBOAT = new LightSet(List.of(
-            new PointLight(Kind.POSITION, 21.6F, 30.0F, -19.0F, RED, .14F, .9F, .14F, 0),
-            new PointLight(Kind.POSITION, -21.6F, 30.0F, -19.0F, GREEN, .14F, .9F, .14F, 0),
-            new PointLight(Kind.POSITION, 0.0F, 53.2F, 26.0F, WHITE, .14F, 1.0F, .12F, 0),
-            new PointLight(Kind.POSITION, 0.0F, 15.2F, 55.0F, WHITE, .12F, .8F, .12F, 0)
-    ), new Searchlight(0, 37.5F, -19.5F, 6, 18, 40, SEARCH_WHITE, false, false), List.of(), null, false);
+            new PointLight(Kind.POSITION, 21.6F, 30.0F, -19.0F, RED, .4F, 1.2F, .3F, 0),
+            new PointLight(Kind.POSITION, -21.6F, 30.0F, -19.0F, GREEN, .4F, 1.2F, .3F, 0),
+            new PointLight(Kind.POSITION, 0.0F, 53.2F, 26.0F, WHITE, .4F, 1.3F, .25F, 0),
+            new PointLight(Kind.POSITION, 0.0F, 15.2F, 55.0F, WHITE, .32F, 1.0F, .25F, 0),
+            new PointLight(Kind.BEACON, 12.67F, 39.6F, 37.2F, RED, .5F, 1.4F, .4F, 0)
+    ), new Searchlight(0, 37.5F, -19.5F, 6, 18, 40, SEARCH_WHITE, false, true), List.of(), null, false);
     /**
      * The bush plane (design/bushplane): red and green navigation lights on the wingtips, the white tail light, the red
      * beacon on the fin, and the landing light in the left wing's leading edge.
@@ -256,7 +272,9 @@ public final class AircraftLights {
             new PointLight(Kind.POSITION, -10.5F, 30.7F, -40.4F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
             new PointLight(Kind.POSITION, 10.5F, 30.7F, -40.4F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
             new PointLight(Kind.BRAKE, -16.2F, 23.1F, 45.0F, RED, .14F, 1.0F, .2F, 0),
-            new PointLight(Kind.BRAKE, 16.2F, 23.1F, 45.0F, RED, .14F, 1.0F, .2F, 0)
+            new PointLight(Kind.BRAKE, 16.2F, 23.1F, 45.0F, RED, .14F, 1.0F, .2F, 0),
+            new PointLight(Kind.REVERSE, -12.6F, 23.0F, 44.95F, WHITE, .14F, 1.2F, .2F, 0),
+            new PointLight(Kind.REVERSE, 12.6F, 23.0F, 44.95F, WHITE, .14F, 1.2F, .2F, 0)
     ), new Searchlight(0, 30.7F, -40.5F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
 
     /**
@@ -270,8 +288,8 @@ public final class AircraftLights {
             new PointLight(Kind.POSITION, -8.5F, 19.8F, -49.6F, SEARCH_WHITE, .07F, .5F, .05F, 0),
             new PointLight(Kind.BRAKE, -18.6F, 25.0F, 46.6F, RED, .13F, 1.0F, .2F, 0),
             new PointLight(Kind.BRAKE, 18.6F, 25.0F, 46.6F, RED, .13F, 1.0F, .2F, 0),
-            new PointLight(Kind.REVERSE, -18.6F, 21.6F, 46.6F, WHITE, .11F, 1.2F, .2F, 0),
-            new PointLight(Kind.REVERSE, 18.6F, 21.6F, 46.6F, WHITE, .11F, 1.2F, .2F, 0)
+            new PointLight(Kind.REVERSE, -12.0F, 22.0F, 47.95F, WHITE, .14F, 1.2F, .2F, 0),
+            new PointLight(Kind.REVERSE, 12.0F, 22.0F, 47.95F, WHITE, .14F, 1.2F, .2F, 0)
     ), new Searchlight(0, 24.2F, -48.5F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
 
     /**
@@ -281,10 +299,10 @@ public final class AircraftLights {
     private static final LightSet PICKUP = new LightSet(List.of(
             new PointLight(Kind.POSITION, -12.2F, 11.2F, -48.6F, SEARCH_WHITE, .14F, 1.0F, .14F, 0),
             new PointLight(Kind.POSITION, 12.2F, 11.2F, -48.6F, SEARCH_WHITE, .14F, 1.0F, .14F, 0),
-            new PointLight(Kind.BRAKE, -13.2F, 14.0F, 34.0F, RED, .12F, 1.0F, .2F, 0),
-            new PointLight(Kind.BRAKE, 13.2F, 14.0F, 34.0F, RED, .12F, 1.0F, .2F, 0),
-            new PointLight(Kind.REVERSE, -13.2F, 10.4F, 34.0F, WHITE, .12F, 1.2F, .2F, 0),
-            new PointLight(Kind.REVERSE, 13.2F, 10.4F, 34.0F, WHITE, .12F, 1.2F, .2F, 0)
+            new PointLight(Kind.BRAKE, -13.2F, 15.2F, 34.0F, RED, .12F, 1.0F, .2F, 0),
+            new PointLight(Kind.BRAKE, 13.2F, 15.2F, 34.0F, RED, .12F, 1.0F, .2F, 0),
+            new PointLight(Kind.REVERSE, -13.2F, 10.4F, 34.0F, WHITE, .14F, 1.2F, .2F, 0),
+            new PointLight(Kind.REVERSE, 13.2F, 10.4F, 34.0F, WHITE, .14F, 1.2F, .2F, 0)
     ), new Searchlight(0, 11.2F, -48.7F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
 
     private static final LightSet A10 = new LightSet(List.of(
@@ -394,7 +412,7 @@ public final class AircraftLights {
             case "bulldozer" -> BULLDOZER;
             case "truck" -> {
                 if (!(vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity support) || !support.generatorRunning()) yield TRUCK;
-                yield support.isDeployed() ? TRUCK_MAST_UP : TRUCK_DEPLOYING;
+                yield truckDeployed(support);
             }
             case "bmp2" -> BMP2;
             case "plz05" -> PLZ05;
@@ -402,7 +420,7 @@ public final class AircraftLights {
             case "speedboat" -> SPEEDBOAT;
             case "tom6" -> TOM6;
             case "lav150" -> LAV150;
-            case "lav25" -> LAV_8X8;
+            case "lav25", "lavad" -> LAV_8X8;
             case "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow" -> PICKUP;
             case "a10" -> A10;
             case "ah6" -> AH6;
@@ -603,7 +621,9 @@ public final class AircraftLights {
             if (light.kind() == Kind.BRAKE) return truck.braking() || truck.clientBraking() ? 1.0F : 0.28F;
             if (light.kind() == Kind.REVERSE) return truck.reversing() || truck.clientReversing() ? 1.0F : 0.0F;
         } else if (light.kind() == Kind.BRAKE) {
-            return vehicle.clientBraking() || vehicle.clientReversing() ? 1.0F : 0.28F;
+            // Only real braking brightens the tail lamps: backing up leaves them at their tail level so the reversing lamp
+            // is the brightest thing at the back (it drowned in the red brake glow beside it).
+            return vehicle.clientBraking() ? 1.0F : 0.28F;
         } else if (light.kind() == Kind.REVERSE) {
             return vehicle.clientReversing() ? 1.0F : 0.0F;
         }

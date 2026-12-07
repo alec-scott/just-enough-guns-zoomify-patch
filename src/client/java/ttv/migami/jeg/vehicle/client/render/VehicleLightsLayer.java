@@ -132,6 +132,8 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         List<Glow> glows = new ArrayList<>();
         List<Vector3f[]> brakeLenses = new ArrayList<>();
         List<Float> brakeLevels = new ArrayList<>();
+        List<Vector3f[]> reverseLenses = new ArrayList<>();
+        List<Float> reverseLevels = new ArrayList<>();
         List<float[]> spills = new ArrayList<>();
         for (AircraftLights.PointLight light : set.lights()) {
             Vector3f at = model.transformPosition(new Vector3f(light.x() / 16.0F, light.y() / 16.0F, light.z() / 16.0F));
@@ -153,23 +155,19 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 continue;
             }
             float flash = AircraftLights.flash(vehicle, light, seconds, seed);
+            if (light.kind() == AircraftLights.Kind.BEACON && !aircraft && litLenses) {
+                if (!openSeat) {
+                    float spillFlash = flash > 0.12F ? 1.0F : 0.0F;
+                    spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * spillFlash,
+                            light.spillRadius() * 1.2F, 0.1F});
+                }
+                continue;
+            }
             if (flash <= 0.002F) {
                 continue;
             }
             if (openSeat && light.kind() != AircraftLights.Kind.BEACON) {
                 // Lamps around an open seat face away from the operator: no glare, and no spill on the canopy beside them.
-                continue;
-            }
-            if (light.kind() == AircraftLights.Kind.BEACON && !aircraft && litLenses) {
-                // A land vehicle's beacon whose dome its glow texture lights (the FSV-6's amber pair on the cab roof, the
-                // BD-40's) flashes as that dome: the glow texture
-                // lights the dome and VehicleGlowLayer brightens and fades it with the flash, and its light falls on the
-                // roof round it here. A halo over it read as a bulb in a glass cube (the user, 2026-12-03: "more
-                // aesthetic like the reverse lights").
-                if (!openSeat) {
-                    spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash,
-                            light.spillRadius() * 1.2F, 0.1F});
-                }
                 continue;
             }
             float shown = flash * lampFacing(vehicle, light, at, model, aircraft);
@@ -206,6 +204,12 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 // never lit, the user's report, 2026-12-03).
                 brakeLenses.add(brakeLens(model, light));
                 brakeLevels.add((flash - TAIL_LEVEL) / (1.0F - TAIL_LEVEL));
+            }
+            if (light.kind() == AircraftLights.Kind.REVERSE && !litLenses && !occupant) {
+                // A point glow alone was a spark too small to read as a lamp (2026-12-06): light a small white lens on the
+                // housing, just proud of its face, as the brake lens is.
+                reverseLenses.add(lens(model, light, REVERSE_HALF, REVERSE_HALF, 0.15F));
+                reverseLevels.add(flash);
             }
             // A cabin lamp lights the cabin as a torch does, through the model's light values (AircraftLights#interiorLamp),
             // not with a drawn wash: that threw a hard-edged pool round a bright dot (the user, 2026-12-03).
@@ -362,6 +366,17 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                         }
                     });
         }
+        if (!reverseLenses.isEmpty()) {
+            collector.order(2).submitCustomGeometry(identity,
+                    shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW), (pose, buffer) -> {
+                        for (int i = 0; i < reverseLenses.size(); i++) {
+                            Vector3f[] c = reverseLenses.get(i);
+                            int[] colour = colour(1.0F, 1.0F, 1.0F, reverseLevels.get(i));
+                            for (int k = 0; k < 4; k++) lensVertex(buffer, c[k], colour);
+                            for (int k = 3; k >= 0; k--) lensVertex(buffer, c[k], colour);
+                        }
+                    });
+        }
         if (!glows.isEmpty() || beam != null) {
             Beam lensBeam = beam;
             // Under a shader pack (Iris) the eyes type cut the glow's soft edge into a hard disc, a bare white bulb (the
@@ -451,9 +466,14 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
      */
     private static Vector3f[] brakeLens(Matrix4f model, AircraftLights.PointLight light) {
         boolean high = light.y() > 30.0F;
-        float hx = high ? 4.0F : 2.3F;
-        float hy = high ? 0.7F : 2.1F;
-        float z = light.z() - 0.05F;
+        return lens(model, light, high ? 4.0F : 2.3F, high ? 0.7F : 2.1F, -0.05F);
+    }
+
+    /** A reversing lens, half its width and height in px: a real one is a small square. */
+    private static final float REVERSE_HALF = 1.6F;
+
+    private static Vector3f[] lens(Matrix4f model, AircraftLights.PointLight light, float hx, float hy, float dz) {
+        float z = light.z() + dz;
         float[][] corners = {{-hx, -hy}, {hx, -hy}, {hx, hy}, {-hx, hy}};
         Vector3f[] out = new Vector3f[4];
         for (int i = 0; i < 4; i++) {
