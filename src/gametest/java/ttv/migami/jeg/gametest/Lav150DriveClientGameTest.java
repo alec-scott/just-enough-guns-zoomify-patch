@@ -18,8 +18,8 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  * The LAV-150 at the wheel (the user's report, 2026-11-19: a wide turning circle, and the first-person view jittering
  * while driving).
  * <ol>
- *   <li>The turning circle from a crawl, as the FSV-6's is measured: a radius of at most 9 blocks (a real V-150 turns
- *   in about 17 m across).</li>
+ *   <li>The turning circle at a held crawl, measured as arc over angle ({@link TurningCircle}): a radius of at most 9
+ *   blocks (a real V-150 turns in about 17 m across).</li>
  *   <li>The driver's camera, tick by tick, flat out and then turning: where it sits on the hull continues across each
  *   tick boundary. The largest break is held to 0.03 blocks.</li>
  * </ol>
@@ -52,24 +52,20 @@ public class Lav150DriveClientGameTest implements FabricClientGameTest {
             context.waitTicks(60);
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
-            // ---- 1. The turning circle from a crawl.
-            context.getInput().holdKey(options -> options.keyUp);
-            context.waitTicks(8);
-            context.getInput().holdKey(options -> options.keyLeft);
-            context.waitTicks(10);
-            double[] a = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
+            this.checkGunPitch(context, server, id, -80.0F, -32.5F, failures);
+            this.checkGunPitch(context, server, id, 80.0F, 15.0F, failures);
+            context.runOnClient(mc -> mc.player.setXRot(0.0F));
             context.waitTicks(40);
-            double[] b = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
-            context.getInput().releaseKey(options -> options.keyLeft);
-            double travelled = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            double turned = Math.abs(Mth.wrapDegrees(b[2] - a[2])) * Mth.DEG_TO_RAD;
-            double radius = turned > 1.0E-3 ? travelled / turned : 1.0E9;
-            LOG.info("[lav150-drive] turning: {} blocks in 2 s, turned {} degrees, radius {} blocks",
-                    String.format("%.1f", travelled), String.format("%.1f", turned * Mth.RAD_TO_DEG), String.format("%.1f", radius));
-            if (radius > 9.0D) failures.append(String.format("turning circle too wide: radius %.1f blocks%n", radius));
+
+            // ---- 1. The turning circle at a held crawl, arc over angle.
+            TurningCircle.Result circle = TurningCircle.measure(context, server, id);
+            LOG.info("[lav150-drive] turning circle: {} (allowed at most 9)", circle.describe());
+            if (circle.invalid() != null) failures.append(circle.invalid()).append('\n');
+            if (circle.radius() > 9.0D) failures.append(String.format("turning circle too wide: radius %.1f blocks%n", circle.radius()));
 
             // ---- 2. The driver's camera, frame by frame: straight at speed, then a turn.
-            context.waitTicks(60);
+            context.getInput().holdKey(options -> options.keyUp);
+            context.waitTicks(110);
             double straight = this.cameraJump(context, id, 60);
             context.takeScreenshot("lav150_drive_straight");
             context.getInput().holdKey(options -> options.keyRight);
@@ -105,6 +101,17 @@ public class Lav150DriveClientGameTest implements FabricClientGameTest {
         LOG.info("[lav150-drive] COMPLETE");
     }
 
+    private void checkGunPitch(ClientGameTestContext context, TestServerContext server, int id,
+                               float aim, float expected, StringBuilder failures) {
+        context.runOnClient(mc -> mc.player.setXRot(aim));
+        context.waitTicks(60);
+        float pitch = server.computeOnServer(s -> ((VehicleEntity) s.overworld().getEntity(id)).turretPitch());
+        LOG.info("[lav150-drive] gun pitch: aim {}°, reached {}°, expected {}°", aim, pitch, expected);
+        if (Math.abs(pitch - expected) > 0.1F) {
+            failures.append(String.format("gun pitch at %.1f° aim was %.1f°, expected %.1f°%n", aim, pitch, expected));
+        }
+    }
+
     /**
      * Over {@code ticks} ticks, the largest break in where the driver's camera sits on the hull (in the hull's own frame,
      * so travel and turning cancel out): where it is drawn at the end of one tick against the start of the next. A
@@ -131,10 +138,6 @@ public class Lav150DriveClientGameTest implements FabricClientGameTest {
         double x = d.x * Math.cos(yaw) + d.z * Math.sin(yaw);
         double z = -d.x * Math.sin(yaw) + d.z * Math.cos(yaw);
         return new Vec3(x, d.y, z);
-    }
-
-    private static double[] pose(net.minecraft.world.entity.Entity e) {
-        return new double[]{e.getX(), e.getZ(), e.getYRot()};
     }
 
     private static VehicleEntity vehicle(Minecraft mc) {

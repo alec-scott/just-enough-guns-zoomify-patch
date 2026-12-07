@@ -12,7 +12,7 @@
   "container_type": "medium",
   "no_first_person_seats": [1, 2, 3, 4],
   "seats": [
-    {"index": 0, "x": 0.306, "y": 0.3825, "z": 0.476, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "min_pitch": -15.0, "max_pitch": 32.5, "sensitivity_x": 0.55, "sensitivity_y": 0.73, "sensitivity_z": 1.0, "zoom_camera": {"x": -0.102, "y": 0.578, "z": -0.3825, "use_fixed_camera_pos": true, "transform": "barrel"}},
+    {"index": 0, "x": 0.306, "y": 0.3825, "z": 0.476, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "min_pitch": -32.5, "max_pitch": 15.0, "sensitivity_x": 0.55, "sensitivity_y": 0.73, "sensitivity_z": 1.0, "zoom_camera": {"x": -0.102, "y": 0.578, "z": -0.3825, "use_fixed_camera_pos": true, "transform": "barrel"}},
     {"index": 1, "x": 0.55, "y": 0.8, "z": -0.55, "driver": false, "enclosed": true, "hide_passenger": true, "ban_hand": false, "zoom_camera": {"use_simulated_third_person": true, "simulated_third_person_distance": 6.0, "simulated_third_person_height": 1.0}},
     {"index": 2, "x": -0.55, "y": 0.8, "z": -0.55, "driver": false, "enclosed": true, "hide_passenger": true, "ban_hand": false, "zoom_camera": {"use_simulated_third_person": true, "simulated_third_person_distance": 6.0, "simulated_third_person_height": 1.0}},
     {"index": 3, "x": 0.55, "y": 0.8, "z": -1.55, "driver": false, "enclosed": true, "hide_passenger": true, "ban_hand": false, "zoom_camera": {"use_simulated_third_person": true, "simulated_third_person_distance": 6.0, "simulated_third_person_height": 1.0}},

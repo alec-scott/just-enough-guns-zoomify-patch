@@ -19,8 +19,8 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  * The tracked armour at the wheel (the user's review, 2026-11-19: the BMP-2's wide turning circle and its jittering
  * first-person view; the PLZ-05 and YX-100 checked with it). For each, from the driver's seat:
  * <ol>
- *   <li>the turning radius from a crawl, measured as the FSV-6's and LAV-150's are: at most 12 blocks for the BMP-2,
- *   14 for the heavier PLZ-05 and YX-100 (before: about 29, 50 and 50);</li>
+ *   <li>the turning radius at a held crawl, measured as arc over angle ({@link TurningCircle}): at most 12 blocks for
+ *   the BMP-2, 14 for the heavier PLZ-05 and YX-100 (before: about 29, 50 and 50, read as a chord over 2 s);</li>
  *   <li>the driver's camera, tick by tick, flat out and turning: where it sits on the hull continues across each tick
  *   boundary, the largest break at most 0.03 blocks.</li>
  * </ol>
@@ -69,28 +69,21 @@ public class ArmourTurningClientGameTest implements FabricClientGameTest {
         context.waitTicks(80);
         context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
-        context.getInput().holdKey(options -> options.keyUp);
-        context.waitTicks(10);
-        context.getInput().holdKey(options -> options.keyLeft);
-        context.waitTicks(10);
-        double[] a = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
-        context.waitTicks(40);
-        double[] b = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
-        context.getInput().releaseKey(options -> options.keyLeft);
-        double travelled = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        double turned = Math.abs(Mth.wrapDegrees(b[2] - a[2])) * Mth.DEG_TO_RAD;
-        double radius = turned > 1.0E-3 ? travelled / turned : 1.0E9;
+        TurningCircle.Result circle = TurningCircle.measure(context, server, id);
+        double radius = circle.radius();
 
-        context.waitTicks(40);
+        // Flat out for the camera checks.
+        context.getInput().holdKey(options -> options.keyUp);
+        context.waitTicks(100);
         double straight = cameraJump(context, 40);
         context.getInput().holdKey(options -> options.keyRight);
         double turning = cameraJump(context, 40);
         context.getInput().releaseKey(options -> options.keyRight);
         context.getInput().releaseKey(options -> options.keyUp);
         context.takeScreenshot("armour_turning_" + name);
-        LOG.info("[armour-turning] {}: {} blocks in 2 s turned {} degrees, radius {} blocks; driver camera break {} straight, {} turning",
-                name, String.format("%.1f", travelled), String.format("%.1f", turned * Mth.RAD_TO_DEG), String.format("%.1f", radius),
-                String.format("%.4f", straight), String.format("%.4f", turning));
+        LOG.info("[armour-turning] {}: circle {} (allowed at most {}); driver camera break {} straight, {} turning",
+                name, circle.describe(), String.format("%.1f", maxRadius), String.format("%.4f", straight), String.format("%.4f", turning));
+        if (circle.invalid() != null) failures.append(name).append(": ").append(circle.invalid()).append('\n');
         if (radius > maxRadius) failures.append(String.format("%s: turning circle too wide, radius %.1f blocks%n", name, radius));
         if (straight > 0.03D || turning > 0.03D) {
             failures.append(String.format("%s: the driver's camera jumps on the hull: %.4f straight, %.4f turning%n", name, straight, turning));
@@ -119,7 +112,4 @@ public class ArmourTurningClientGameTest implements FabricClientGameTest {
         return new Vec3(d.x * Math.cos(yaw) + d.z * Math.sin(yaw), d.y, -d.x * Math.sin(yaw) + d.z * Math.cos(yaw));
     }
 
-    private static double[] pose(net.minecraft.world.entity.Entity e) {
-        return new double[]{e.getX(), e.getZ(), e.getYRot()};
-    }
 }

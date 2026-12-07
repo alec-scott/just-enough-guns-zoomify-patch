@@ -36,7 +36,7 @@ import ttv.migami.jeg.vehicle.util.SupportRig;
  *     clicking Speed on its display chooses the effect (Strength, a level 3 effect, cannot be chosen);</li>
  *     <li>the room is dark with no lamp fitted and lit by the one fitted lamp;</li>
  *     <li>the culling box covers the whole unfolded vehicle (it no longer vanishes as the cab leaves the view);</li>
- *     <li>packed: the turning circle is a real truck's, and pressing S while rolling forward lights the brake lights.</li>
+ *     <li>packed: the turning circle is a real truck's (arc over angle at a held crawl, {@link TurningCircle}), and pressing S while rolling forward lights the brake lights.</li>
  * </ul>
  * Screenshots: the room by its lamp at night, the beacon terminal, the windows from outside and inside, and the brake lights.
  */
@@ -73,22 +73,15 @@ public class SupportInteriorClientGameTest implements FabricClientGameTest {
             // ---- Packed: the turning circle, and the brake lights.
             server.runOnServer(s -> player(s).startRiding(truck(s), true, true));
             context.waitTicks(SupportVehicleEntity.START_TICKS + 5);
+            // A turning circle is a low-speed figure: full lock at a held crawl, measured as arc over angle.
+            int truckId = server.computeOnServer(s -> truck(s).getId());
+            TurningCircle.Result circle = TurningCircle.measure(context, server, truckId);
+            LOG.info("[support-interior] turning circle: {} (allowed at most 15)", circle.describe());
+            if (circle.invalid() != null) failures.append(circle.invalid()).append('\n');
+            if (circle.radius() > 15) failures.append(String.format("turning circle too wide: radius %.1f blocks%n", circle.radius()));
+            // Rolling forward again for the brake lights.
             context.getInput().holdKey(options -> options.keyUp);
-            // A turning circle is a low-speed figure: steer from a crawl. Since the FSV-6 pulls away 2.8 times harder
-            // (2026-11-18), 20 ticks of throttle had it at 52 km/h before the turn, where no truck turns at full lock.
-            context.waitTicks(8);
-            context.getInput().holdKey(options -> options.keyLeft);
             context.waitTicks(10);
-            double[] a = server.computeOnServer(s -> new double[]{truck(s).getX(), truck(s).getZ(), truck(s).getYRot()});
-            context.waitTicks(40);
-            double[] b = server.computeOnServer(s -> new double[]{truck(s).getX(), truck(s).getZ(), truck(s).getYRot()});
-            context.getInput().releaseKey(options -> options.keyLeft);
-            double travelled = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            double turned = Math.abs(Mth.wrapDegrees(b[2] - a[2])) * Mth.DEG_TO_RAD;
-            double radius = turned > 1.0E-3 ? travelled / turned : 1.0E9;
-            LOG.info("[support-interior] turning: {} blocks in 2 s, turned {} degrees, radius {} blocks",
-                    String.format("%.1f", travelled), String.format("%.1f", turned * Mth.RAD_TO_DEG), String.format("%.1f", radius));
-            if (radius > 15) failures.append(String.format("turning circle too wide: radius %.1f blocks%n", radius));
             context.getInput().releaseKey(options -> options.keyUp);
             context.getInput().holdKey(options -> options.keyDown);
             context.waitTicks(3);
