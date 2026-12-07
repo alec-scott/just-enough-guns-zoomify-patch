@@ -122,7 +122,7 @@ public class EnemyVehicleRaidClientGameTest implements FabricClientGameTest {
         check(closest < 63.0D, kind + " must close in on the player (it sometimes halts near 60, short of its 42 or 52: see design/bmp2/IMPLEMENTATION_STATUS.md): from " + start + " to " + closest);
         check(bestAim < 5.0F, kind + " must bring its turret onto the player, best " + bestAim + " deg off");
         check(!shots.isEmpty(), kind + " must fire at the player");
-        float[] limits = "bmp2".equals(kind) ? new float[] {-74.0F, 7.5F} : new float[] {-15.0F, 32.5F};
+        float[] limits = "bmp2".equals(kind) ? new float[] {-74.0F, 5.0F} : new float[] {-15.0F, 32.5F};
         check(minPitch >= limits[0] - 0.5F && maxPitch <= limits[1] + 0.5F,
                 kind + " turret pitch must stay in " + limits[0] + ".." + limits[1] + ": " + minPitch + ".." + maxPitch);
     }

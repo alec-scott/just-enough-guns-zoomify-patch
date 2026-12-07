@@ -488,27 +488,56 @@ public class A10FlightClientGameTest implements FabricClientGameTest {
         if (gunBefore - gunAfter < 30) {
             this.fail("the GAU-8 fired " + (gunBefore - gunAfter) + " rounds in two seconds");
         }
+        double[] firingPose = server.computeOnServer(minecraftServer -> {
+            VehicleEntity jet = (VehicleEntity) minecraftServer.getPlayerList().getPlayers().getFirst().getVehicle();
+            return new double[]{jet.getX(), jet.getY(), jet.getZ(), jet.getYRot(), jet.getXRot()};
+        });
         for (int slot = 1; slot <= 2; slot++) {
             context.getInput().pressKey(KeyBindings.VEHICLE_SWITCH_WEAPON);
             context.waitTicks(5);
             StringBuilder sides = new StringBuilder();
             for (int shot = 0; shot < 2; shot++) {
-                context.getInput().holdKeyFor(options -> options.keyAttack, 2);
+                // The Mavericks hold-fire-lock (yftm.30): hold the trigger through the lock (1.0 / 1.5 s) and watch for the launch.
+                // The last missile's blast may have holed the wall the mark rests on: build it again.
+                server.runCommand(range[1]);
                 context.waitTicks(2);
-                double side = server.computeOnServer(minecraftServer -> {
-                    var player = minecraftServer.getPlayerList().getPlayers().getFirst();
-                    if (!(player.getVehicle() instanceof VehicleEntity jet)) {
-                        return 0.0D;
+                double side = 0.0D;
+                context.getInput().holdKey(options -> options.keyAttack);
+                // A Maverick magazine reloads for 10 s once a missile is gone: pull again every 50 ticks until one leaves.
+                for (int tick = 0; tick < 320 && side == 0.0D; tick++) {
+                    server.runOnServer(minecraftServer -> {
+                        if (minecraftServer.getPlayerList().getPlayers().getFirst().getVehicle() instanceof VehicleEntity jet) {
+                            jet.snapTo(firingPose[0], firingPose[1], firingPose[2], (float) firingPose[3], (float) firingPose[4]);
+                            jet.setDeltaMovement(Vec3.ZERO);
+                        }
+                    });
+                    if (tick % 50 == 45) {
+                        context.getInput().releaseKey(options -> options.keyAttack);
+                    } else if (tick % 50 == 0 && tick > 0) {
+                        context.getInput().holdKey(options -> options.keyAttack);
                     }
-                    var missiles = player.level().getEntitiesOfClass(ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity.class,
-                            jet.getBoundingBox().inflate(30.0D), missile -> missile.tickCount < 6);
-                    if (missiles.isEmpty()) {
-                        return 0.0D;
-                    }
-                    Vec3 offset = missiles.getFirst().position().subtract(jet.position());
-                    Vec3 left = Vec3.directionFromRotation(0.0F, jet.getYRot() - 90.0F);
-                    return offset.dot(left);
-                });
+                    context.waitTick();
+                    side = server.computeOnServer(minecraftServer -> {
+                        var player = minecraftServer.getPlayerList().getPlayers().getFirst();
+                        if (!(player.getVehicle() instanceof VehicleEntity jet)) {
+                            return 0.0D;
+                        }
+                        var missiles = player.level().getEntitiesOfClass(ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity.class,
+                                jet.getBoundingBox().inflate(30.0D), missile -> missile.tickCount < 6);
+                        if (missiles.isEmpty()) {
+                            return 0.0D;
+                        }
+                        Vec3 offset = missiles.getFirst().position().subtract(jet.position());
+                        Vec3 left = Vec3.directionFromRotation(0.0F, jet.getYRot() - 90.0F);
+                        return offset.dot(left);
+                    });
+                }
+                context.getInput().releaseKey(options -> options.keyAttack);
+                if (side == 0.0D) {
+                    String state = server.computeOnServer(minecraftServer ->
+                            minecraftServer.getPlayerList().getPlayers().getFirst().getVehicle() instanceof VehicleEntity jet ? jet.holdLockDebug() : "no jet");
+                    this.report.append("no Maverick left: ").append(state).append(System.lineSeparator());
+                }
                 sides.append(String.format(" %.1f", side));
                 context.takeScreenshot("a10_missile" + slot + "_shot" + (shot + 1));
                 context.waitTicks(45);

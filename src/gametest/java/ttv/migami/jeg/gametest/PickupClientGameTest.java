@@ -6,7 +6,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -23,8 +22,8 @@ import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
 /**
  * The 4x4 pickup and its technicals (design/pickup/BRIEF.md), what must not regress:
  * <ol>
- *   <li>each of the four turns on at most 9 blocks from a crawl (the guide's limit for wheeled vehicles), measured as
- *   ArmourTurningClientGameTest does;</li>
+ *   <li>each of the four turns on at most 9 blocks at a held crawl (the guide's limit for wheeled vehicles), measured
+ *   as arc over angle ({@link TurningCircle});</li>
  *   <li>the rocket technical's pod never lays below 10 degrees, and a full ripple laid straight ahead over the cab at
  *   that lowest elevation leaves its own truck unharmed;</li>
  *   <li>the TOW technical's launcher stands on its pedestal: a missile fired level straight ahead clears the cab
@@ -49,6 +48,10 @@ public class PickupClientGameTest implements FabricClientGameTest {
             server.runCommand("gamerule doDaylightCycle false");
             server.runCommand("gamerule doMobSpawning false");
             server.runCommand("forceload add -160 -160 160 160");
+            StringBuilder travelFailures = new StringBuilder();
+            this.turretTravel(context, server, "pickup_hmg", -60.0F, 30.0F, travelFailures);
+            this.turretTravel(context, server, "pickup_tow", -20.0F, 20.0F, travelFailures);
+            check(travelFailures.length() == 0, travelFailures.toString());
             this.weight(context, server);
             for (String type : new String[]{"pickup", "pickup_hmg", "pickup_rocket", "pickup_tow"}) {
                 this.turning(context, server, type);
@@ -62,23 +65,28 @@ public class PickupClientGameTest implements FabricClientGameTest {
         }
     }
 
+    private void turretTravel(ClientGameTestContext context, TestServerContext server, String type, float up, float down,
+                              StringBuilder failures) {
+        int id = this.board(context, server, type, 0.5D, 0.5D);
+        this.boardGunner(context, server, id);
+        for (float stop : new float[]{up, down}) {
+            this.look(context, id, 0.0F, Math.copySign(89.0F, stop));
+            context.waitTicks(70);
+            float actual = server.computeOnServer(s -> ((VehicleEntity) s.overworld().getEntity(id)).turretPitch());
+            LOGGER.info("[pickup] {} gunner pitch stop {} (expected {})", type, actual, stop);
+            if (Math.abs(actual - stop) > 0.1F) {
+                failures.append(type).append(" pitch ").append(actual).append(", expected ").append(stop).append('\n');
+            }
+        }
+        this.leave(context, server);
+    }
+
     private void turning(ClientGameTestContext context, TestServerContext server, String type) {
         int id = this.board(context, server, type, 0.5D, 0.5D);
-        context.getInput().holdKey(options -> options.keyUp);
-        context.waitTicks(10);
-        context.getInput().holdKey(options -> options.keyLeft);
-        context.waitTicks(10);
-        double[] a = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
-        context.waitTicks(40);
-        double[] b = server.computeOnServer(s -> pose(s.overworld().getEntity(id)));
-        context.getInput().releaseKey(options -> options.keyLeft);
-        context.getInput().releaseKey(options -> options.keyUp);
-        double travelled = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        double turned = Math.abs(Mth.wrapDegrees(b[2] - a[2])) * Mth.DEG_TO_RAD;
-        double radius = turned > 1.0E-3 ? travelled / turned : 1.0E9;
-        LOGGER.info("[pickup] " + type + " from a crawl: {} blocks in 2 s, turned {} degrees, radius {} blocks",
-                String.format("%.1f", travelled), String.format("%.1f", turned * Mth.RAD_TO_DEG), String.format("%.1f", radius));
-        check(radius <= 9.0D, type + " must turn on at most 9 blocks from a crawl, radius " + radius);
+        TurningCircle.Result circle = TurningCircle.measure(context, server, id);
+        LOGGER.info("[pickup] {} turning circle: {} (allowed at most 9)", type, circle.describe());
+        check(circle.invalid() == null, type + ": " + circle.invalid());
+        check(circle.radius() <= 9.0D, type + " must turn on at most 9 blocks at a crawl, radius " + circle.radius());
         this.leave(context, server);
     }
 
@@ -166,13 +174,7 @@ public class PickupClientGameTest implements FabricClientGameTest {
         int id = this.board(context, server, "pickup_tow", 0.5D, 0.5D);
         server.runOnServer(s -> ((VehicleEntity) s.overworld().getEntity(id)).vehicleInventory()
                 .setItem(0, new ItemStack(ModItems.AMMO.get(Reference.id("medium_anti_ground_missile")).get(), 2)));
-        // The driver's seat first: two presses take the player round to the gunner's.
-        for (int i = 0; i < 2 && server.computeOnServer(s -> seat(s, id)) != PickupTowEntity.GUNNER_SEAT; i++) {
-            context.getInput().pressKey(KeyBindings.VEHICLE_CHANGE_SEAT);
-            context.waitTicks(20);
-        }
-        int seat = server.computeOnServer(s -> seat(s, id));
-        check(seat == PickupTowEntity.GUNNER_SEAT, "the player must reach the TOW gunner's seat, sits in " + seat);
+        this.boardGunner(context, server, id);
         context.getInput().pressKey(KeyBindings.RELOAD);
         context.waitTicks(160);
         int loaded = server.computeOnServer(s -> ((VehicleEntity) s.overworld().getEntity(id)).vehicleWeaponSlotAmmo(0));
@@ -203,6 +205,15 @@ public class PickupClientGameTest implements FabricClientGameTest {
         check(after >= before, "a level TOW shot ahead must clear the cab: hull " + before + " -> " + after);
         check(furthest[0] > 30.0D, "the missile must fly on past the cab, reached " + furthest[0] + " blocks");
         this.leave(context, server);
+    }
+
+    private void boardGunner(ClientGameTestContext context, TestServerContext server, int id) {
+        for (int i = 0; i < 2 && server.computeOnServer(s -> seat(s, id)) != PickupTowEntity.GUNNER_SEAT; i++) {
+            context.getInput().pressKey(KeyBindings.VEHICLE_CHANGE_SEAT);
+            context.waitTicks(20);
+        }
+        int seat = server.computeOnServer(s -> seat(s, id));
+        check(seat == PickupTowEntity.GUNNER_SEAT, "the player must reach the pickup gunner's seat, sits in " + seat);
     }
 
     private int board(ClientGameTestContext context, TestServerContext server, String type, double x, double z) {

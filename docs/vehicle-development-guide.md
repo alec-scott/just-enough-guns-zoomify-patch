@@ -112,6 +112,7 @@ tracker is `design/READINESS.md` ("The user's fleet review"); "how" names the sh
 | Lights | **Lamps read as light under shaders** (Iris in the pack): a lit lamp is an emissive lens plus a soft glow, never a bare white cube; glows are not see-through from behind | Mi-28 tail, AH-6, A-10 tail and exhaust, bush plane | glows on `entityTranslucentEmissive` under shaders with the premultiplied `light_glow_soft.png` (a texture white to its rim is emitted as a disc), dimmer, no drawn searchlight shaft under shaders, small lens glare, and no glare at all for a lamp that is not a searchlight; flares are light sources too; each steady lamp a LambDynamicLights source (`AircraftLights.addLampSpots`); a glow inside a part (a jet's nozzle) fades out as the view turns off its axis, since the pack's bloom shines it through the walls (`VehicleExhaustGlowLayer`) |
 | Lights | **Beams are steady and soft**: a headlight beam doesn't flicker as the vehicle moves and fades smoothly, not as a hard drawn shape | BD-40, FSV-6 | no drawn shaft on ground vehicles; the beam's spot smoothed over ticks |
 | Lights | **A lamp's lit glow matches its unlit lens in size** (reversing lamps looked tiny next to their glow) | road vehicles | road lamps keep their size and only brighten |
+| Lights | **A lamp's halo must be seen from the chase camera under the pack's shader: at least 0.3 block** (0.14 drew a few pixels, invisible at 5 blocks) | speedboat nav, masthead and stern lamps (2026-12-06) | `PointLight.size` >= 0.3, spill 0.25 or more, a flashing beacon on a dome; pinned by `SpeedboatNightLightsClientGameTest` (`MIN_LAMP_SIZE`). Check a new vehicle's `LightSet` against it, and view it from the 3rd-person camera with a player aboard (crew husks don't power a boat) |
 | Damage | **Explosions are the realistic blast** of the A-10 and helicopters (fireball, real smoke column, debris), never the classic JEG burst | all | `RealisticBlast.explode` / `show` |
 | Damage | **Smoke looks like smoke** (soft, volumetric, drifting) and never hides the target from its own gunner | LAV-150, Type-63 | rockets blow their smoke out behind the launcher (`ShellGunEntity.fireShell`); smoke screens (dischargers, grenades, smoke shells) are one billowing lit cloud per canister (`SmokeScreenPayload` -> `MissileBlastRenderer`'s smoke), never vanilla campfire smoke. **All other vehicle smoke and flame** (damage by hull left, burning wrecks, jet trails, gun gas, exhausts, flare trails) goes through `SmokeFx.emit` (kinds GREY, DARK, BLACK, FIRE, WHITE); a shell gun's muzzle blast and barrel wisps are drawn from its `GunReportPayload` (`MissileBlastRenderer.gunFired`). No `ParticleTypes.*SMOKE*` or campfire smoke on a vehicle (`SmokeFxClientGameTest`) |
 | HUD | **Cards hold their size**: a card never shrinks back after a reading grows it, numbers have a digit of headroom, numbers sit against the right edge (`HudPanel`); F1 hides the vehicle HUD | all | `HudPanel.width`, `numeric` |
@@ -393,8 +394,10 @@ the whole angle, so every other wheeled vehicle is unchanged. The ratio is drawn
 chord is shorter than the arc, and the yaw difference wraps past 180 degrees (the LAV-25's first "7.83" was a 21 m chord
 over 156 degrees, really about 10.9). Sum the per-tick horizontal distance and the unwrapped per-tick yaw change from the
 server entity over at least 180 degrees, after the speed has settled (`Lav25ClientGameTest` pulses the throttle to hold
-the crawl, since the keys are full throttle or none). `ArmourTurningClientGameTest`, `Lav150DriveClientGameTest`,
-`PickupClientGameTest` and `SupportInteriorClientGameTest` still use the chord form (their limits read low).
+the crawl, since the keys are full throttle or none). For a new test call `TurningCircle.measure(context, server, id)`
+(in `src/gametest`; the same method at a 0.15 blocks/tick crawl), check `Result.invalid()` is null, and pin `radius()`:
+`ArmourTurningClientGameTest`, `Lav150DriveClientGameTest`, `PickupClientGameTest` and `SupportInteriorClientGameTest`
+use it.
 
 **A data-configured vehicle opts into fitted shot hitboxes in `VehicleEntity.preciseHitbox()`** (a `switch` on the vehicle
 data id, as `"lav25"`): without it a shot is tested against the entity's whole envelope box, which catches rounds in the
@@ -526,7 +529,8 @@ The test also fails if the culling never ran, so a pass can't come from it doing
 **A model's draw cost is its faces (2026-11-29, the LAV-25).** Twelve parked vehicles of one type in view, pack client with
 Photon, `/jegfps 15` (RTX 3080, 1440p), the empty scene 1.9 ms: the LAV-150 (1,821 faces) added 0.70 ms per vehicle, the
 LAV-25 (2,882) 1.07 and the BMP-2 (3,352) 1.28, which is 0.37 to 0.38 ms for every thousand faces whatever the cube or bone
-count (the BMP-2 has 360 bones, the LAV-150 26). Judge a new model by its faces (`uv` keys across all its cubes), and keep
+count (the BMP-2 has 360 bones, the LAV-150 26; folding the LAV-AD's static bones into their parents, 93 to 32 with
+the same picture, changed nothing measurable on 2026-12-05: GeckoLib bakes cubes into quads at load). Judge a new model by its faces (`uv` keys across all its cubes), and keep
 it within 10% of the LAV-150's frame time before shipping. A game test can't show it (the game-test client is held to
 30 fps, so every type read 30.0); `design/playtest/draw_fps.py` drives `/jegfps` in the pack client, with `maxFps:260`,
 `enableVsync:false` and `inactivityFpsLimit:"minimized"` set in `options.txt`, alternating the types in one scene.
@@ -605,6 +609,14 @@ physically; parts that stop working when hit.
 
 ## 6. Behaviour
 
+- **Draw distance counts height.** `VehicleEntity.shouldRenderAtSqrDistance` draws a vehicle out to the larger of its
+  size range (64 x part size) and its tracked range plus a 256-block height allowance
+  (`sqrt((clientTrackingRange*16)^2 + 256^2)`, times the player's Entity Distance), so a pilot far above an enemy still
+  sees it. The server only tracks horizontally, so the client's render distance caps it: a vehicle first appears at about
+  (render distance - 1) x 16 blocks, up to its tracking range (`VehicleAppearDistanceClientGameTest`: 112, 176 and 208
+  blocks at render distance 8, 12 and 16, the same from 0 and 150 blocks up). A new vehicle type needs a
+  `clientTrackingRange` in `ModEntities` that covers where it should be seen.
+  Pin it with `VehicleRenderDistanceClientGameTest`.
 - **Server first.** World changes happen on the server only. Respect the world border, spawn protection and
   adventure mode, and call `PlayerBlockBreakEvents.BEFORE`/`AFTER` for every block, so claim mods apply.
 - **A vehicle container sets every vehicle down on the ground where the box stood.** It spawned every vehicle half its
@@ -627,6 +639,13 @@ physically; parts that stop working when hit.
   reads as stop-start. Stop dead only against something the tool cannot work.
 - **A parked vehicle costs the server a tick too, so shared per-tick work is gated** (server-cost test
   `VehicleServerCostClientGameTest`; 2026-11-27, order `.team/2026-11-27-lav25-lavad/04-cost.md`):
+  - *Timing a tick by hand*: call `setOldPosAndRot()` before `tick()`, as the level does. Without it a hull that
+    settles below its spawn height (the LAV-25 and LAV-AD, by 0.009) keeps `y - yo` over the idle threshold, counts as
+    moving (`shouldSyncUnmannedPredictedState`) and broadcasts its state every tick: section A read the LAV-25 and
+    LAV-AD 40 % over the LAV-150 parked, all of it that packet, which the real level tick never sends (2026-12-04,
+    `LavadCostProbeClientGameTest` samples the server thread's stack per type). `-Djeg.serverCost.kinds=lav150,lavad`
+    and `-Djeg.serverCost.bDriven=false` in `JAVA_TOOL_OPTIONS` cut the test to the types in question (the full run is
+    over 30 minutes).
   - *Ammo counts* (`DATA_RIFLE_AMMO`, the selected weapon's counts, the flare count) are recomputed every tick while
     anyone is aboard or a reload runs, and for a crewless vehicle only when its hold changed (`ammoStateDirty`, set by
     the inventory's `setChanged`) or every 20 ticks as a safety net. A vehicle with its **own ammunition store**
@@ -683,6 +702,18 @@ physically; parts that stop working when hit.
   the house, looking at its wall, while the gun turned. Use `"transform": "turret"` on the seat's camera (it turns with
   the turret, not with the gun's elevation), placed where nothing of the vehicle fills the view: the BL-132's camera
   behind its sight tower had the tower filling half the screen; it now sits on top of it.
+- **A gunner seat's `min_pitch`/`max_pitch` are view pitch: negative is up.** They clamp the gun's lay too, so a gun
+  that elevates -8 to +60 needs `"min_pitch": -60, "max_pitch": 8` (the renderer's `updateTurret(..., -8, 60)` takes
+  elevation, the other way round). The LAV-25 and LAV-AD shipped with -8 / 60 and could raise their guns only 8 degrees
+  (found 2026-12-04 by `LavadClientGameTest`'s elevation check); a rate test that looks up only a little won't see it,
+  so test the lay at the top of the arc. Then look through the sight at the top of the arc too: the LAV-25's
+  `"transform": "barrel"` camera sat behind the trunnion and sank into the turret as the gun rose (unseen while it
+  stopped at 8 degrees); it now uses `"transform": "turret"` on the turret roof, as the LAV-AD.
+- **A lock-on missile from a turret-laid launcher goes to the crew's lock.** The lock forms on where the gunner looks
+  (`tickMissileLock`), but the missile leaves along the pods (`guided_uses_turret`). A launch search along the pods
+  found nothing while the turret was still slewing onto the target, and the Stinger flew off unguided with the lock on
+  the HUD; `launchMissile` now takes the held lock first (`launchLockTarget`) and searches only without one
+  (2026-12-04, `LavadClientGameTest` fires with the turret still 90 degrees off).
 - **Shift is free for controls.** Riding a JEG vehicle, Shift neither ejects (`wantsToStopRiding`) nor crouches
   (`getDesiredPose`, `PlayerVehicleSneakDismountMixin`); crouching sank the first-person camera into the seat.
   Keys that are unused on an unarmed vehicle (R, left mouse button) can carry its tools.
@@ -762,6 +793,9 @@ Lessons from the FSV-6 (`design/support/`).
     a Chinook lifting off killed the person standing in its cabin ("crushed by a vehicle"). Every earlier trial used
     creative players, who take no damage, so it never showed. People aboard are carried: the hull's ramming and its
     push-out pass them by (`VehicleEntity.carriesAboard`, from `CabinNetwork`). `Ch47GroundIdleCrewClientGameTest`.
+  - **Give aircraft riders time to clear the hull after dismounting.** A seat can let a rider out inside the moving
+    airframe. For 15 ticks after dismounting, that aircraft skips the rider in its ramming pass. Normal fall damage
+    still applies. `Ch47FastDismountClientGameTest` covers all four seats at full speed in survival.
   - **Everything vanilla reads from a player's world movement is wrong aboard.** Their world movement is the vehicle's
     flight. Seen from the other client, a person standing still on the ramp at 23 m/s ran flat out; their footsteps
     were silent on both clients (vanilla's step sounds come from `Entity.move`, skipped aboard); and the engine they
@@ -1046,6 +1080,9 @@ A client predicts a vehicle's movement only while its player drives it. Two hand
   the former pilot's client flies it on along its velocity until the server's states arrive; synced states are eased
   toward where the aircraft will be after the easing (position plus velocity times its three ticks), not where it was.
   Measure with a frame trace (`/jegfly trace N` logs the drawn pose each frame) rather than by eye.
+- **Ease the observed helicopter's bank with its flight pose.** The remote hull and its cabin use bank from the same
+  authoritative packet as position, pitch and yaw. Sampling the tracked bank directly let it step once per tick in
+  a turn, even though the passenger's eye stayed attached to the right point on the model.
 
 ### A pilot's head (2026-11-26)
 
@@ -1245,6 +1282,10 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
 - **A helicopter's crew-served guns are heard as what they are.** Every helicopter gun plays the minigun loop unless
   the vehicle names a report for it (`ownGunReport`). The CH-47's M240 door guns use `VehicleGunReports.DOOR_GUN` (a
   real 7.62 mm Negev's report, shot by shot), and with that they also fire the long-range rounds the ground guns do.
+- **A ground gun with no report still needs the long-range round.** `firesLongRangeRounds` follows `reportFor`: a gun
+  heard through its own loop instead (the HPJ-11's, the LAV-AD's GAU-12 through `CiwsAudio`) has no report, so its rounds
+  froze 90 blocks out at the simulation edge (2026-12-04, `VehicleGunReachClientGameTest`). Name it in
+  `firesLongRangeRounds` (or the entity's override) and add it to that test with its loop counted as heard.
 - **Each gun can have its own ammunition** (`ammoContainer(weapon)`; the hold by default). Two guns sharing a hold
   share one supply, and a reload takes up to a whole magazine: the Chinook's first door gun to reload took all 128
   rounds, leaving the other empty. Its door guns each have a 9-slot can, opened by that gunner's hold key
@@ -1308,7 +1349,9 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
 - **Give each seat its own dismount spot** (`"dismount"` in the seat): hull seats at the back doors, crew by their
   hatches, on the side nearest the seat, and spread out so riders don't land on each other. When a spot is blocked or
   can't be reached from the seat in a straight line (it's behind a wall), `getDismountLocationForPassenger` tries the
-  other seats' spots, nearest first, then the sides, then vanilla's roof spot. Until 2026-12-02 the dismount key dropped the
+  other seats' spots, nearest first, then the sides, then the roof. The roof must fit the player's full standing or
+  crouching collision box. If every exit is blocked, the dismount key leaves the rider seated and shows “Exit blocked”.
+  Until 2026-12-02 the dismount key dropped the
   seat before the rider left (`forgetSeatAssignment` before `stopRiding`), so every seat used seat 0's spot; check
   each seat's exit in the play-test (the LAV-25 is the worked example).
 - **Hatch seats ride the turret** (`seatRidesTurret(seat)`): their data position is in hull coordinates with the turret
@@ -1530,6 +1573,14 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
 
 - **Lights** go in `AircraftLights` at the real lamp positions in model pixels. Put the searchlight lens on a real
   lamp, never floating in mid-air.
+- **Reverse lamps vs brake lamps.** Backing up must not brighten the brake lamps: `AircraftLights.flash` lights `BRAKE`
+  to full only on real braking (`clientBraking`), so the white `REVERSE` lamp is the brightest thing at the back. Put each
+  reverse point on a real lens or lamp housing in the geo, at least 0.3 block (5 px) from the brake point (the same
+  3.5 px apart, both blooms merged into one orange blob, 2026-12-06), size .14. Check a night shot reversing at 2.5 and
+  6 blocks behind. A point glow alone is too small to read as a lamp (a spark of a few px at 2.5 blocks, nothing at 6):
+  `VehicleLightsLayer` also draws each reverse lamp as a small white lit lens (`REVERSE_HALF` px) just proud of the
+  housing's face, only while reversing, on vehicles without a glow texture. Keep the point on the face, inside the hull's
+  silhouette.
 - **Open seats.** If the operator sits in the open among the lamps, set `openSeat` on the light set, so the occupant
   view skips lamp backs, the lens glare and spill near the eye. Check the night view from every seat.
 - **Cockpit instruments** glow as the A-10's and Mi-28's do (`A10CockpitLayer`, `Mi28CockpitLayer`), dimmed at
@@ -1544,6 +1595,12 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   way disappears: the blast flash's lens streak showed as a one-sided grey bar across the sky (2026-12-02). Wind every
   quad the same way, fade to black as well as to clear, and leave purely decorative glare out under shaders
   (`ShaderPacks.inUse()`). The missile trail glow and the impact markers use the same pass: check them under Photon.
+  Fading to black does not rescue it (tried: it still tone-maps to a hard white shape). Under `ShaderPacks.inUse()`
+  draw a glow that must fade as soft-sprite quads on `RenderTypes.entityTranslucent(MissileBlastRenderer.SOFT_TEXTURE)`
+  (`MissileBlastRenderer.softLayer` / `softVertex`; the sprite's centre texel is solid, so vertex colour and alpha are
+  used) and skip the lightning version. Blast ground firelight and sparks, the missile trail flame and the impact
+  ring and beam do this (2026-12-05). The beam was also wound clockwise and culled: wind counter-clockwise as seen
+  from the camera. Check the pair of shots Photon on and off, day and night.
 - **Headlights light the road from the bumper out.** A road vehicle's beam lands as one LambDynamicLights spot, which
   showed as a round pool floating ahead of it (the user, 2026-12-03). `AircraftLights.addBeamTrail` adds three dimmer
   lights along the beam between the lens and the landing spot (`BEAM_TRAIL`), so the lit ground starts at the lamps and
@@ -1798,6 +1855,27 @@ plain inventory. The FSV-6's support console (`SupportFitScreen`) is the example
   `pressMouse`, and assert the menu that opened on the server (`SupportInteriorClientGameTest.clickConsole`).
 
 ## 9. Tests
+
+When the Lead enables dual mode, use `gradle` for lane a and `gradle-b` for lane b. From the project directory in PowerShell:
+
+```powershell
+$env:JAVA_HOME = 'C:\Users\User\Desktop\Projects\forge-to-fabric-portlab\.local\jdk\jdk-25.0.4.1+1'
+$laneBNatives = Join-Path $PWD.Path 'build/lanes/b/natives'
+$env:JAVA_TOOL_OPTIONS = "-Dorg.lwjgl.system.SharedLibraryExtractPath=`"$laneBNatives`""
+./gradlew runPackClient -Plane=b --project-cache-dir .gradle-lanes/b -PwithPack -PwithMcp '-Pminecraft_version=26.1.2' '-Pfabric_version=0.155.3+26.1.2' '-Ploader_version=0.20.1'
+./gradlew runClientGameTest -Plane=b --project-cache-dir .gradle-lanes/b -PwithPack '-PgameTests=VehicleBoxLanding' '-Pminecraft_version=26.1.2' '-Pfabric_version=0.155.3+26.1.2' '-Ploader_version=0.20.1'
+$env:MCP_RUN = 'build/lanes/b/run/packClient'
+```
+
+Lane b supports `runPackClient`, `runPackClient2`, and `runClientGameTest`. With `-PwithMcp` they use ports
+25602, 25603, and 25604 respectively, with discovery disabled. Set `MCP_RUN` to the corresponding directory
+under `build/lanes/b/run`. The primary pack launch refuses a second client while its MCP port is bound.
+`-PlaneForce` bypasses that check.
+
+Skip `clean` during dual mode. Keep `runClient`, `runServer`, and `design/playtest/second_client.py` on lane a.
+Run `A10SandboxSetup` and `HeliSandboxSetup` on lane a as well. They walk three parents from the test directory
+to find the dev client's saves, which on lane b would put the worlds in `build/lanes/run/saves`.
+
 
 **Play it first: mcpfabric is required, and preferred over new scripted tests** (the user's standing rule,
 2026-11-15). Develop and iterate by playing the vehicle in the pack client; add a scripted game test only to pin a

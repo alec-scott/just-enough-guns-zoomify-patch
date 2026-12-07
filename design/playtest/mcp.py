@@ -6,8 +6,9 @@ Examples: session.join '{"worldId":"sp:SupportTest"}', screen.get '{}', chat.sen
 command.run '{"command":"time set midnight"}', vision.screenshot '{}' shot.png. The token is read from
 ~/.mcpfabric/bridge.json. See docs/vehicle-development-guide.md section 9.
 
-A second client (multiplayer play-tests, design/playtest/second_client.py) has its own bridge: set MCP_RUN to its run
-directory (MCP_RUN=build/run/packClient2) and the port and token are read from its config/mcpfabric.config.json.
+For a run with discovery disabled, set MCP_RUN to its run directory and the port and token are read from its
+config/mcpfabric.config.json. Examples are build/run/packClient2 (the lane-a second_client.py helper) and the
+packClient, packClient2, and clientGameTest directories under build/lanes/b/run.
 """
 import base64
 import json

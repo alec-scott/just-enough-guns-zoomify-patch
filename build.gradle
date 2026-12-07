@@ -3,6 +3,27 @@ plugins {
     id 'maven-publish'
 }
 
+def lane = (findProperty("lane") ?: "a").toString()
+if (!(lane in ["a", "b"])) {
+    throw new GradleException("-Plane must be a or b")
+}
+if (lane == "b") {
+    layout.buildDirectory = file("build/lanes/b")
+}
+def runRoot = lane == "b" ? "build/lanes/b/run" : "build/run"
+def laneBPackMcpPort = 25602
+
+if (lane == "a") {
+    tasks.named("clean", Delete) {
+        setDelete(layout.buildDirectory.map { dir ->
+            // Deleting either parent recursively would also delete lane b.
+            def children = dir.asFile.listFiles() ?: []
+            def otherLanes = dir.dir("lanes").asFile.listFiles() ?: []
+            children.findAll { it.name != "lanes" } + otherLanes.findAll { it.name != "b" }
+        })
+    }
+}
+
 version = "${project.mod_version}+mc26.1.2.yftm.${project.yftm_build}"
 group = project.mod_group
 
@@ -128,20 +149,62 @@ ext.packResourcePacks = [
 ]
 loom {
     runs {
+        if (lane == "b") {
+            clientGameTest { runDir = "${runRoot}/clientGameTest" }
+        }
         packClient {
             client()
             name = "Pack Client"
             source sourceSets.gametest
-            runDir = "build/run/packClient"
+            runDir = "${runRoot}/packClient"
             ideConfigGenerated = false
         }
         packClient2 {
             client()
             name = "Pack Client 2"
             source sourceSets.gametest
-            runDir = "build/run/packClient2"
+            runDir = "${runRoot}/packClient2"
             programArgs "--username", "Player2"
             ideConfigGenerated = false
+        }
+    }
+}
+if (lane == "b") {
+    def launchDir = layout.buildDirectory.dir("loom-cache")
+    def launchConfig = launchDir.get().file("launch.cfg").asFile
+    def log4jConfig = launchDir.get().file("log4j.xml").asFile
+    loom.log4jConfigs.setFrom(log4jConfig)
+    tasks.named("generateLog4jConfig").configure {
+        outputFile.set(log4jConfig)
+    }
+    tasks.matching { it.name == "generateRemapClasspath" }.configureEach {
+        remapClasspathFile.set(launchDir.map { it.file("remapClasspath.txt") })
+    }
+    tasks.named("generateDLIConfig").configure { task ->
+        task.getDevLauncherConfig().set(launchConfig)
+    }
+    // Loom 1.15.3 appends profile VM arguments after its default fabric.dli.config.
+    def encodedLaunchPath = launchConfig.absolutePath.replaceAll(/ |(?<=@)@/) { character ->
+        String.format("@@%04x", (int) character.charAt(0))
+    }
+    loom.runs.configureEach { run ->
+        run.ideConfigGenerated = false
+        run.vmArg("-Dfabric.dli.config=${encodedLaunchPath}")
+    }
+    def withMcp = project.hasProperty("withMcp")
+    def laneForce = project.hasProperty("laneForce")
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.hasTask(":runClient") || graph.hasTask(":runServer")) {
+            throw new GradleException("runClient and runServer are lane-a only. Use runPackClient or runClientGameTest on lane b.")
+        }
+        if (withMcp && !laneForce && graph.hasTask(":runPackClient")) {
+            try {
+                new ServerSocket().withCloseable { socket ->
+                    socket.bind(new InetSocketAddress("127.0.0.1", laneBPackMcpPort))
+                }
+            } catch (BindException e) {
+                throw new GradleException("lane b already has a client: MCP port ${laneBPackMcpPort} is bound. Use -PlaneForce to bypass the preflight.", e)
+            }
         }
     }
 }
@@ -207,8 +270,8 @@ tasks.register("syncPlayerSettings") {
 tasks.matching { it.name in ["runPackClient", "runPackClient2"] }.configureEach {
     def isSecond = it.name == "runPackClient2"
     doFirst {
-        def primaryDir = file("build/run/packClient")
-        def runDir = isSecond ? file("build/run/packClient2") : primaryDir
+        def primaryDir = file("${runRoot}/packClient")
+        def runDir = isSecond ? file("${runRoot}/packClient2") : primaryDir
         def fetch = { File target, String url, File cached ->
             if (!target.exists()) {
                 target.parentFile.mkdirs()
@@ -282,12 +345,22 @@ if (project.hasProperty("withMcp")) {
     dependencies {
         gametestRuntimeOnly "maven.modrinth:eA63YgUh:" + mcpfabric
     }
-    tasks.matching { it.name == "runPackClient" }.configureEach {
+    def mcpRuns = lane == "b"
+            ? [runPackClient: ["packClient", laneBPackMcpPort],
+               runPackClient2: ["packClient2", 25603],
+               runClientGameTest: ["clientGameTest", 25604]]
+            : [runPackClient: ["packClient", null]]
+    tasks.matching { mcpRuns.containsKey(it.name) }.configureEach { task ->
+        def (runDir, port) = mcpRuns[task.name]
         doFirst {
             // Screens can be clicked (off by default); the token and the rest stay as mcpfabric generated them.
-            def config = file("build/run/packClient/config/mcpfabric.config.json")
+            def config = file("${runRoot}/${runDir}/config/mcpfabric.config.json")
             def json = config.exists() ? new groovy.json.JsonSlurper().parse(config) : [:]
             json.enableUiControl = true
+            if (lane == "b") {
+                json.port = port
+                json.writeDiscoveryFile = false
+            }
             config.parentFile.mkdirs()
             config.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json))
         }
@@ -366,7 +439,8 @@ if (withPack) {
         def source = configurations.detachedConfiguration(dependencies.create(packMods["malilib"]))
         source.transitive = false
         def input = source.singleFile
-        def output = file("build/pack-patched/" + input.name.replace(".jar", "-no-ide-flag.jar"))
+        def patchedDir = lane == "b" ? layout.buildDirectory.dir("pack-patched").get().asFile : file("build/pack-patched")
+        def output = new File(patchedDir, input.name.replace(".jar", "-no-ide-flag.jar"))
         if (!output.exists() || output.lastModified() < input.lastModified()) {
             output.parentFile.mkdirs()
             new java.util.zip.ZipFile(input).withCloseable { zip ->
@@ -391,7 +465,7 @@ if (withPack) {
         // The server's FallingTree settings (instantaneous, whole tree, axe required, not in creative).
         tasks.named("runClientGameTest") {
             doFirst {
-                def config = file("build/run/clientGameTest/config/fallingtree.json")
+                def config = file("${runRoot}/clientGameTest/config/fallingtree.json")
                 config.parentFile.mkdirs()
                 config.text = file("src/gametest/resources/pack-config/fallingtree.json").text
             }
@@ -401,7 +475,7 @@ if (withPack) {
         // The server's Streams Reflowing settings (no stream current; vanilla flowing water pushes boats).
         tasks.named("runClientGameTest") {
             doFirst {
-                def config = file("build/run/clientGameTest/config/streamsreflowing.properties")
+                def config = file("${runRoot}/clientGameTest/config/streamsreflowing.properties")
                 config.parentFile.mkdirs()
                 config.text = file("src/gametest/resources/pack-config/streamsreflowing.properties").text
             }
@@ -443,7 +517,7 @@ if (withSodium && !packExclude.contains("iris")) {
     def (shaderPackName, shaderPackUrl) = packShaderPack
     tasks.named("runClientGameTest") {
         doFirst {
-            def runDir = file("build/run/clientGameTest")
+            def runDir = file("${runRoot}/clientGameTest")
             def pack = new File(runDir, "shaderpacks/" + shaderPackName)
             if (!pack.exists()) {
                 pack.parentFile.mkdirs()
@@ -484,7 +558,7 @@ if (project.hasProperty("withFreshAnimations") || (withPack && !packExclude.cont
     tasks.named("runClientGameTest") {
         doFirst {
             packs.each { name, url ->
-                def pack = file("build/run/clientGameTest/resourcepacks/" + name)
+                def pack = file("${runRoot}/clientGameTest/resourcepacks/" + name)
                 if (!pack.exists()) {
                     pack.parentFile.mkdirs()
                     new URL(url).withInputStream { input -> pack.withOutputStream { it << input } }
@@ -493,14 +567,14 @@ if (project.hasProperty("withFreshAnimations") || (withPack && !packExclude.cont
             if (withPack || project.hasProperty("withFreshAnimations")) {
                 // With the whole pack the client starts with the packs switched on, as players have them, so every test
                 // sees Fresh Animations' player model (the MinigunFreshAnimations test switches them on itself).
-                def options = file("build/run/clientGameTest/options.txt")
+                def options = file("${runRoot}/clientGameTest/options.txt")
                 def enabled = "resourcePacks:[\"vanilla\",\"fabric\"" + (packsOn ? "," + packs.keySet().collect { "\"file/" + it + "\"" }.join(",") : "") + "]"
                 def lines = options.exists() ? options.readLines().findAll { !it.startsWith("resourcePacks:") } : []
                 options.parentFile.mkdirs()
                 options.text = (lines + enabled).join("\n") + "\n"
             }
             if (withPack) {
-                applyPlayerSettings(file("build/run/clientGameTest"))
+                applyPlayerSettings(file("${runRoot}/clientGameTest"))
             }
         }
     }

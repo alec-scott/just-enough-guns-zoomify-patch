@@ -2,6 +2,12 @@
 
 ## Testing changes (efficiency)
 
+- Use dual lanes only when the Lead enables them, and skip `clean` during dual mode. From the project directory,
+  set `$laneBNatives = Join-Path $PWD.Path 'build/lanes/b/natives'` and
+  `` $env:JAVA_TOOL_OPTIONS = "-Dorg.lwjgl.system.SharedLibraryExtractPath=`"$laneBNatives`"" ``
+  for lane b. Use lane a for `runClient`, `runServer`, `second_client.py`, and the parent-walking
+  `A10SandboxSetup` and `HeliSandboxSetup` tests. See vehicle guide section 9 for lane-b launch modes and ports.
+
 - **Play-test with mcpfabric first; it is required.** Verify every gameplay or visual change by playing the pack
   client as a player through mcpfabric, and prefer that over writing new scripted tests:
   `./gradlew runPackClient -PwithPack -PwithMcp -Pminecraft_version=26.1.2 -Pfabric_version=0.155.3+26.1.2 -Ploader_version=0.20.1`,
@@ -11,8 +17,14 @@
   that can't be done by hand, or to guard a bug that was found. Say in the report what was played and what was tested.
   The vehicle guide (section 9) has the workflow and the bridge's gotchas.
 - Verify changes with the Fabric client game tests in `src/gametest/`, but run **only the tests that cover what you
-  changed**, never the full suite unless the change could affect other parts of the mod (shared systems, core
-  networking, build changes). The full suite takes 10+ minutes and stops at the first failure.
+  changed**, at the smallest settings that prove it (standing order). The full pack pass runs once, at release.
+  - Cost tests only for the vehicles you touched (`-Djeg.serverCost.kinds=...`; the driven pass only if driving
+    changed).
+  - Re-run a shared suite (for example the lock tests) only if you changed the shared code it covers.
+  - Never repeat a run that already passed on unchanged code.
+- **Before every release, run the full pack pass:** every game test class with `-PwithPack`, in batches that fit the
+  run time limit, with `BulldozerClientGameTest` on its own (it exits the JVM). Check that each class logged COMPLETE.
+  The full suite takes 10+ minutes on the bare client, much longer in the pack, and stops at the first failure.
 - Pick tests by class name (the `ClientGameTest` suffix is optional):
   `./gradlew runClientGameTest -PgameTests=HelicopterStartup,VehiclePaint`
 - If no test covers the change, add one (a class in `src/gametest/java/ttv/migami/jeg/gametest/` plus its entry in

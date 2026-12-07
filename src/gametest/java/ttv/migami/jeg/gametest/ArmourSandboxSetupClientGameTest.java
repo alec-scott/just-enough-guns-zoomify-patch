@@ -1,8 +1,8 @@
 package ttv.migami.jeg.gametest;
 
 import java.nio.file.Path;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -22,6 +22,7 @@ import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleWeaponInfo;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
+import ttv.migami.jeg.vehicle.util.VehicleWeaponStats;
 
 /**
  * Not a check: builds the ArmourTest play-test world with every vehicle ported or refit since yftm.21, fully equipped. A
@@ -115,7 +116,9 @@ public class ArmourSandboxSetupClientGameTest implements FabricClientGameTest {
                 {ModEntities.MI28.get(), -82.5D, 0.5D}, {ModEntities.BULLDOZER.get(), 76.5D, -26.5D},
                 // The pickup and its technicals (2026-11-26), a second row behind the armour, facing south.
                 {ModEntities.PICKUP.get(), 4.5D, -14.5D}, {ModEntities.PICKUP_HMG.get(), 12.5D, -14.5D},
-                {ModEntities.PICKUP_ROCKET.get(), 20.5D, -14.5D}, {ModEntities.PICKUP_TOW.get(), 28.5D, -14.5D}};
+                {ModEntities.PICKUP_ROCKET.get(), 20.5D, -14.5D}, {ModEntities.PICKUP_TOW.get(), 28.5D, -14.5D},
+                // The LAV-AD (2026-12-03), at the end of that row.
+                {ModEntities.LAVAD.get(), 37.5D, -14.5D}};
         for (Object[] entry : others) {
             @SuppressWarnings("unchecked")
             EntityType<? extends VehicleEntity> type = (EntityType<? extends VehicleEntity>) entry[0];
@@ -160,22 +163,30 @@ public class ArmourSandboxSetupClientGameTest implements FabricClientGameTest {
         return report.toString();
     }
 
-    /** Full stacks of each ammunition the vehicle's weapons take, two of each where the hold has room. */
+    /**
+     * Full stacks of each ammunition the vehicle's weapons take: two spare of each where the hold has room, plus enough to
+     * fill that weapon's magazine, which is then loaded through the shared reload path the aircraft sandbox uses.
+     */
     private static int load(VehicleEntity vehicle) {
-        Set<Identifier> ammo = new LinkedHashSet<>();
+        Map<Identifier, Integer> ammo = new LinkedHashMap<>();
         for (VehicleWeaponInfo weapon : vehicle.vehicleData().defaults().weapons()) {
-            if (weapon.ammoId() != null) ammo.add(weapon.ammoId());
+            if (weapon.ammoId() == null) continue;
+            var stats = VehicleWeaponStats.get(weapon.weaponId());
+            ammo.merge(weapon.ammoId(), stats == null ? 0 : Math.max(0, stats.magazineSize()), Integer::sum);
         }
         var hold = vehicle.vehicleInventory();
         int slot = 0, stacks = 0;
-        for (Identifier id : ammo) {
-            Item item = BuiltInRegistries.ITEM.getValue(id);
+        for (var entry : ammo.entrySet()) {
+            Item item = BuiltInRegistries.ITEM.getValue(entry.getKey());
             if (item == null || item == net.minecraft.world.item.Items.AIR) continue;
-            for (int copy = 0; copy < 2 && slot < hold.getContainerSize(); copy++) {
-                hold.setItem(slot++, new ItemStack(item, item.getDefaultMaxStackSize()));
+            int perStack = item.getDefaultMaxStackSize();
+            int copies = 2 + (entry.getValue() + perStack - 1) / perStack;
+            for (int copy = 0; copy < copies && slot < hold.getContainerSize(); copy++) {
+                hold.setItem(slot++, new ItemStack(item, perStack));
                 stacks++;
             }
         }
+        vehicle.reloadAiVehicleWeapons();
         return stacks;
     }
 }

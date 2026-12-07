@@ -17,6 +17,7 @@ import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
+import ttv.migami.jeg.vehicle.client.audio.CiwsAudio;
 import ttv.migami.jeg.vehicle.client.audio.GunReportAudio;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
@@ -63,6 +64,8 @@ public class VehicleGunReachClientGameTest implements FabricClientGameTest {
             this.fire(context, server, ModEntities.LAV25.get(), "autocannon_shell", 1, 0, "vehicle_25mm_cannon_he", failures);
             this.fire(context, server, ModEntities.LAV25.get(), "rifle_ammo", 2, 0, "vehicle_m240_machine_gun", failures);
             this.fire(context, server, ModEntities.YX100.get(), "rifle_ammo", 0, 1, "vehicle_yx100_rws", failures);
+            // The LAV-AD's GAU-12/U from the gunner's seat, heard through its own rotary loops (CiwsAudio).
+            this.fire(context, server, ModEntities.LAVAD.get(), "autocannon_shell", 0, 1, "vehicle_gau12_cannon", failures);
         } finally {
             context.runOnClient(mc -> {
                 mc.options.renderDistance().set(previous[0]);
@@ -93,6 +96,9 @@ public class VehicleGunReachClientGameTest implements FabricClientGameTest {
         context.waitTicks(10);
         server.runOnServer(s -> check(s.getPlayerList().getPlayers().get(0).startRiding(vehicle(s), true, true), "the crew must board"));
         context.waitTicks(10);
+        if ("vehicle_30mm_cannon".equals(weapon)) {
+            this.bmp2TurretTravel(context, server, failures);
+        }
         for (int i = 0; i < seat; i++) {
             context.getInput().pressKey(options -> KeyBindings.VEHICLE_CHANGE_SEAT);
             context.waitTicks(10);
@@ -108,6 +114,7 @@ public class VehicleGunReachClientGameTest implements FabricClientGameTest {
         context.getInput().pressKey(options -> KeyBindings.RELOAD);
         context.waitTicks(200);
         int heard = context.computeOnClient(mc -> GunReportAudio.played());
+        context.runOnClient(mc -> CiwsAudio.drainEvents());
         float healthBefore = server.computeOnServer(s -> vehicle(s).vehicleHealth());
         context.getInput().holdKey(options -> options.keyAttack);
         // Hold the round itself: out past the chunks the server keeps entities in, a lookup by id misses a round that is
@@ -149,7 +156,8 @@ public class VehicleGunReachClientGameTest implements FabricClientGameTest {
         LOGGER.info("[vehicle-gun-reach] {}: own vehicle {} -> {}", weapon, healthBefore, healthAfter);
         LOGGER.info(String.format(Locale.ROOT, "[vehicle-gun-reach] %s: from %.1f %.1f %.1f at %.2f %.2f %.2f a tick, last seen %.1f %.1f %.1f, removed %s",
                 weapon, start.x, start.y, start.z, velocity.x, velocity.y, velocity.z, last[0].x, last[0].y, last[0].z, removal));
-        int heardAfter = context.computeOnClient(mc -> GunReportAudio.played());
+        int heardAfter = context.computeOnClient(mc -> GunReportAudio.played()
+                + (int) CiwsAudio.drainEvents().stream().filter(e -> e.endsWith(":fire")).count());
         LOGGER.info(String.format(Locale.ROOT, "[vehicle-gun-reach] %s: long-range %s, flew %.0f blocks, gone after %.0f ticks, reports heard %d",
                 weapon, longRange, flight[0], flight[1], heardAfter - heard));
         if (!longRange) {
@@ -163,6 +171,27 @@ public class VehicleGunReachClientGameTest implements FabricClientGameTest {
         }
         server.runOnServer(s -> s.getPlayerList().getPlayers().get(0).stopRiding());
         context.waitTicks(5);
+    }
+
+    private void bmp2TurretTravel(ClientGameTestContext context, TestServerContext server, StringBuilder failures) {
+        for (int seat : new int[]{0, 7}) {
+            int actualSeat = server.computeOnServer(s -> vehicle(s).getSeatIndex(s.getPlayerList().getPlayers().get(0)));
+            check(actualSeat == seat, "BMP-2 turret travel must be tested from seat " + seat + ", was " + actualSeat);
+            for (float stop : new float[]{-74.0F, 5.0F}) {
+                context.runOnClient(mc -> mc.player.setXRot(Math.copySign(89.0F, stop)));
+                context.waitTicks(110);
+                float actual = server.computeOnServer(s -> vehicle(s).turretPitch());
+                LOGGER.info("[vehicle-gun-reach] BMP-2 seat {} pitch stop {} (expected {})", seat, actual, stop);
+                if (Math.abs(actual - stop) > 0.1F) {
+                    failures.append("BMP-2 seat ").append(seat).append(" pitch ").append(actual).append(", expected ").append(stop).append('\n');
+                }
+            }
+            int steps = seat == 0 ? 7 : 1;
+            for (int i = 0; i < steps; i++) {
+                context.getInput().pressKey(options -> KeyBindings.VEHICLE_CHANGE_SEAT);
+                context.waitTicks(10);
+            }
+        }
     }
 
     private VehicleEntity vehicle(MinecraftServer server) {

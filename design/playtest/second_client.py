@@ -37,7 +37,7 @@ def servers_dat(name, address):
 
 def first_command():
     script = ("Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -match "
-              "'KnotClient' -and $_.CommandLine -notmatch 'packClient2' } | Select-Object -First 1 -ExpandProperty CommandLine")
+              "'KnotClient' -and $_.CommandLine -match '--username Pilot(?: |$)' } | Select-Object -First 1 -ExpandProperty CommandLine")
     out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout.strip()
     if not out:
         sys.exit("No running pack client found")
