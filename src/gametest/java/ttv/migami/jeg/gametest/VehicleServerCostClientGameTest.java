@@ -37,22 +37,38 @@ import java.util.function.Supplier;
  *   <li><b>B. Whole-server MSPT</b>: the overworld's tick, START to END, for {@link #B_TICKS} real ticks after a warm-up, per
  *   type, the types interleaved over {@link #B_ROUNDS} rounds, minus a round with no vehicle at all. It includes
  *   tracking and packets, which A leaves out.</li>
- *   <li><b>C. Seek held</b>: Mi-28s with a crew mob holding the seek key on their anti-air missile, against flying targets
- *   in range, measured as A.</li>
+ *   <li><b>C. Seek held</b>: Mi-28s (the 9M336) and LAV-ADs (the Stinger, its gunner in the turret) with a crew mob
+ *   holding the seek key on their anti-air missile, against flying targets in range, measured as A, with the lock searches
+ *   counted (the order: at most one every 4 ticks, and none without the key).</li>
  * </ol>
- * Types are listed in {@link #KINDS}: add {@code lav25} and {@code lavad} there when they exist.
+ * Types are listed in {@link #KINDS}.
  */
 public class VehicleServerCostClientGameTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("jeg-gametest");
 
     private record Kind(String id, Supplier<EntityType<? extends VehicleEntity>> type) {}
 
-    /** The types measured. The LAV-25 is in; add the LAV-AD here once it is registered. */
-    private static final List<Kind> KINDS = List.of(
+    /** The types measured: all of them, or those named in {@code -Djeg.serverCost.kinds=lav150,lavad} (JAVA_TOOL_OPTIONS). */
+    private static final List<Kind> ALL_KINDS = List.of(
             new Kind("lav150", ModEntities.LAV150::get),
             new Kind("lav25", ModEntities.LAV25::get),
+            new Kind("lavad", ModEntities.LAVAD::get),
             new Kind("bmp2", ModEntities.BMP2::get),
             new Kind("pickup_hmg", ModEntities.PICKUP_HMG::get));
+    private static final List<Kind> KINDS = selectedKinds();
+    /** {@code -Djeg.serverCost.bDriven=false} skips section B's driven pass (section A times the driven tick too). */
+    private static final boolean B_DRIVEN = !"false".equals(System.getProperty("jeg.serverCost.bDriven"));
+    /** {@code -Djeg.serverCost.bParked=false} skips section B's parked pass (the driven one alone is slow enough). */
+    private static final boolean B_PARKED = !"false".equals(System.getProperty("jeg.serverCost.bParked"));
+
+    private static List<Kind> selectedKinds() {
+        String named = System.getProperty("jeg.serverCost.kinds");
+        if (named == null || named.isBlank()) {
+            return ALL_KINDS;
+        }
+        List<String> ids = List.of(named.split(","));
+        return ALL_KINDS.stream().filter(kind -> ids.contains(kind.id())).toList();
+    }
 
     private static final int N = 16;
     private static final int SPACING = 24;
@@ -109,6 +125,7 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
             LOG.info("[server-cost] A: isolated VehicleEntity.tick(), microseconds per entity ({} entities, {} timed passes, {} rounds; median of round medians, [min-max] of round medians)", N, MEASURE_PASSES, A_ROUNDS);
             server.runCommand("tick freeze");
             context.waitTicks(5);
+            if (!Boolean.getBoolean("jeg.serverCost.seekOnly")) {
             int kinds = KINDS.size();
             double[][][] aMed = new double[kinds][2][A_ROUNDS];
             double[][][] aP95 = new double[kinds][2][A_ROUNDS];
@@ -152,27 +169,70 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
                         f(med(aCollUs[k])), range(aCollUs[k]), f(med(aShare[k]) * 100.0D), range(scale(aShare[k], 100.0D)));
             }
 
-            // ---- C. Seek held, the Mi-28 with and without the key, A_ROUNDS rounds interleaved.
-            double[][] cMed = new double[2][A_ROUNDS];
-            double[][] cP95 = new double[2][A_ROUNDS];
-            double[][] cSearches = new double[2][A_ROUNDS];
-            double[][] cLocked = new double[2][A_ROUNDS];
-            double[][] cHeld = new double[2][A_ROUNDS];
-            for (int round = 0; round < A_ROUNDS; round++) {
+            }
+            // ---- C. Seek held, the Mi-28 and the LAV-AD with and without the key, A_ROUNDS rounds interleaved.
+            for (Seeker seeker : SEEKERS) {
+                double[][] cMed = new double[2][A_ROUNDS];
+                double[][] cP95 = new double[2][A_ROUNDS];
+                double[][] cSearches = new double[2][A_ROUNDS];
+                double[][] cLocked = new double[2][A_ROUNDS];
+                double[][] cHeld = new double[2][A_ROUNDS];
+                for (int round = 0; round < A_ROUNDS; round++) {
+                    for (int d = 0; d < 2; d++) {
+                        boolean seek = d == 1;
+                        double[] r = server.computeOnServer(s -> seekCase(s.overworld(), seeker, seek, false));
+                        cMed[d][round] = r[0];
+                        cP95[d][round] = r[1];
+                        cSearches[d][round] = r[2];
+                        cLocked[d][round] = r[3];
+                        cHeld[d][round] = r[4];
+                    }
+                }
                 for (int d = 0; d < 2; d++) {
-                    boolean seek = d == 1;
-                    double[] r = server.computeOnServer(s -> seekCase(s.overworld(), seek));
-                    cMed[d][round] = r[0];
-                    cP95[d][round] = r[1];
-                    cSearches[d][round] = r[2];
-                    cLocked[d][round] = r[3];
-                    cHeld[d][round] = r[4];
+                    LOG.info("[server-cost] C {} seek-{}: median {} us {}, p95 {} us {}, lock searches per vehicle per {} ticks {}, held-lock checks {}, locked ticks per vehicle {}",
+                            seeker.id(), d == 1 ? "held" : "off", f(med(cMed[d])), range(cMed[d]), f(med(cP95[d])), range(cP95[d]), MEASURE_PASSES,
+                            f(med(cSearches[d])), f(med(cHeld[d])), f(med(cLocked[d])));
+                    LOG.info("[server-cost] C {} seek-{} rounds: {}", seeker.id(), d == 1 ? "held" : "off", Arrays.toString(cMed[d]));
+                }
+                // The order's bound: at most one entity search every 4 ticks with the key held, none without it.
+                double held = med(cSearches[1]), off = med(cSearches[0]);
+                if (held > MEASURE_PASSES / 4.0D + 1.0D || off > 0.0D) {
+                    throw new AssertionError(seeker.id() + ": lock searches per vehicle over " + MEASURE_PASSES + " ticks: held " + held + ", off " + off);
                 }
             }
-            for (int d = 0; d < 2; d++) {
-                LOG.info("[server-cost] C mi28 seek-{}: median {} us {}, p95 {} us {}, lock searches per vehicle per {} ticks {}, held-lock checks {}, locked ticks per vehicle {}", d == 1 ? "held" : "off",
-                        f(med(cMed[d])), range(cMed[d]), f(med(cP95[d])), range(cP95[d]), MEASURE_PASSES, f(med(cSearches[d])), f(med(cHeld[d])), f(med(cLocked[d])));
-                LOG.info("[server-cost] C mi28 seek-{} rounds: {}", d == 1 ? "held" : "off", Arrays.toString(cMed[d]));
+            // ---- C1. Seek tapped on and off every tick: a re-press must not scan sooner than four ticks after the last scan.
+            for (Seeker seeker : SEEKERS) {
+                double[] tapped = server.computeOnServer(s -> seekCase(s.overworld(), seeker, true, true));
+                LOG.info("[server-cost] C1 {} seek tapped every tick: lock searches per vehicle per {} ticks {} (budget {})",
+                        seeker.id(), MEASURE_PASSES, f(tapped[2]), f(MEASURE_PASSES / 4.0D + 1.0D));
+                if (tapped[2] > MEASURE_PASSES / 4.0D + 1.0D) {
+                    throw new AssertionError(seeker.id() + ": seek tapped every tick ran " + tapped[2] + " lock searches per vehicle over " + MEASURE_PASSES + " ticks");
+                }
+            }
+            if (Boolean.getBoolean("jeg.serverCost.seekOnly")) {
+                server.runCommand("tick unfreeze");
+                return;
+            }
+            // ---- C2. Seek held AND firing into an empty sky: the launch must not add searches to the four-tick budget.
+            double[] fireCase = server.computeOnServer(sv -> seekFireNoLock(sv.overworld()));
+            LOG.info("[server-cost] C2 lavad seek+fire, no target: {} missiles launched by {} vehicles, lock searches per vehicle per {} ticks {} (budget {})",
+                    f(fireCase[1]), SEEK_VEHICLES, MEASURE_PASSES, f(fireCase[0]), f(MEASURE_PASSES / 4.0D + 1.0D));
+            if (fireCase[1] < SEEK_VEHICLES) {
+                throw new AssertionError("seek+fire case launched only " + fireCase[1] + " missiles: it proves nothing");
+            }
+            if (fireCase[0] > MEASURE_PASSES / 4.0D + 1.0D) {
+                throw new AssertionError("seek+fire lock searches per vehicle over " + MEASURE_PASSES + " ticks: " + fireCase[0]);
+            }
+
+            // ---- D. A crewed slewing turret whose last crew member leaves must stop turning and stop dirtying its data.
+            double[] slew = server.computeOnServer(sv -> crewlessSlew(sv.overworld()));
+            LOG.info("[server-cost] D lavad crewless slew: turret yaw {} -> {} at dismount (target 150), after dismount turret yaw/pitch changes {} (no grace), dirty ticks {} from the first tick, {} from pass 40",
+                    f(slew[0]), f(slew[1]), f(slew[2]), f(slew[3]), f(slew[4]));
+            if (Math.abs(slew[1] - 150.0D) < 10.0D || Math.abs(slew[1] - slew[0]) < 5.0D) {
+                throw new AssertionError("the turret was not mid-slew when its crew left: yaw " + slew[0] + " -> " + slew[1]);
+            }
+            if (slew[2] > 0.0D || slew[4] > 0.0D || slew[3] > 1.0D) {
+                throw new AssertionError("an emptied turret kept turning or syncing: " + slew[2] + " turret changes, " + slew[3] + " dirty ticks, " + slew[4] + " after pass 40");
             }
             server.runCommand("tick unfreeze");
             context.waitTicks(10);
@@ -183,6 +243,9 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
             names.add("none");
             KINDS.forEach(kind -> names.add(kind.id()));
             for (boolean drive : new boolean[] {false, true}) {
+                if (drive ? !B_DRIVEN : !B_PARKED) {
+                    continue;
+                }
                 double[][] medians = new double[names.size()][B_ROUNDS];
                 double[][] p95s = new double[names.size()][B_ROUNDS];
                 for (int round = 0; round < B_ROUNDS; round++) {
@@ -208,6 +271,9 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
                         });
                         medians[index][round] = stats.median();
                         p95s[index][round] = stats.p95();
+                        LOG.info("[server-cost] B {} round {}/{} {}: median {} us, p95 {} us",
+                                drive ? "driven" : "parked", round + 1, B_ROUNDS, names.get(index),
+                                f(medians[index][round]), f(p95s[index][round]));
                         server.runOnServer(s -> {
                             driven = List.of();
                             clear(s.overworld());
@@ -325,12 +391,20 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
     }
 
     private static Mob crew(ServerLevel level, VehicleEntity vehicle) {
+        return crew(level, vehicle, -1);
+    }
+
+    /** A crew mob aboard, in {@code seat} (or the first free one for -1). */
+    private static Mob crew(ServerLevel level, VehicleEntity vehicle, int seat) {
         Mob mob = EntityType.VILLAGER.create(level, EntitySpawnReason.COMMAND);
         mob.snapTo(vehicle.getX(), vehicle.getY(), vehicle.getZ(), 0.0F, 0.0F);
         mob.setNoAi(true);
         mob.setInvulnerable(true);
         mob.addTag(CREW_TAG);
         level.addFreshEntity(mob);
+        if (seat >= 0) {
+            vehicle.rememberSeatAssignment(mob, seat);
+        }
         mob.startRiding(vehicle, true, true);
         return mob;
     }
@@ -368,7 +442,10 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
                     vehicle.setAiVehicleInput(DRIVE);
                 }
                 long start = System.nanoTime();
-                vehicle.tickCount++; // the level counts it before ticking it; a bare tick() leaves tickCount at 0
+                // As the level does: the old position, then the count. Without the first a hull that settled below its spawn
+                // height (the LAV-25 and LAV-AD, by 0.009) looked as if moving and synced its state every tick.
+                vehicle.setOldPosAndRot();
+                vehicle.tickCount++;
                 vehicle.tick();
                 long took = System.nanoTime() - start;
                 if (timed) {
@@ -391,17 +468,25 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
                 collisionNanos / 1000.0D / count, stats.median()};
     }
 
-    /** C: Mi-28s whose crew holds the seek key on the 9M336 against flying targets in range. */
-    private static double[] seekCase(ServerLevel level, boolean seek) {
+    /** A vehicle with an anti-air seeker: its type, the seat whose crew holds the key, the missile's weapon slot. */
+    private record Seeker(String id, Supplier<EntityType<? extends VehicleEntity>> type, int seat, int slot) {}
+
+    /** The Mi-28's 9M336 (the third weapon in mi28.json, seat 0); the LAV-AD's Stinger (the second in lavad.json, the gunner's seat 1). */
+    private static final List<Seeker> SEEKERS = List.of(
+            new Seeker("mi28", ModEntities.MI28::get, 0, 2),
+            new Seeker("lavad", ModEntities.LAVAD::get, 1, 1));
+
+    /** C: vehicles whose crew holds the seek key on their anti-air missile against flying targets in range. */
+    private static double[] seekCase(ServerLevel level, Seeker seeker, boolean seek, boolean tap) {
         clear(level);
         List<VehicleEntity> vehicles = new ArrayList<>();
         List<Mob> crews = new ArrayList<>();
         for (int i = 0; i < SEEK_VEHICLES; i++) {
-            VehicleEntity vehicle = ModEntities.MI28.get().create(level, EntitySpawnReason.COMMAND);
+            VehicleEntity vehicle = seeker.type().get().create(level, EntitySpawnReason.COMMAND);
             vehicle.snapTo(i * 30 - 45, GROUND_Y, -40, 0.0F, 0.0F);
             vehicle.addEnergy(vehicle.maxVehicleEnergy());
             level.addFreshEntity(vehicle);
-            crews.add(crew(level, vehicle));
+            crews.add(crew(level, vehicle, seeker.seat()));
             vehicles.add(vehicle);
         }
         for (int i = 0; i < SEEK_TARGETS; i++) {
@@ -413,12 +498,18 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
             level.addFreshEntity(target);
         }
         for (VehicleEntity vehicle : vehicles) {
-            // The 9M336 is the third weapon in mi28.json (slot 2), seat 0.
-            vehicle.selectAiWeaponForSeat(0, 2);
+            vehicle.selectAiWeaponForSeat(seeker.seat(), seeker.slot());
         }
         long[] nanos = new long[SEEK_VEHICLES * MEASURE_PASSES];
         int count = 0;
         int locked = 0;
+        int[] lastSearch = new int[SEEK_VEHICLES];
+        int[] searchCounts = new int[SEEK_VEHICLES];
+        int[] minGaps = new int[SEEK_VEHICLES];
+        List<List<Integer>> searchTicks = new ArrayList<>();
+        for (int i = 0; i < SEEK_VEHICLES; i++) searchTicks.add(new ArrayList<>());
+        Arrays.fill(lastSearch, -1);
+        Arrays.fill(minGaps, Integer.MAX_VALUE);
         for (int pass = 0; pass < WARM_PASSES + MEASURE_PASSES; pass++) {
             if (pass == WARM_PASSES) {
                 CostCounters.lookTargetSearches = 0;
@@ -426,10 +517,25 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
             }
             for (int i = 0; i < vehicles.size(); i++) {
                 VehicleEntity vehicle = vehicles.get(i);
-                vehicle.setAiWeaponControl(crews.get(i), false, seek);
+                vehicle.setAiWeaponControl(crews.get(i), false, tap ? pass % 2 == 0 : seek);
                 long start = System.nanoTime();
-                vehicle.tickCount++; // the level counts it before ticking it; a bare tick() leaves tickCount at 0
+                // As the level does: the old position, then the count. Without the first a hull that settled below its spawn
+                // height (the LAV-25 and LAV-AD, by 0.009) looked as if moving and synced its state every tick.
+                vehicle.setOldPosAndRot();
+                vehicle.tickCount++;
+                long beforeSearches = CostCounters.lookTargetSearches;
                 vehicle.tick();
+                long searches = CostCounters.lookTargetSearches - beforeSearches;
+                if (pass >= WARM_PASSES && searches > 0) {
+                    if (searches != 1) throw new AssertionError(seeker.id() + " vehicle " + i + " searched " + searches + " times at tick " + pass);
+                    if (lastSearch[i] >= 0) minGaps[i] = Math.min(minGaps[i], pass - lastSearch[i]);
+                    lastSearch[i] = pass;
+                    searchCounts[i]++;
+                    searchTicks.get(i).add(pass - WARM_PASSES);
+                    if (minGaps[i] < 4 || searchCounts[i] > MEASURE_PASSES / 4) {
+                        throw new AssertionError(seeker.id() + " vehicle " + i + " search budget: count " + searchCounts[i] + ", minimum gap " + minGaps[i]);
+                    }
+                }
                 long took = System.nanoTime() - start;
                 if (pass >= WARM_PASSES) {
                     nanos[count++] = took;
@@ -440,8 +546,112 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
             }
         }
         Stats stats = Stats.of(nanos, count);
+        LOG.info("[server-cost] {} seek={} tap={} individual search counts {} minimum gaps {}", seeker.id(), seek, tap, Arrays.toString(searchCounts), Arrays.toString(minGaps));
+        LOG.info("[server-cost] {} seek={} tap={} individual search ticks {}", seeker.id(), seek, tap, searchTicks);
         clear(level);
         return new double[] {stats.median(), stats.p95(), CostCounters.lookTargetSearches / (double) SEEK_VEHICLES, locked / (double) SEEK_VEHICLES,
                 CostCounters.heldLockChecks / (double) SEEK_VEHICLES};
+    }
+
+    /** C2: LAV-ADs whose gunners hold seek and fire with no target in the sky; returns searches per vehicle and missiles launched. */
+    private static double[] seekFireNoLock(ServerLevel level) {
+        clear(level);
+        List<VehicleEntity> vehicles = new ArrayList<>();
+        List<Mob> crews = new ArrayList<>();
+        for (int i = 0; i < SEEK_VEHICLES; i++) {
+            VehicleEntity vehicle = ModEntities.LAVAD.get().create(level, EntitySpawnReason.COMMAND);
+            vehicle.snapTo(i * 30 - 45, GROUND_Y, -40, 0.0F, 0.0F);
+            vehicle.addEnergy(vehicle.maxVehicleEnergy());
+            level.addFreshEntity(vehicle);
+            crews.add(crew(level, vehicle, 1));
+            vehicles.add(vehicle);
+        }
+        var weapon = vehicles.get(0).vehicleData().defaults().weapons().get(1);
+        for (VehicleEntity vehicle : vehicles) {
+            vehicle.addAmmoForAi(weapon.ammoId(), 256);
+            vehicle.reloadAiVehicleWeapons();
+            vehicle.selectAiWeaponForSeat(1, 1);
+        }
+        int launched = 0;
+        int[] loaded = new int[vehicles.size()];
+        for (int pass = 0; pass < WARM_PASSES + MEASURE_PASSES; pass++) {
+            if (pass == WARM_PASSES) {
+                CostCounters.lookTargetSearches = 0;
+                CostCounters.heldLockChecks = 0;
+            }
+            for (int i = 0; i < vehicles.size(); i++) {
+                VehicleEntity vehicle = vehicles.get(i);
+                vehicle.setAiWeaponControl(crews.get(i), true, true);
+                vehicle.setOldPosAndRot();
+                vehicle.tickCount++;
+                vehicle.tick();
+                int now = vehicle.vehicleWeaponSlotAmmo(1);
+                if (pass > 0 && now < loaded[i]) {
+                    launched++;
+                }
+                loaded[i] = now;
+            }
+            // A reload refills the magazine: keep launches countable (a rise is a reload, not a launch).
+        }
+        double searches = CostCounters.lookTargetSearches / (double) SEEK_VEHICLES;
+        clear(level);
+        return new double[] {searches, launched};
+    }
+
+    /**
+     * D: yaw at the start, yaw at dismount, turret yaw/pitch changes after it (counted from the first tick, no grace: a turret
+     * that kept turning would change here), dirty ticks from the first tick, and dirty ticks from pass 40 on (the ammo state
+     * resyncs once, measured at pass 19, so two 20-tick ammo cycles must be over before 'settled' counts).
+     */
+    private static double[] crewlessSlew(ServerLevel level) {
+        clear(level);
+        VehicleEntity vehicle = ModEntities.LAVAD.get().create(level, EntitySpawnReason.COMMAND);
+        vehicle.snapTo(0.5D, GROUND_Y, -40.5D, 0.0F, 0.0F);
+        vehicle.addEnergy(vehicle.maxVehicleEnergy());
+        level.addFreshEntity(vehicle);
+        Mob crew = crew(level, vehicle, 1);
+        try {
+            var yaw = VehicleEntity.class.getDeclaredField("turretAimTargetYaw");
+            var pitch = VehicleEntity.class.getDeclaredField("turretAimTargetPitch");
+            yaw.setAccessible(true);
+            pitch.setAccessible(true);
+            yaw.setFloat(vehicle, 150.0F);
+            pitch.setFloat(vehicle, -5.0F);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        float start = vehicle.turretYaw();
+        for (int pass = 0; pass < 30; pass++) {
+            vehicle.setOldPosAndRot();
+            vehicle.tickCount++;
+            vehicle.tick();
+            vehicle.getEntityData().packDirty();
+        }
+        float atDismount = vehicle.turretYaw();
+        float atDismountPitch = vehicle.turretPitch();
+        crew.stopRiding();
+        float lastYaw = atDismount, lastPitch = atDismountPitch;
+        int changes = 0, dirtyAll = 0, dirtySettled = 0;
+        for (int pass = 0; pass < 100; pass++) {
+            vehicle.setOldPosAndRot();
+            vehicle.tickCount++;
+            vehicle.tick();
+            if (vehicle.getEntityData().isDirty()) {
+                dirtyAll++;
+                if (pass >= 40) {
+                    dirtySettled++;
+                }
+                var changed = vehicle.getEntityData().packDirty();
+                LOG.info("[server-cost] D dirty at pass {}: {}", pass, changed == null ? "?" : changed.stream().map(v -> v.id() + "=" + v.value()).toList());
+            }
+            if (vehicle.turretYaw() != lastYaw || vehicle.turretPitch() != lastPitch) {
+                changes++;
+            }
+            lastYaw = vehicle.turretYaw();
+            lastPitch = vehicle.turretPitch();
+            vehicle.getEntityData().packDirty();
+        }
+        clear(level);
+        return new double[] {start, atDismount, changes, dirtyAll, dirtySettled};
     }
 }

@@ -1876,6 +1876,19 @@ Skip `clean` during dual mode. Keep `runClient`, `runServer`, and `design/playte
 Run `A10SandboxSetup` and `HeliSandboxSetup` on lane a as well. They walk three parents from the test directory
 to find the dev client's saves, which on lane b would put the worlds in `build/lanes/run/saves`.
 
+`VehicleServerCost` runs two 18,000-tick Phase B passes (~15 min each at 20 TPS), so in a release pass split it into two
+invocations via `JAVA_TOOL_OPTIONS` to stay under the 30-minute run cap without cutting rounds or ticks:
+
+```powershell
+# Pass 1 (A, C, C1, C2, D + Phase B parked):
+$env:JAVA_TOOL_OPTIONS = '-Djeg.serverCost.bDriven=false'
+./gradlew runClientGameTest -PgameTests=VehicleServerCost -PwithPack '-Pminecraft_version=26.1.2' '-Pfabric_version=0.155.3+26.1.2' '-Ploader_version=0.20.1'
+
+# Pass 2 (Phase B driven):
+$env:JAVA_TOOL_OPTIONS = '-Djeg.serverCost.bParked=false'
+./gradlew runClientGameTest -PgameTests=VehicleServerCost -PwithPack '-Pminecraft_version=26.1.2' '-Pfabric_version=0.155.3+26.1.2' '-Ploader_version=0.20.1'
+```
+
 
 **Play it first: mcpfabric is required, and preferred over new scripted tests** (the user's standing rule,
 2026-11-15). Develop and iterate by playing the vehicle in the pack client; add a scripted game test only to pin a

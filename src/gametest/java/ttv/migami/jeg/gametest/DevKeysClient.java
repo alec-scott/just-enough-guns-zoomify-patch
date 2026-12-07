@@ -69,10 +69,12 @@ public final class DevKeysClient implements ClientModInitializer {
         BlastDevTools.init();
         RadioDevTools.init();
         DriveDevTools.init();
-        // The window opens unfocused (WindowNoFocusMixin), out of the user's way: don't stop for the pause menu while it
-        // stays that way.
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
-                client -> client.options.pauseOnLostFocus = false);
+        // The window opens unfocused (WindowNoFocusMixin), out of the user's way: don't stop for the pause menu or drop
+        // to the 10 FPS AFK cap after 10 minutes without real keyboard/mouse input.
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            client.options.pauseOnLostFocus = false;
+            client.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+        });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
                 LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegkey")
                         .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("list").executes(DevKeysClient::list))
@@ -150,6 +152,12 @@ public final class DevKeysClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(DevKeysClient::logMouse);
         ClientTickEvents.END_CLIENT_TICK.register(DevKeysClient::tick);
         ClientTickEvents.END_CLIENT_TICK.register(DevKeysClient::sampleFps);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.options.inactivityFpsLimit().get() == net.minecraft.client.InactivityFpsLimit.AFK) {
+                client.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+            }
+            client.getFramerateLimitTracker().onInputReceived();
+        });
     }
 
     // /jegfps <seconds>: the game's frame rate over that long, for comparing settings (shader options) by play-test,
