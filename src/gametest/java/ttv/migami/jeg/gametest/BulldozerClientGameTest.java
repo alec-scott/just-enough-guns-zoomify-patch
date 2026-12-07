@@ -338,7 +338,7 @@ public class BulldozerClientGameTest implements FabricClientGameTest {
                 check(server.computeOnServer(s -> dozer(s).position().distanceTo(parked)) < .05, "parked dozer drifted: "
                         + server.computeOnServer(s -> dozer(s).position().subtract(parked)));
                 server.runCommand("time set midnight"); context.waitTicks(20);
-                check(context.computeOnClient(mc -> AircraftLights.spots().containsKey(mc.player.getVehicle().getId())), "work lights did not light the ground");
+                check(context.computeOnClient(mc -> AircraftLights.spotBounds((ttv.migami.jeg.vehicle.entity.base.VehicleEntity) mc.player.getVehicle()) != null), "work lights did not light the ground");
                 context.runOnClient(mc -> { mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT); mc.player.setYRot(mc.player.getVehicle().getYRot() + 25); });
                 context.waitTicks(5);
                 context.takeScreenshot("bulldozer_night");
@@ -351,7 +351,7 @@ public class BulldozerClientGameTest implements FabricClientGameTest {
                 check(context.computeOnClient(mc -> BulldozerAudio.cab((BulldozerEntity) mc.player.getVehicle())), "operator audio not centred in first person");
                 check(context.computeOnClient(mc -> BulldozerAudio.loopCount(mc.player.getVehicle().getId())) == 8, "loops were not restarted for the cab view");
                 server.runCommand("time set noon"); context.waitTicks(20);
-                check(context.computeOnClient(mc -> !AircraftLights.spots().containsKey(mc.player.getVehicle().getId())), "work lights stayed on by day");
+                check(context.computeOnClient(mc -> AircraftLights.spotBounds((ttv.migami.jeg.vehicle.entity.base.VehicleEntity) mc.player.getVehicle()) == null), "work lights stayed on by day");
 
                 // ---- Persistence and shutdown.
                 server.runOnServer(s -> {
@@ -387,8 +387,12 @@ public class BulldozerClientGameTest implements FabricClientGameTest {
         context.waitTicks(15);
         check(context.computeOnClient(mc -> mc.screen instanceof VehicleAssemblingScreen), "assembly screen missing");
         context.runOnClient(mc -> {
-            for (var child : mc.screen.children()) if (child instanceof Button button && button.getMessage().getString().contains("BD-40")) { button.onPress(null); return; }
-            throw new AssertionError("BD-40 missing from selection list");
+            var screen = (VehicleAssemblingScreen) mc.screen;
+            var bulldozer = ttv.migami.jeg.Reference.id("bulldozer");
+            if (!screen.offeredVehicles().contains(bulldozer)) {
+                throw new AssertionError("BD-40 is not offered by the assembling table: " + screen.offeredVehicles());
+            }
+            screen.show(bulldozer);
         });
         context.waitTicks(5);
         check(context.computeOnClient(mc -> ((VehicleAssemblingScreen) mc.screen).canAssemble()), "recipe not available");

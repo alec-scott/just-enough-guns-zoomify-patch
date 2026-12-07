@@ -110,24 +110,41 @@ public class HelicopterStartupClientGameTest implements FabricClientGameTest {
         this.check(half.progress() > quarter.progress() && half.rotor() > quarter.rotor() && Math.abs(half.y() - cold.y()) < 0.3D,
                 "Ignition should continue after releasing collective", half);
         context.getInput().holdKey(options -> options.keyJump);
-        context.waitTicks(duration / 2 - 6);
+        // HelicopterEngineAudio crossfades by wall clock (nearEndOfStartup + CROSSFADE_NANOS = 1.5s) so the one-shot
+        // startup recording never runs dry under server lag; sample the overlap during the second half of startup so a
+        // mid-startup screenshot or lag spike does not let the 1.5s window finish before beforeLift.
+        SoundInstance sampledLoop = null;
+        double overlapEnergy = Double.NaN;
+        for (int t = 0; t < duration / 2 - 6; t++) {
+            context.waitTicks(1);
+            if (sampledLoop == null) {
+                Object[] sample = context.computeOnClient(mc -> {
+                    int vehicleId = ((VehicleEntity) mc.player.getVehicle()).getId();
+                    SoundInstance startupSound = engineSound("FADING", vehicleId);
+                    SoundInstance loop = engineSound("SOUNDS", vehicleId);
+                    if (startupSound != null && loop != null && startupSound != loop
+                            && mc.getSoundManager().isActive(startupSound) && mc.getSoundManager().isActive(loop)
+                            && startupSound.getVolume() > 0.01F && loop.getVolume() > 0.01F) {
+                        double energy = Math.pow(startupSound.getVolume() / 0.65F, 2.0D) + Math.pow(loop.getVolume() / 0.65F, 2.0D);
+                        return new Object[]{loop, energy};
+                    }
+                    return null;
+                });
+                if (sample != null) {
+                    sampledLoop = (SoundInstance) sample[0];
+                    overlapEnergy = (Double) sample[1];
+                }
+            }
+        }
         State beforeLift = this.state(context);
         this.check(beforeLift.progress() < 1.0F && Math.abs(beforeLift.y() - cold.y()) < 0.3D, "No lift before operating RPM", beforeLift);
-        SoundInstance flightLoop = context.computeOnClient(mc -> {
-            int vehicleId = ((VehicleEntity) mc.player.getVehicle()).getId();
-            SoundInstance startupSound = engineSound("FADING", vehicleId);
-            SoundInstance loop = engineSound("SOUNDS", vehicleId);
-            if (startupSound == null || loop == null || startupSound == loop
-                    || !mc.getSoundManager().isActive(startupSound) || !mc.getSoundManager().isActive(loop)
-                    || startupSound.getVolume() <= 0.01F || loop.getVolume() <= 0.01F) {
-                throw new AssertionError("Startup and flight must overlap on active nonzero-volume channels");
-            }
-            double energy = Math.pow(startupSound.getVolume() / 0.65F, 2.0D) + Math.pow(loop.getVolume() / 0.65F, 2.0D);
-            if (energy < 0.65D || energy > 1.1D) {
-                throw new AssertionError("The engine crossfade must maintain a steady level: " + energy);
-            }
-            return loop;
-        });
+        if (sampledLoop == null) {
+            throw new AssertionError("Startup and flight must overlap on active nonzero-volume channels: " + beforeLift);
+        }
+        if (overlapEnergy < 0.65D || overlapEnergy > 1.1D) {
+            throw new AssertionError("The engine crossfade must maintain a steady level: " + overlapEnergy);
+        }
+        SoundInstance flightLoop = sampledLoop;
         context.takeScreenshot("startup_" + id + "_before_lift");
         context.waitTicks(50);
         State flying = this.state(context);
