@@ -143,6 +143,9 @@ public final class VehicleHudOverlay {
                 renderHoldLock(guiGraphics, minecraft, vehicle);
             }
         }
+        if (ttv.migami.jeg.vehicle.ai.EnemyContacts.isAircraft(vehicle)) {
+            ttv.migami.jeg.vehicle.client.EnemyContactsClient.renderHud(guiGraphics, minecraft, vehicle);
+        }
         if (hmd) {
             HelicopterHmd.render(guiGraphics, minecraft, vehicle);
         }

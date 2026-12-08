@@ -146,6 +146,10 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         AircraftLights.InteriorLamp lamp = vehicle == null ? null : AircraftLights.interiorLamp(vehicle,
                 Mth.clamp(passInfo.renderState().ageInTicks - vehicle.tickCount, 0.0F, 1.0F));
         collector.submitCustomGeometry(passInfo.poseStack(), renderType, (pose, buffer) -> {
+            if (ttv.migami.jeg.vehicle.client.EnemyContactsClient.isFarDrawn(vehicle) && ttv.migami.jeg.client.compat.ShaderPacks.renderingShadowPass()) {
+                // A far contact's stand-in is pulled in towards the camera: its shadow would fall where it is not.
+                return;
+            }
             PoseStack poseStack = passInfo.poseStack();
             poseStack.pushPose();
             poseStack.last().set(pose);
@@ -165,6 +169,10 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
     @Override
     public boolean shouldRender(T vehicle, Frustum camera, double camX, double camY, double camZ) {
         if (shouldHideVehicleWhileZooming(vehicle)) {
+            return false;
+        }
+        if (ttv.migami.jeg.vehicle.client.EnemyContactsClient.coveredByStandIn(vehicle, camX, camY, camZ)) {
+            // A far enemy contact is drawn as its stand-in (EnemyContactsClient) until it comes in close.
             return false;
         }
         if (!vehicle.shouldRender(camX, camY, camZ)) {

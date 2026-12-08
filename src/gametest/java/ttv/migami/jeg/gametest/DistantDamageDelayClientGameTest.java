@@ -33,7 +33,8 @@ import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
  */
 public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("jeg-gametest");
-    private static final int ALTITUDE = 240;
+    /** Above Photon's cumulus cloud band (Y=183..303 at SEA_LEVEL=63, CLOUDS_SCALE=10) and within build height (<=319). */
+    private static final int ALTITUDE = 310;
     private static final int TARGET_X = 400;
     /** The yftm server's view and simulation distance. */
     private static final int RENDER_DISTANCE = 12;
@@ -68,6 +69,8 @@ public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
             TestServerContext server = world.getServer();
             server.runCommand("gamemode spectator @a");
             server.runCommand("gamerule show_advancement_messages false");
+            server.runCommand("gamerule advance_time false");
+            server.runCommand("gamerule advance_weather false");
             server.runCommand("time set noon");
             server.runCommand("weather clear");
             server.runCommand("tp @a 0 " + ALTITUDE + " 0 -90 0");
@@ -90,8 +93,8 @@ public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
                     mc.getSingleplayerServer().publishServer(GameType.SPECTATOR, true, HttpUtil.getAvailablePort()));
             report.append("opened to LAN: ").append(published).append('\n');
 
-            usual = this.shoot(context, server, report, 1, false);
-            hurried = this.shoot(context, server, report, -1, true);
+            usual = this.shoot(context, server, report, failures, 1, false);
+            hurried = this.shoot(context, server, report, failures, -1, true);
             this.rockets(context, server, report, failures);
         } finally {
             DistantTerrainRefresh.enabled = true;
@@ -175,24 +178,50 @@ public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
      * the blast (-1: never): when sky first showed through the middle of the wall, when the server noted the change,
      * and when it pushed it.
      */
-    private int[] shoot(ClientGameTestContext context, TestServerContext server, StringBuilder report, int side, boolean hurry) {
+    private int[] shoot(ClientGameTestContext context, TestServerContext server, StringBuilder report, StringBuilder failures, int side, boolean hurry) {
         String name = hurry ? "hurried" : "usual";
+        server.runCommand("time set noon");
+        server.runCommand("weather clear");
         server.runCommand("tp @a 0 " + ALTITUDE + " 0 " + (side > 0 ? -90 : 90) + " 0");
+        context.waitTicks(5);
+        this.lookAt(context, new Vec3(TARGET_X * side, ALTITUDE, 0.5D));
         server.runOnServer(s -> DistantTerrainRefresh.enabled = hurry);
 
-        // Wait until the wall has reached the client as distant terrain and is drawn.
+        // Wait until the wall has reached the client as distant terrain and is stably opaque in the center 9x9 patch
+        // while an adjacent open-sky control patch remains bright.
         int waited = 0;
+        int stableOpaque = 0;
+        double lastSky = 1.0D;
+        double lastControl = 0.0D;
         while (waited < 3000) {
-            context.waitTicks(100);
-            waited += 100;
-            if (darkPixels(context.takeScreenshot("distant_damage_wait")) > 150) {
-                break;
+            int step = stableOpaque > 0 ? 20 : 100;
+            context.waitTicks(step);
+            waited += step;
+            this.lookAt(context, new Vec3(TARGET_X * side, ALTITUDE, 0.5D));
+            java.nio.file.Path waitShot = context.takeScreenshot("distant_damage_" + name + "_wait");
+            lastSky = skyInMiddle(waitShot);
+            lastControl = skyControl(waitShot);
+            if (lastSky <= 0.15D && lastControl >= 0.85D) {
+                stableOpaque++;
+                if (stableOpaque >= 2) {
+                    break;
+                }
+            } else {
+                stableOpaque = 0;
             }
         }
-        context.waitTicks(100);
-        double skyBefore = skyInMiddle(context.takeScreenshot("distant_damage_" + name + "_before"));
-        report.append(String.format("%s: the wall showed up after %d ticks; sky through its middle before the shot: %.0f%%%n",
-                name, waited, skyBefore * 100.0D));
+        context.waitTicks(20);
+        this.lookAt(context, new Vec3(TARGET_X * side, ALTITUDE, 0.5D));
+        java.nio.file.Path beforeShot = context.takeScreenshot("distant_damage_" + name + "_before");
+        double skyBefore = skyInMiddle(beforeShot);
+        double controlBefore = skyControl(beforeShot);
+        report.append(String.format("%s: wall wait %d ticks (stable=%d, lastWait sky=%.0f%% ctrl=%.0f%%); before shot: sky=%.0f%%, skyControl=%.0f%%%n",
+                name, waited, stableOpaque, lastSky * 100.0D, lastControl * 100.0D, skyBefore * 100.0D, controlBefore * 100.0D));
+        if (stableOpaque < 2 || skyBefore > 0.15D || controlBefore < 0.85D) {
+            failures.append(String.format("%s: setup failure — intact wall baseline never established after %d ticks (stable=%d, before sky=%.0f%%, skyControl=%.0f%%)%n",
+                    name, waited, stableOpaque, skyBefore * 100.0D, controlBefore * 100.0D));
+            return new int[]{-1, -1, -1};
+        }
 
         AtomicReference<VehicleMissileEntity> fired = new AtomicReference<>();
         server.runOnServer(s -> {
@@ -215,7 +244,7 @@ public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
                 break;
             }
         }
-        int broken = server.computeOnServer(s -> {
+        int[] faceAndThrough = server.computeOnServer(s -> {
             int air = 0;
             for (int y = ALTITUDE - 8; y <= ALTITUDE + 8; y++) {
                 for (int z = -8; z <= 8; z++) {
@@ -224,10 +253,16 @@ public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
                     }
                 }
             }
-            return air;
+            int through = 0;
+            for (int d = 0; d < 4; d++) {
+                if (s.overworld().getBlockState(new net.minecraft.core.BlockPos((TARGET_X + d) * side, ALTITUDE, 0)).isAir()) {
+                    through++;
+                }
+            }
+            return new int[]{air, through};
         });
-        report.append(String.format("%s: missile went off at x=%.1f after %d ticks; %d of 289 blocks of the wall's face gone%n",
-                name, end[0], flight, broken));
+        report.append(String.format("%s: missile went off at x=%.1f after %d ticks; %d of 289 blocks of the wall's face gone (center ray through-layers air: %d/4)%n",
+                name, end[0], flight, faceAndThrough[0], faceAndThrough[1]));
 
         int shown = -1;
         StringBuilder seen = new StringBuilder();
@@ -331,17 +366,44 @@ public class DistantDamageDelayClientGameTest implements FabricClientGameTest {
         }
     }
 
+    private void lookAt(ClientGameTestContext context, Vec3 target) {
+        context.runOnClient(mc -> {
+            Vec3 eye = mc.gameRenderer.getMainCamera().position();
+            Vec3 to = target.subtract(eye);
+            float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
+            float pitch = (float) -Math.toDegrees(Math.atan2(to.y, to.horizontalDistance()));
+            mc.player.setYRot(yaw);
+            mc.player.setXRot(pitch);
+            mc.player.yRotO = yaw;
+            mc.player.xRotO = pitch;
+        });
+    }
+
     /** How much of the very middle of a screenshot (9 by 9 pixels, about 4 blocks of the wall) is bright sky. */
     private static double skyInMiddle(java.nio.file.Path screenshot) {
+        return skyInPatch(screenshot, 0, 0);
+    }
+
+    /** Adjacent open-sky control patch above the 17-block wall (best of 3 patches 60 px above center). */
+    private static double skyControl(java.nio.file.Path screenshot) {
+        return Math.max(skyInPatch(screenshot, 0, -60),
+                Math.max(skyInPatch(screenshot, -60, -60), skyInPatch(screenshot, 60, -60)));
+    }
+
+    private static double skyInPatch(java.nio.file.Path screenshot, int dx, int dy) {
         try {
             java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(screenshot.toFile());
             int sky = 0;
-            int cx = image.getWidth() / 2;
-            int cy = image.getHeight() / 2;
+            int cx = image.getWidth() / 2 + dx;
+            int cy = image.getHeight() / 2 + dy;
             for (int y = cy - 4; y <= cy + 4; y++) {
                 for (int x = cx - 4; x <= cx + 4; x++) {
                     int rgb = image.getRGB(x, y);
-                    if (((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF) > 480) {
+                    int r = (rgb >> 16) & 0xFF;
+                    int g = (rgb >> 8) & 0xFF;
+                    int b = rgb & 0xFF;
+                    // Noon sky is bright and cool (B > R); warm blast flash/smoke (R >= B) must not count as a hole.
+                    if (r + g + b > 480 && b > r + 8) {
                         sky++;
                     }
                 }

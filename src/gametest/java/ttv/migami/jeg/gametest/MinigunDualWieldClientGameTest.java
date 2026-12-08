@@ -67,9 +67,11 @@ public class MinigunDualWieldClientGameTest implements FabricClientGameTest {
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
             context.getInput().holdKey(options -> options.keyAttack);
             context.waitTicks(30);
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
             context.takeScreenshot("dual_minigun_third_person_front");
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
             context.waitTicks(5);
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
             context.takeScreenshot("dual_minigun_third_person_back");
             Vec3[] muzzles = context.computeOnClient(mc -> new Vec3[]{
                     GunMuzzleTracker.muzzle(mc.player.getId(), false, HumanoidArm.RIGHT),
@@ -100,14 +102,15 @@ public class MinigunDualWieldClientGameTest implements FabricClientGameTest {
             Vec3 bodyRight = muzzles[3].cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
             double rightSide = muzzles[0] != null ? muzzles[0].subtract(muzzles[2]).dot(bodyRight) : Double.NaN;
             double leftSide = muzzles[1] != null ? muzzles[1].subtract(muzzles[2]).dot(bodyRight) : Double.NaN;
-            double muzzleHeight = muzzles[0] != null ? muzzles[0].y - muzzles[2].y : Double.NaN;
-            report.append(String.format("third person: right gun %.2f across, left gun %.2f across, muzzles %.2f above the feet%n",
-                    rightSide, leftSide, muzzleHeight));
+            double rightHeight = muzzles[0] != null ? muzzles[0].y - muzzles[2].y : Double.NaN;
+            double leftHeight = muzzles[1] != null ? muzzles[1].y - muzzles[2].y : Double.NaN;
+            report.append(String.format("third person: right gun %.2f across and %.2f above the feet, left gun %.2f across and %.2f above the feet%n",
+                    rightSide, rightHeight, leftSide, leftHeight));
             if (!(rightSide > 0.1D && leftSide < -0.1D)) {
                 failures.append(String.format("third person: the guns are not each on their own side (right %.2f, left %.2f)%n", rightSide, leftSide));
             }
-            if (!(muzzleHeight > 0.8D)) {
-                failures.append(String.format("third person: the guns hang down (muzzle %.2f above the feet)%n", muzzleHeight));
+            if (!(rightHeight > 0.8D && leftHeight > 0.8D)) {
+                failures.append(String.format("third person: a gun hangs down (right %.2f, left %.2f above the feet)%n", rightHeight, leftHeight));
             }
             report.append(String.format("rounds in %d ticks of trigger: one minigun %d, two %d, off hand alone %d, minigun + rifle %d%n",
                     TRIGGER_TICKS, single, dual, offhandAlone, withRifle));

@@ -130,7 +130,7 @@ public class SupportLookClientGameTest implements FabricClientGameTest {
             // ---- Deploy, with the player well clear; the beacon lights once the mast is up.
             server.runOnServer(s -> {
                 player(s).stopRiding();
-                player(s).teleportTo(s.overworld(), 14, G, -12, Set.of(), 0, 0, true);
+                this.moveWithinBeaconRange(s);
             });
             context.waitTicks(10);
             this.beaconSounds.clear();
@@ -145,6 +145,7 @@ public class SupportLookClientGameTest implements FabricClientGameTest {
             List<String> lighting = new ArrayList<>(this.beaconSounds);
             LOG.info("[support-look] deploy {}: deployed {}, beacon lit {}, sounds {}", deploy, deployed, lit, lighting);
             if (!deployed) failures.append("did not deploy: ").append(deploy).append('\n');
+            if (!lit) failures.append("beacon did not light after deployment\n");
             if (!lighting.contains("block.beacon.activate")) failures.append("no beacon activate sound when it lit: ").append(lighting).append('\n');
 
             context.runOnClient(mc -> mc.options.hideGui = true);
@@ -169,13 +170,17 @@ public class SupportLookClientGameTest implements FabricClientGameTest {
             context.runOnClient(mc -> mc.options.hideGui = false);
 
             // ---- Pack up: the beacon goes out.
-            server.runOnServer(s -> player(s).teleportTo(s.overworld(), 14, G, -12, Set.of(), 0, 0, true));
+            server.runOnServer(this::moveWithinBeaconRange);
             context.waitTicks(5);
             this.beaconSounds.clear();
             String pack = server.computeOnServer(s -> truck(s).requestPackUp().name());
             context.waitTicks(SupportRig.DEPLOY_TICKS + 20);
             List<String> going = new ArrayList<>(this.beaconSounds);
-            LOG.info("[support-look] pack up {}: packed {}, sounds {}", pack, server.computeOnServer(s -> truck(s).isPacked()), going);
+            boolean packed = server.computeOnServer(s -> truck(s).isPacked());
+            boolean stillLit = server.computeOnServer(s -> truck(s).beaconLit());
+            LOG.info("[support-look] pack up {}: packed {}, beacon lit {}, sounds {}", pack, packed, stillLit, going);
+            if (!packed) failures.append("did not pack up: ").append(pack).append('\n');
+            if (stillLit) failures.append("beacon stayed lit after packing up\n");
             if (!going.contains("block.beacon.deactivate")) failures.append("no beacon deactivate sound when it went out: ").append(going).append('\n');
             context.runOnClient(mc -> mc.getSoundManager().removeListener(this.listener));
         }
@@ -184,6 +189,12 @@ public class SupportLookClientGameTest implements FabricClientGameTest {
             throw new AssertionError(failures.toString());
         }
         LOG.info("[support-look] COMPLETE");
+    }
+
+    private void moveWithinBeaconRange(MinecraftServer server) {
+        // Leave room for the slide-outs while staying inside the beacon's 16-block sound radius.
+        Vec3 stand = SupportRig.world(this.truck(server), 128, 0, -64);
+        player(server).teleportTo(server.overworld(), stand.x, stand.y, stand.z, Set.of(), 0, 0, true);
     }
 
     /** Stand at a point in the vehicle's frame (model px: x left, y up, z rear; feet there) and look at another. */

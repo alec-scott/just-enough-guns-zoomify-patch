@@ -1,12 +1,15 @@
 package ttv.migami.jeg.gametest;
 
+import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -15,6 +18,8 @@ import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.client.render.BulletTrailRenderer;
 import ttv.migami.jeg.client.render.gun.GunMuzzleTracker;
 import ttv.migami.jeg.item.GunItem;
+
+import java.util.UUID;
 
 /**
  * Tracers must leave the gun's muzzle, not the shooter's eyes: in first person, in third person and when watching
@@ -48,6 +53,7 @@ public class GunMuzzleOriginClientGameTest implements FabricClientGameTest {
             context.getInput().releaseKey(options -> options.keyAttack);
 
             this.checkObserved(context, server, report);
+            this.checkRemotePlayer(context, report);
         }
         LOGGER.info(report.toString());
     }
@@ -100,7 +106,7 @@ public class GunMuzzleOriginClientGameTest implements FabricClientGameTest {
         check(zombieId >= 0, "zombie shooter was not spawned");
         Vec3 local = context.computeOnClient(mc -> relative((LivingEntity) mc.level.getEntity(zombieId),
                 GunMuzzleTracker.muzzle(zombieId, false)));
-        report.append(String.format("observed zombie muzzle (right, up, forward) = %s%n", local));
+        report.append(String.format("observed husk muzzle (right, up, forward) = %s%n", local));
         checkHeldMuzzle("observed", local);
         for (int shot = 0; shot < 6; shot++) {
             server.runOnServer(s -> {
@@ -115,6 +121,7 @@ public class GunMuzzleOriginClientGameTest implements FabricClientGameTest {
             });
             context.waitTick();
             if (shot == 1 || shot == 4) {
+                context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
                 context.takeScreenshot("muzzle_observed_shot" + shot);
             }
         }
@@ -125,6 +132,27 @@ public class GunMuzzleOriginClientGameTest implements FabricClientGameTest {
         });
         report.append(String.format("observed tracer start to muzzle = %s%n", tracer));
         check(tracer != null && tracer.x < 0.35D, "observed: tracer must start at the zombie's muzzle, was " + tracer);
+    }
+
+    private void checkRemotePlayer(ClientGameTestContext context, StringBuilder report) {
+        int remoteId = context.computeOnClient(mc -> {
+            RemotePlayer remote = new RemotePlayer(mc.level, new GameProfile(UUID.randomUUID(), "MuzzleObserver"));
+            remote.snapTo(mc.player.getX() + 5.0D, mc.player.getY(), mc.player.getZ() - 1.0D, 0.0F, 0.0F);
+            remote.setItemInHand(InteractionHand.MAIN_HAND, mc.player.getMainHandItem().copy());
+            mc.level.addEntity(remote);
+            return remote.getId();
+        });
+        try {
+            context.waitTicks(30);
+            Vec3 local = context.computeOnClient(mc -> relative((LivingEntity) mc.level.getEntity(remoteId),
+                    GunMuzzleTracker.muzzle(remoteId, false)));
+            report.append(String.format("remote player muzzle (right, up, forward) = %s%n", local));
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
+            context.takeScreenshot("muzzle_remote_player");
+            checkHeldMuzzle("remote player", local);
+        } finally {
+            context.runOnClient(mc -> mc.level.removeEntity(remoteId, Entity.RemovalReason.DISCARDED));
+        }
     }
 
     private static void checkHeldMuzzle(String label, Vec3 local) {

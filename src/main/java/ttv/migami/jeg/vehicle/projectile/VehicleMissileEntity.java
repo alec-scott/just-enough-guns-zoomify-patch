@@ -102,6 +102,12 @@ public final class VehicleMissileEntity extends Entity {
      * point, whatever the pilot does after; if the target dies or goes it flies on to where it was last.
      */
     private boolean fireAndForget;
+    /**
+     * Launched at a far enemy contact (EnemyContacts): its vehicle, which the missile homes on as soon as the server has it
+     * loaded (the missile's own chunk ticket brings it in as it nears).
+     */
+    @Nullable
+    private java.util.UUID targetContact;
     private static final double POD_LOCK_RADIUS = 7.0D;
     private Identifier weaponId = Reference.id("vehicle_bmp2_missile");
     private final FarFlight farFlight = new FarFlight();
@@ -131,6 +137,11 @@ public final class VehicleMissileEntity extends Entity {
     }
 
     public void setFireAndForget() {
+        this.fireAndForget = true;
+    }
+
+    public void setTargetContact(java.util.UUID contact) {
+        this.targetContact = contact;
         this.fireAndForget = true;
     }
 
@@ -343,6 +354,13 @@ public final class VehicleMissileEntity extends Entity {
 
     private void steerServer() {
         VehicleMissileProfile profile = this.profile();
+        if (this.targetContact != null && this.targetId < 0 && this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            Entity arrived = serverLevel.getEntity(this.targetContact);
+            if (arrived != null && arrived.isAlive()) {
+                this.targetId = arrived.getId();
+                this.targetContact = null;
+            }
+        }
         Entity target = this.currentTarget();
         if (profile.usesLockOn()) {
             VehicleDecoyEntity.findNearest(this.level(), this.position(), DECOY_SEEK_RANGE).ifPresent(decoy -> this.targetId = decoy.getId());

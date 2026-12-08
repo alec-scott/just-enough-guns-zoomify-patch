@@ -108,7 +108,7 @@ public final class BulletTrailRenderer {
                 // A vehicle's own gun already fires from its muzzle; a hand-held gun fires from the eye and is moved onto
                 // the gun, also for passengers shooting out of a helicopter.
                 state.muzzleOffset = state.vehicleRound ? drawnVehicleMuzzleOffset(mc, payload.shooterId(), state.origin)
-                        : muzzleOffset(mc, payload.shooterId(), state.origin, payload.offhand());
+                        : muzzleOffset(mc, payload.shooterId(), state, payload.offhand());
                 lastTracerStart = state.origin.add(state.muzzleOffset);
                 RECENT_TRACER_STARTS.addLast(lastTracerStart);
                 while (RECENT_TRACER_STARTS.size() > RECENT_TRACER_START_COUNT) {
@@ -121,7 +121,11 @@ public final class BulletTrailRenderer {
                     Entity carrier = shooter != null ? shooter.getRootVehicle() : null;
                     if (carrier != null && carrier != shooter) {
                         state.carrier = carrier;
-                        state.carrierStart = carrier.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+                        if (state.carrierStart == null) {
+                            float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+                            state.carrierStart = state.vehicleRound ? carrier.getPosition(partialTick)
+                                    : GunMuzzleTracker.renderedCarrierPosition(carrier, partialTick);
+                        }
                     }
                 }
                 newestTrailId = entityId;
@@ -233,6 +237,7 @@ public final class BulletTrailRenderer {
             return;
         }
         lastRenderFrame = currentFrame;
+        lastDrawnStart = null;
 
         if (TRAILS.isEmpty()) {
             return;
@@ -374,7 +379,9 @@ public final class BulletTrailRenderer {
         // stays on the gun of a flying helicopter instead of being left behind it.
         Vec3 offset = trail.muzzleOffset;
         if (trail.carrier != null && !trail.carrier.isRemoved()) {
-            offset = offset.add(trail.carrier.getPosition(partialTick).subtract(trail.carrierStart));
+            Vec3 carrierPosition = trail.vehicleRound ? trail.carrier.getPosition(partialTick)
+                    : GunMuzzleTracker.renderedCarrierPosition(trail.carrier, partialTick);
+            offset = offset.add(carrierPosition.subtract(trail.carrierStart));
         }
         head = head.add(offset.scale(tracerConvergence(travelled, trail.convergeDistance)));
         tail = tail.add(offset.scale(tracerConvergence(travelled - length, trail.convergeDistance)));
@@ -475,7 +482,7 @@ public final class BulletTrailRenderer {
      * How far the shooter's gun muzzle sits from where their bullet actually started: the muzzle as last drawn, or an
      * estimate when the gun has not been drawn. Zero for shots that already leave a muzzle, like a vehicle's guns.
      */
-    private static Vec3 muzzleOffset(Minecraft mc, int shooterId, Vec3 origin, boolean offhand) {
+    private static Vec3 muzzleOffset(Minecraft mc, int shooterId, TrailState trail, boolean offhand) {
         if (mc.level == null || !(mc.level.getEntity(shooterId) instanceof LivingEntity shooter)
                 || !(shooter.getItemInHand(offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND).getItem() instanceof GunItem)) {
             return Vec3.ZERO;
@@ -485,15 +492,18 @@ public final class BulletTrailRenderer {
         // Only shots fired from the eye line; anything else was already given its own muzzle. A passenger in a moving
         // vehicle is drawn a few ticks behind where the server fired from, so their round starts that much further away.
         double allowed = MAX_EYE_ORIGIN_DISTANCE + RIDER_LAG_TICKS * riderSpeed(shooter);
-        if (shooter.getEyePosition().distanceToSqr(origin) > allowed * allowed) {
+        if (shooter.getEyePosition().distanceToSqr(trail.origin) > allowed * allowed) {
             return Vec3.ZERO;
         }
         boolean firstPersonView = shooter == mc.player && mc.options.getCameraType().isFirstPerson();
-        Vec3 muzzle = GunMuzzleTracker.muzzle(shooterId, firstPersonView, arm);
-        if (muzzle != null) {
-            return muzzle.subtract(origin);
+        GunMuzzleTracker.Sample sample = GunMuzzleTracker.sample(shooterId, firstPersonView, arm);
+        if (sample != null && sample.carrierId() == (shooter.isPassenger() ? shooter.getRootVehicle().getId() : -1)) {
+            // Pair the rendered muzzle with the carrier from that frame, before the packet handler advances it.
+            trail.carrierStart = sample.carrierPosition();
+            return sample.world().subtract(trail.origin);
         }
-        return firstPersonView ? firstPersonMuzzleOffset(mc, origin, arm) : thirdPersonMuzzleEstimate(shooter, arm).subtract(origin);
+        return firstPersonView ? firstPersonMuzzleOffset(mc, trail.origin, arm)
+                : thirdPersonMuzzleEstimate(shooter, arm).subtract(trail.origin);
     }
 
     /** How fast (blocks a tick) whatever the shooter rides is moving here; 0 on foot. */
@@ -645,7 +655,7 @@ public final class BulletTrailRenderer {
         Vec3 muzzleOffset = Vec3.ZERO;
         /** The vehicle a passenger fired from, and where it was then: the tracer moves on with it. */
         Entity carrier;
-        Vec3 carrierStart = Vec3.ZERO;
+        Vec3 carrierStart;
         double convergeDistance = TRACER_CONVERGE_DISTANCE;
         Vec3 position = Vec3.ZERO;
         Vec3 motion = Vec3.ZERO;

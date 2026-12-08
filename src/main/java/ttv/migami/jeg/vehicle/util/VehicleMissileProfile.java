@@ -177,6 +177,15 @@ public record VehicleMissileProfile(
         return this.targetMode.canLock(candidate);
     }
 
+    /** Whether this missile locks a far enemy contact (EnemyContacts): a vehicle, in the air or on the ground. */
+    public boolean canLockContact(boolean air) {
+        return switch (this.targetMode) {
+            case AIR_ENTITY -> air;
+            case SURFACE_VEHICLE, GROUND_ENTITY -> !air;
+            case ANY_LIVING -> false;
+        };
+    }
+
     public boolean canContinueTracking(Entity target, Entity owner, Entity ownerVehicle) {
         if (!target.isAlive() || target == owner || target == ownerVehicle || target.getVehicle() == ownerVehicle) {
             return false;

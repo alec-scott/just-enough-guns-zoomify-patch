@@ -108,6 +108,47 @@ public final class DevKeysClient implements ClientModInitializer {
                 LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegfps")
                         .then(RequiredArgumentBuilder.<FabricClientCommandSource, Integer>argument("seconds", IntegerArgumentType.integer(1, 120))
                                 .executes(DevKeysClient::fps))));
+        // /jegview <chunks>: render distance at run time (the pack's player snapshot overrides options.txt at launch).
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+                LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegview")
+                        .then(RequiredArgumentBuilder.<FabricClientCommandSource, Integer>argument("chunks", IntegerArgumentType.integer(2, 32))
+                                .executes(context -> {
+                                    int chunks = IntegerArgumentType.getInteger(context, "chunks");
+                                    net.minecraft.client.Minecraft.getInstance().options.renderDistance().set(chunks);
+                                    context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal("render distance " + chunks));
+                                    return 1;
+                                }))));
+        // /jegcontacts: the far enemy contacts this client has and the stand-ins' cost per frame since the last call.
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+                LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegcontacts").executes(context -> {
+                    long frames = ttv.migami.jeg.vehicle.client.EnemyContactsClient.frames;
+                    String line = String.format(java.util.Locale.ROOT, "contacts %s| %d frames, %.1f drawn, extract %.1f us + submit %.1f us a frame",
+                            ttv.migami.jeg.vehicle.client.EnemyContactsClient.describe(), frames,
+                            frames == 0 ? 0.0D : (double) ttv.migami.jeg.vehicle.client.EnemyContactsClient.drawnTotal / frames,
+                            frames == 0 ? 0.0D : ttv.migami.jeg.vehicle.client.EnemyContactsClient.extractNanos / 1000.0D / frames,
+                            frames == 0 ? 0.0D : ttv.migami.jeg.vehicle.client.EnemyContactsClient.submitNanos / 1000.0D / frames);
+                    // Singleplayer: the integrated server shares this JVM, so its counters are read directly.
+                    line += String.format(java.util.Locale.ROOT, " | server: track %.3f us x %d, send %.1f us x %d, %d packets",
+                            ttv.migami.jeg.vehicle.ai.EnemyContacts.trackCalls == 0 ? 0.0D
+                                    : ttv.migami.jeg.vehicle.ai.EnemyContacts.trackNanos / 1000.0D / ttv.migami.jeg.vehicle.ai.EnemyContacts.trackCalls,
+                            ttv.migami.jeg.vehicle.ai.EnemyContacts.trackCalls,
+                            ttv.migami.jeg.vehicle.ai.EnemyContacts.sendCalls == 0 ? 0.0D
+                                    : ttv.migami.jeg.vehicle.ai.EnemyContacts.sendNanos / 1000.0D / ttv.migami.jeg.vehicle.ai.EnemyContacts.sendCalls,
+                            ttv.migami.jeg.vehicle.ai.EnemyContacts.sendCalls, ttv.migami.jeg.vehicle.ai.EnemyContacts.sentPackets);
+                    ttv.migami.jeg.vehicle.ai.EnemyContacts.measure = true;
+                    ttv.migami.jeg.vehicle.ai.EnemyContacts.trackNanos = 0;
+                    ttv.migami.jeg.vehicle.ai.EnemyContacts.trackCalls = 0;
+                    ttv.migami.jeg.vehicle.ai.EnemyContacts.sendNanos = 0;
+                    ttv.migami.jeg.vehicle.ai.EnemyContacts.sendCalls = 0;
+                    ttv.migami.jeg.vehicle.ai.EnemyContacts.sentPackets = 0;
+                    org.slf4j.LoggerFactory.getLogger("jeg-dev").info("[jegcontacts] {}", line);
+                    context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal(line));
+                    ttv.migami.jeg.vehicle.client.EnemyContactsClient.frames = 0;
+                    ttv.migami.jeg.vehicle.client.EnemyContactsClient.drawnTotal = 0;
+                    ttv.migami.jeg.vehicle.client.EnemyContactsClient.extractNanos = 0;
+                    ttv.migami.jeg.vehicle.client.EnemyContactsClient.submitNanos = 0;
+                    return 1;
+                })));
         // /jegcull on|off: the vehicle renderer's culling (VehicleDrawCulling), for /jegfps A/B play-tests.
         // /jegcull spill on|off: only the lamp-spill reuse. /jegcull check on|off: draw each spill face both ways and
         // compare (reports how many faces differed; must be 0).

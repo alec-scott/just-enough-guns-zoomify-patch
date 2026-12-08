@@ -102,6 +102,8 @@ loom {
 dependencies {
     // Not Enough Animations (in the yftm pack): compiled against for its animation API, used only when it is installed.
     clientCompileOnly "maven.modrinth:MPCX6s5C:K6FD58uq"
+    clientCompileOnly "maven.modrinth:4I1XuqiY:zh2AVI88" // Entity Model Features 3.3.12
+    clientCompileOnly "maven.modrinth:BVzZfTc1:2bcqPrsv" // Entity Texture Features 7.2.6
     // LambDynamicLights (in the yftm pack): searchlights light the ground through its API, only when it is installed.
     clientCompileOnly("dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:4.11.2+26.1.2") { transitive = false }
 }
@@ -368,8 +370,7 @@ if (project.hasProperty("withMcp")) {
 }
 
 // Run only some client game tests: ./gradlew runClientGameTest -PgameTests=HelicopterStartup,VehiclePaint
-// (class names, with or without the ClientGameTest suffix). Without it every test runs, except setup tasks that only run
-// when named (HeliSandboxSetup builds the HeliTest play-test world).
+// (class names, with or without the ClientGameTest suffix). Sandbox setup and the stall fixture only run when named.
 tasks.named("processGametestResources") {
     def only = (project.findProperty("gameTests") ?: "").toString().trim()
     inputs.property("gameTests", only)
@@ -379,7 +380,7 @@ tasks.named("processGametestResources") {
         def all = json.entrypoints["fabric-client-gametest"]
         def wanted = only.split(",").collect { it.trim() }.findAll { !it.isEmpty() }
         def kept = only.isEmpty()
-                ? all.findAll { !it.contains("Sandbox") }
+                ? all.findAll { !it.contains("Sandbox") && !it.endsWith(".WatchdogStallClientGameTest") }
                 : all.findAll { entry -> wanted.any { entry.endsWith("." + it) || entry.endsWith("." + it + "ClientGameTest") } }
         if (kept.isEmpty()) {
             throw new GradleException("No client game test matches -PgameTests=" + only)

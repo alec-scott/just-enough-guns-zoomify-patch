@@ -21,6 +21,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -100,13 +101,22 @@ public final class GunMuzzleTracker {
 
     /** The muzzle of the gun in {@code arm} in world space, or null when it was not drawn in the last few frames. */
     public static Vec3 muzzle(int entityId, boolean firstPersonView, HumanoidArm arm) {
+        Sample sample = sample(entityId, firstPersonView, arm);
+        return sample == null ? null : sample.world();
+    }
+
+    public static Sample sample(int entityId, boolean firstPersonView, HumanoidArm arm) {
         Sample sample = firstPersonView
                 ? (arm == HumanoidArm.LEFT ? firstPersonLeft : firstPersonRight)
                 : THIRD_PERSON.get(key(entityId, arm));
         if (sample == null || sample.ownerId != entityId || System.nanoTime() - sample.timeNanos > MAX_AGE_NANOS) {
             return null;
         }
-        return sample.world;
+        return sample;
+    }
+
+    public static Vec3 renderedCarrierPosition(Entity carrier, float partialTick) {
+        return new Vec3(carrier.xOld, carrier.yOld, carrier.zOld).lerp(carrier.position(), partialTick);
     }
 
     public static void clear() {
@@ -135,7 +145,7 @@ public final class GunMuzzleTracker {
         return look.scale(depth).add(lateral.scale(scale));
     }
 
-    private record Sample(int ownerId, Vec3 world, long timeNanos) {}
+    public record Sample(int ownerId, Vec3 world, long timeNanos, int carrierId, Vec3 carrierPosition) {}
 
     /** Whether Iris is drawing its shadow pass, looked up reflectively so Iris stays optional. */
     private static final class IrisShadowPass {
@@ -247,7 +257,12 @@ public final class GunMuzzleTracker {
                 offset = handToWorldView(camera, offset);
             }
             Vec3 world = camera.position().add(offset);
-            Sample sample = new Sample(this.ownerId, world, System.nanoTime());
+            Entity owner = minecraft.level == null ? null : minecraft.level.getEntity(this.ownerId);
+            Entity carrier = owner != null && owner.isPassenger() ? owner.getRootVehicle() : null;
+            Vec3 carrierPosition = carrier == null ? null
+                    : renderedCarrierPosition(carrier, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+            Sample sample = new Sample(this.ownerId, world, System.nanoTime(),
+                    carrier == null ? -1 : carrier.getId(), carrierPosition);
             if (this.firstPersonView && this.arm == HumanoidArm.LEFT) {
                 firstPersonLeft = sample;
             } else if (this.firstPersonView) {

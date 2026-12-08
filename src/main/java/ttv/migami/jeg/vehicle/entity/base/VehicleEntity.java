@@ -187,6 +187,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final EntityDataAccessor<Integer> DATA_DECOY_COOLDOWN = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_MISSILE_LOCKED = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_MISSILE_LOCK_TARGET = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
+    /** The seek lock's long-range contact (EnemyContacts), -1 for none: a lock on a vehicle the server has not loaded. */
+    private static final EntityDataAccessor<Integer> DATA_MISSILE_LOCK_CONTACT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     /** The Mavericks' hold-fire lock: ticks built so far, the entity it is on (-1: a point), and that point (y below -1e8: none). */
     private static final EntityDataAccessor<Integer> DATA_HOLD_LOCK_PROGRESS = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_HOLD_LOCK_TARGET = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
@@ -955,6 +957,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         builder.define(DATA_DECOY_COOLDOWN, 0);
         builder.define(DATA_MISSILE_LOCKED, false);
         builder.define(DATA_MISSILE_LOCK_TARGET, -1);
+        builder.define(DATA_MISSILE_LOCK_CONTACT, -1);
         builder.define(DATA_HOLD_LOCK_PROGRESS, 0);
         builder.define(DATA_HOLD_LOCK_TARGET, -1);
         builder.define(DATA_HOLD_LOCK_POINT, new org.joml.Vector3f(0.0F, NO_HOLD_POINT_Y, 0.0F));
@@ -1357,6 +1360,16 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** The entity id the missile lock is on, -1 for none. */
     public int missileLockTargetId() {
         return this.entityData.get(DATA_MISSILE_LOCK_TARGET);
+    }
+
+    /** The long-range contact the seek lock is on (EnemyContacts' id), -1 for none. */
+    public int missileLockContactId() {
+        return this.entityData.get(DATA_MISSILE_LOCK_CONTACT);
+    }
+
+    /** How far this vehicle's crew are told of enemy contacts: its seek range. */
+    public double contactRange() {
+        return this.seekRange();
     }
 
     /** Ticks the selected weapon's hold-fire lock takes (0: this weapon is not locked by holding fire). */
@@ -3111,6 +3124,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (this.level().isClientSide() || this.recentDismountSyncTicks <= 0 || this.recentDismountSyncPlayerId == null) {
             return;
         }
+        if (this.getControllingPassenger() != null) {
+            this.recentDismountSyncPlayerId = null;
+            this.recentDismountSyncTicks = 0;
+            return;
+        }
         this.recentDismountSyncTicks--;
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             this.recentDismountSyncPlayerId = null;
@@ -3289,6 +3307,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             int fallbackIndex = this.getPassengers().indexOf(localPlayer);
             int seatIndex = this.seatIndexForPassenger(localPlayer, fallbackIndex);
             this.alignPassengerViewToVehicle(localPlayer, seatIndex);
+            if (this.isLocalInstanceAuthoritative()) {
+                this.dismountLerpSuppressionTicks = 0;
+            }
         }
     }
 
@@ -3374,9 +3395,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             handover.interpolateToSyncedState(new Vec3(x, y, z).add(new Vec3(motionX, motionY, motionZ)
                     .scale(InterpolationHandler.DEFAULT_INTERPOLATION_STEPS)), yaw, pitch, roll);
             this.setDeltaMovement(motionX, motionY, motionZ);
-            if (this.level().isClientSide()) {
+            if (this.level().isClientSide() && !this.isLocalInstanceAuthoritative()) {
                 this.dismountLerpSuppressionTicks = DISMOUNT_LERP_SUPPRESSION_TICKS;
-                if (clientVehicleId() == this.getId() && !this.isLocalInstanceAuthoritative()) {
+                if (clientVehicleId() == this.getId()) {
                     clearClientVehicleState();
                     if (this.holdsHoverWhenPilotLeaves()) {
                         this.releasePilotControls();
@@ -3410,9 +3431,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.yo = ease ? fromY : y;
         this.zo = ease ? fromZ : z;
         this.needsSync = true;
-        if (forceApply && this.level().isClientSide()) {
+        if (forceApply && this.level().isClientSide() && !this.isLocalInstanceAuthoritative()) {
             this.dismountLerpSuppressionTicks = DISMOUNT_LERP_SUPPRESSION_TICKS;
-            if (clientVehicleId() == this.getId() && !this.isLocalInstanceAuthoritative()) {
+            if (clientVehicleId() == this.getId()) {
                 clearClientVehicleState();
                 if (this.holdsHoverWhenPilotLeaves()) {
                     // The former pilot's client: the engines stay on for the hover (clearClientControlState).
@@ -4126,6 +4147,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     @Nullable
     private Vec3 holdLockPoint;
     private boolean holdLockTouched;
+    /** The hold-fire lock's point is this long-range contact's (EnemyContacts), not the ground's. */
+    @Nullable
+    private java.util.UUID holdLockContact;
     /** A hold-fire lock has launched its missile: nothing builds again until fire has been let go (one missile per trigger pull). */
     private boolean holdLockSpent;
 
@@ -4189,6 +4213,20 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             return;
         }
         Entity held = this.holdLockEntityId < 0 ? null : this.heldTarget(this.holdLockEntityId, shooter, view, profile);
+        if (held == null && this.holdLockContact != null && this.level() instanceof ServerLevel serverLevel) {
+            // A lock on a far contact: once its vehicle is in the loaded world the lock is on the vehicle; until then it
+            // holds while the contact stays in the cone and in sight.
+            Entity arrived = serverLevel.getEntity(this.holdLockContact);
+            if (arrived != null && profile.canLock(arrived, shooter, this)) {
+                this.setHoldLock(arrived.getId(), null, this.holdLockProgress);
+                held = this.heldTarget(this.holdLockEntityId, shooter, view, profile);
+            } else if (ttv.migami.jeg.vehicle.ai.EnemyContacts.held(serverLevel, this.holdLockContact, shooter.getEyePosition(), view,
+                    this.seekRange(), this.seekMinDot()) != null) {
+                return;
+            } else {
+                this.setHoldLock(-1, null, 0);
+            }
+        }
         boolean pointHeld = held == null && this.holdLockEntityId < 0 && this.holdLockPoint != null && this.holdPointStillUnderMark(shooter, view);
         if (held != null) {
             // A lock on an entity holds without a search, as the seek key's does. The synced point follows the target's
@@ -4205,8 +4243,16 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.nextHoldLockQueryTick = this.tickCount + LOCK_QUERY_INTERVAL_TICKS;
         // A vehicle or creature under the mark wins over the ground (also over a point held a moment ago).
         Entity found = this.findLookTarget(shooter, view, this.seekRange(), this.seekMinDot(), profile);
+        ttv.migami.jeg.vehicle.ai.EnemyContacts.Contact contact = found == null && this.level() instanceof ServerLevel serverLevel
+                ? ttv.migami.jeg.vehicle.ai.EnemyContacts.find(serverLevel, this, shooter.getEyePosition(), view, this.seekRange(), this.seekMinDot(),
+                        c -> profile.canLockContact(c.air()))
+                : null;
         if (found != null) {
             this.setHoldLock(found.getId(), null, 0);
+        } else if (contact != null) {
+            // An enemy beyond the loaded world, from the raid's records: locked as the point it is at.
+            this.setHoldLock(-1, contact.centre(), 0);
+            this.holdLockContact = contact.uuid;
         } else if (!pointHeld) {
             Vec3 point = this.groundPointUnderMark(shooter, view);
             if (point != null) {
@@ -4239,6 +4285,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     private void setHoldLock(int entityId, @Nullable Vec3 point, int progress) {
+        if (point == null || point != this.holdLockPoint) {
+            this.holdLockContact = null;
+        }
         this.holdLockEntityId = entityId;
         this.holdLockPoint = point;
         this.holdLockProgress = progress;
@@ -4277,23 +4326,35 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             return;
         }
         Entity target = null;
+        ttv.migami.jeg.vehicle.ai.EnemyContacts.Contact contact = null;
         LivingEntity shooter = this.seekInput ? this.seekController() : null;
         VehicleWeaponInfo weapon = shooter == null ? null : this.selectedWeapon(shooter);
         if (shooter != null && weapon != null && weapon.guided() && VehicleMissileProfile.get(weapon.weaponId()).usesLockOn()) {
             Vec3 direction = shooter.getViewVector(1.0F).normalize();
             if (direction.lengthSqr() >= 1.0E-4D) {
                 VehicleMissileProfile profile = VehicleMissileProfile.get(weapon.weaponId());
-                if (this.tickCount >= this.nextLockQueryTick) {
+                boolean searched = this.tickCount >= this.nextLockQueryTick;
+                if (searched) {
                     // The search is a box over the whole lock range: made every few ticks, the result held between.
                     this.nextLockQueryTick = this.tickCount + LOCK_QUERY_INTERVAL_TICKS;
                     target = this.findLookTarget(shooter, direction, this.seekRange(), this.seekMinDot(), profile);
                 } else {
                     target = this.heldLockTarget(shooter, direction, profile);
                 }
+                if (target == null && this.level() instanceof ServerLevel serverLevel) {
+                    // Nothing loaded there: an enemy beyond the loaded world, from the raid's records.
+                    Vec3 eye = shooter.getEyePosition();
+                    contact = searched
+                            ? ttv.migami.jeg.vehicle.ai.EnemyContacts.find(serverLevel, this, eye, direction, this.seekRange(), this.seekMinDot(),
+                                    c -> profile.canLockContact(c.air()))
+                            : ttv.migami.jeg.vehicle.ai.EnemyContacts.held(serverLevel, this.seekContact, eye, direction, this.seekRange(), this.seekMinDot());
+                }
             }
         }
-        this.entityData.set(DATA_MISSILE_LOCKED, target != null);
+        this.seekContact = contact == null ? null : contact.uuid;
+        this.entityData.set(DATA_MISSILE_LOCKED, target != null || contact != null);
         this.entityData.set(DATA_MISSILE_LOCK_TARGET, target == null ? -1 : target.getId());
+        this.entityData.set(DATA_MISSILE_LOCK_CONTACT, contact == null ? -1 : contact.id);
         if (this.shouldWarnSeekTarget() && target != null && this.tickCount % VEHICLE_WARNING_SOUND_INTERVAL_TICKS == 0) {
             this.warnSeekTarget(target);
         }
@@ -4301,6 +4362,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     /** The lock search runs at most this often while the seek key is held. */
     private static final int LOCK_QUERY_INTERVAL_TICKS = 4;
+    /** The seek lock's contact (server), when it is on one. */
+    @Nullable
+    private java.util.UUID seekContact;
     private int nextLockQueryTick;
 
     /**
@@ -4442,15 +4506,33 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             designated = null;
         }
         Vec3 holdPoint = null;
+        java.util.UUID contact = null;
+        Vec3 contactPoint = null;
         if (fromHoldLock) {
             target = this.holdLockEntityId >= 0 ? this.level().getEntity(this.holdLockEntityId) : null;
             holdPoint = target == null ? this.holdLockPoint : null;
+            contact = target == null ? this.holdLockContact : null;
         } else if (profile.usesLockOn()) {
             target = designated != null
                     ? this.findDesignatedTarget(shooter, designated, profile)
                     : seekInput ? this.launchLockTarget(shooter, seekDirection, profile) : null;
+            if (target == null && designated == null && seekInput && this.seekContact != null && this.level() instanceof ServerLevel serverLevel) {
+                ttv.migami.jeg.vehicle.ai.EnemyContacts.Contact held = ttv.migami.jeg.vehicle.ai.EnemyContacts.get(serverLevel, this.seekContact);
+                if (held != null) {
+                    contact = held.uuid;
+                    contactPoint = held.centre();
+                }
+            }
         }
         VehicleMissileEntity missile = new VehicleMissileEntity(this.level(), shooter, target, muzzle, velocity, weapon.weaponId());
+        if (contactPoint != null) {
+            // A seek lock on a far contact: fire and forget to where it is, homing on the vehicle once that is loaded.
+            missile.setFireAndForget();
+            missile.setTargetPoint(contactPoint);
+        }
+        if (contact != null) {
+            missile.setTargetContact(contact);
+        }
         if (designated != null) {
             missile.setPodGuided();
             if (target == null) {
@@ -10188,18 +10270,24 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         int savedSeat = this.seatAssignments.getOrDefault(passenger.getUUID(), -1);
         if (savedSeat >= 0 && savedSeat < seatCount && !this.isSeatOccupied(savedSeat, passenger) && this.canTakeSeat(passenger, savedSeat)) {
             this.alignPassengerViewToVehicle(passenger, savedSeat);
-            this.syncSeatAssignments();
-            return;
-        }
-        for (int seat = 0; seat < seatCount; seat++) {
-            if (!this.isSeatOccupied(seat, passenger) && this.canTakeSeat(passenger, seat)) {
-                this.seatAssignments.put(passenger.getUUID(), seat);
-                this.alignPassengerViewToVehicle(passenger, seat);
-                this.syncSeatAssignments();
-                return;
+        } else {
+            for (int seat = 0; seat < seatCount; seat++) {
+                if (!this.isSeatOccupied(seat, passenger) && this.canTakeSeat(passenger, seat)) {
+                    this.seatAssignments.put(passenger.getUUID(), seat);
+                    this.alignPassengerViewToVehicle(passenger, seat);
+                    break;
+                }
             }
         }
         this.syncSeatAssignments();
+        if (this.level().isClientSide()) {
+            if (this.isLocalInstanceAuthoritative()) {
+                this.dismountLerpSuppressionTicks = 0;
+            }
+        } else if (this.getControllingPassenger() != null) {
+            this.recentDismountSyncPlayerId = null;
+            this.recentDismountSyncTicks = 0;
+        }
     }
 
     @Override

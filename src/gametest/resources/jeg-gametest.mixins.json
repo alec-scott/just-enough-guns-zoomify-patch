@@ -4,7 +4,10 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "WindowNoFocusMixin",
-    "VehicleEntityCostMixin"
+    "VehicleEntityCostMixin",
+    "GameTestContextMixin",
+    "GameTestRunnerMixin",
+    "GameTestThreadingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

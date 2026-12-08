@@ -83,6 +83,7 @@ public final class NetworkHandler {
         PayloadTypeRegistry.clientboundPlay().register(GunReportPayload.TYPE, GunReportPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(MissileTrackPayload.TYPE, MissileTrackPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(AircraftTrackPayload.TYPE, AircraftTrackPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(EnemyContactsPayload.TYPE, EnemyContactsPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(VehicleChangeSeatPayload.TYPE, VehicleChangeSeatPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(VehicleDismountPayload.TYPE, VehicleDismountPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ttv.migami.jeg.vehicle.network.ObserverMarkPayload.TYPE, ttv.migami.jeg.vehicle.network.ObserverMarkPayload.STREAM_CODEC);

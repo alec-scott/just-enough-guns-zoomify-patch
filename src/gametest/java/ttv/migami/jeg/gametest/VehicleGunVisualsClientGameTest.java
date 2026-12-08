@@ -16,6 +16,7 @@ import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.client.render.BulletTrailRenderer;
 import ttv.migami.jeg.client.render.gun.GunMuzzleTracker;
+import ttv.migami.jeg.vehicle.ai.EnemyVehicleController;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
@@ -108,7 +109,8 @@ public class VehicleGunVisualsClientGameTest implements FabricClientGameTest {
 
         // The same gun seen from the side, fired by a husk at the controls.
         server.runCommand("execute positioned 100 -60 4 run summon jeg:ah6 ~ ~ ~ {Rotation:[0f,0f]}");
-        server.runCommand("summon minecraft:husk 100 -60 4 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Tags:[\"pilot\"]}");
+        server.runCommand("summon minecraft:husk 100 -60 4 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Tags:[\"pilot\",\""
+                + EnemyVehicleController.ENEMY_VEHICLE_CREW_TAG + "\"]}");
         context.waitTicks(5);
         stock(server, "rifle_ammo", 64);
         server.runCommand("ride @e[tag=pilot,limit=1] mount @e[type=jeg:ah6,limit=1]");
@@ -147,19 +149,23 @@ public class VehicleGunVisualsClientGameTest implements FabricClientGameTest {
     private void ah6Passenger(ClientGameTestContext context, TestServerContext server) {
         server.runCommand("tp @a 200 -60 0 0 0");
         server.runCommand("execute as @p at @s run summon jeg:ah6 ~ ~ ~4 {Rotation:[0f,0f]}");
-        server.runCommand("execute as @p at @s run summon minecraft:husk ~ ~ ~4 {NoAI:1b,PersistenceRequired:1b,Tags:[\"pilot\"]}");
+        server.runCommand("execute as @p at @s run summon minecraft:husk ~ ~ ~4 {NoAI:1b,PersistenceRequired:1b,Tags:[\"pilot\",\""
+                + EnemyVehicleController.ENEMY_VEHICLE_CREW_TAG + "\"]}");
         context.waitTicks(5);
         server.runCommand("ride @e[tag=pilot,limit=1] mount @e[type=jeg:ah6,limit=1,sort=nearest]");
         server.runCommand("ride @p mount @e[type=jeg:ah6,limit=1,sort=nearest]");
-        context.waitFor(mc -> mc.player != null && mc.player.getVehicle() instanceof VehicleEntity);
+        context.waitFor(mc -> mc.player != null && mc.player.getVehicle() instanceof VehicleEntity vehicle
+                && vehicle.getSeatIndex(mc.player) > 0 && !vehicle.shouldBanPassengerHand(mc.player));
         int seat = context.computeOnClient(mc -> ((VehicleEntity) mc.player.getVehicle()).getSeatIndex(mc.player));
         server.runCommand("item replace entity @p weapon.mainhand with jeg:assault_rifle");
         for (CameraType camera : new CameraType[] {CameraType.FIRST_PERSON, CameraType.THIRD_PERSON_BACK}) {
             boolean firstPerson = camera == CameraType.FIRST_PERSON;
             context.runOnClient(mc -> mc.options.setCameraType(camera));
             context.waitTicks(20);
+            Vec3 previousStart = BulletTrailRenderer.lastTracerStart();
             context.getInput().holdKey(options -> options.keyAttack);
             context.waitTicks(3);
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
             context.takeScreenshot("ah6_passenger_rifle_" + camera.name().toLowerCase());
             context.waitTicks(3);
             context.getInput().releaseKey(options -> options.keyAttack);
@@ -173,7 +179,7 @@ public class VehicleGunVisualsClientGameTest implements FabricClientGameTest {
             LOGGER.info("[vehicle-gun] ah6 passenger seat {} {}: {}", seat, camera, result);
             Vec3[] points = context.computeOnClient(mc -> new Vec3[] {
                     GunMuzzleTracker.muzzle(mc.player.getId(), firstPerson), BulletTrailRenderer.lastTracerStart()});
-            check(points[0] != null && points[1] != null && points[0].distanceTo(points[1]) < 0.35D,
+            check(points[0] != null && points[1] != null && points[1] != previousStart && points[0].distanceTo(points[1]) < 0.35D,
                     "Passenger's rifle tracer must start at the rifle (" + camera + "): " + result);
         }
         server.runCommand("ride @p dismount");

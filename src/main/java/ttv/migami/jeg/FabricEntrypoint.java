@@ -85,9 +85,12 @@ public final class FabricEntrypoint implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> ttv.migami.jeg.vehicle.projectile.DistantTerrainRefresh.onServerTick());
         ServerTickEvents.END_SERVER_TICK.register(ttv.migami.jeg.vehicle.projectile.SecondaryBlasts::onServerTick);
         ServerTickEvents.END_SERVER_TICK.register(ttv.migami.jeg.vehicle.radio.VehicleRadioManager::onServerTick);
+        ServerTickEvents.END_SERVER_TICK.register(ttv.migami.jeg.vehicle.ai.EnemyContacts::onServerTick);
+        ServerEntityEvents.ENTITY_UNLOAD.register(ttv.migami.jeg.vehicle.ai.EnemyContacts::onUnload);
         ttv.migami.jeg.vehicle.support.SupportBunks.register();
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ttv.migami.jeg.vehicle.projectile.SecondaryBlasts.clear();
+            ttv.migami.jeg.vehicle.ai.EnemyContacts.clear();
             ttv.migami.jeg.vehicle.radio.VehicleRadioManager.shutdown();
         });
 

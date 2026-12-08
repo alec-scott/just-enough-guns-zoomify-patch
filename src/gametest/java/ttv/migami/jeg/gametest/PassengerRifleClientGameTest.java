@@ -39,7 +39,8 @@ public class PassengerRifleClientGameTest implements FabricClientGameTest {
                 var player = s.getPlayerList().getPlayers().getFirst();
                 ((VehicleEntity) player.getVehicle()).changeSeat(player);
             });
-            context.waitTicks(10);
+            context.waitFor(mc -> mc.player.getVehicle() instanceof VehicleEntity vehicle
+                    && vehicle.getSeatIndex(mc.player) > 0 && !vehicle.shouldBanPassengerHand(mc.player));
             int seat = context.computeOnClient(mc -> ((VehicleEntity) mc.player.getVehicle()).getSeatIndex(mc.player));
             server.runCommand("item replace entity @p weapon.mainhand with jeg:assault_rifle");
             context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
@@ -64,6 +65,7 @@ public class PassengerRifleClientGameTest implements FabricClientGameTest {
         boolean firstPerson = camera == CameraType.FIRST_PERSON;
         context.runOnClient(mc -> mc.options.setCameraType(camera));
         double worst = 0.0D;
+        int samples = 0;
         String detail = "";
         for (int tick = 0; tick < 30; tick++) {
             server.runOnServer(s -> {
@@ -82,6 +84,7 @@ public class PassengerRifleClientGameTest implements FabricClientGameTest {
                 Vec3[] points = context.computeOnClient(mc -> new Vec3[] {
                         GunMuzzleTracker.muzzle(mc.player.getId(), firstPerson), BulletTrailRenderer.lastDrawnStart(), mc.player.getEyePosition()});
                 if (points[0] != null && points[1] != null) {
+                    samples++;
                     double off = points[0].distanceTo(points[1]);
                     if (off > worst) {
                         worst = off;
@@ -90,11 +93,15 @@ public class PassengerRifleClientGameTest implements FabricClientGameTest {
                 }
             }
             if (tick == 22) {
+                context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
                 context.takeScreenshot("passenger_rifle_" + (int) speed + "_" + camera.name().toLowerCase());
             }
         }
         context.getInput().releaseKey(options -> options.keyAttack);
         context.waitTicks(5);
+        if (samples == 0) {
+            return String.format("speed %.0f %s: no attached tracer and muzzle sampled together", speed, camera);
+        }
         LOGGER.info("[passenger-rifle] seat {} speed {} {}: worst tracer start to muzzle {} ({})", seat, speed, camera,
                 String.format("%.2f", worst), detail);
         return worst < 0.6D ? null : String.format("speed %.0f %s: start %.2f from the rifle; %s", speed, camera, worst, detail);

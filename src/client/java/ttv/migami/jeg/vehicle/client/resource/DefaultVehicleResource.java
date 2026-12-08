@@ -136,6 +136,10 @@ public final class DefaultVehicleResource {
         if (Minecraft.getInstance().player == null || PREVIEWS.contains(vehicle)) {
             return 0;
         }
+        if (ttv.migami.jeg.vehicle.client.EnemyContactsClient.isFarDrawn(vehicle)) {
+            // A far contact's stand-in: the lowest detail level the vehicle has.
+            return 3;
+        }
         double distance = Minecraft.getInstance().player.distanceTo(vehicle);
         if (distance <= LOD_1_DISTANCE) {
             return 0;

@@ -53,6 +53,7 @@ public class VehicleCollisionPredictionClientGameTest implements FabricClientGam
                     failures.append(type + " stopped at z=" + stoppedAt + " with " + count + " warnings\n");
                 }
             }
+            checkQuickRemountPrediction(context, server, warnings);
             checkHelicopterRoofLanding(context, server);
             if (!failures.isEmpty()) {
                 throw new AssertionError(failures.toString());
@@ -62,6 +63,62 @@ public class VehicleCollisionPredictionClientGameTest implements FabricClientGam
             monitor.stop();
         }
         LOG.info("[vehicle-collision-prediction] COMPLETE");
+    }
+
+    private static void checkQuickRemountPrediction(ClientGameTestContext context, TestServerContext server,
+                                                    AtomicInteger warnings) {
+        int[] ids = server.computeOnServer(s -> {
+            VehicleEntity driver = Objects.requireNonNull(ModEntities.LAVAD.get().create(s.overworld(), EntitySpawnReason.COMMAND));
+            VehicleEntity parked = Objects.requireNonNull(ModEntities.PICKUP.get().create(s.overworld(), EntitySpawnReason.COMMAND));
+            driver.snapTo(0.5D, -60.0D, 0.5D, 0.0F, 0.0F);
+            parked.snapTo(0.5D, -60.0D, 12.5D, 0.0F, 0.0F);
+            driver.addEnergy(driver.maxVehicleEnergy());
+            s.overworld().addFreshEntity(driver);
+            s.overworld().addFreshEntity(parked);
+            return new int[]{driver.getId(), parked.getId()};
+        });
+        context.waitTicks(10);
+        server.runOnServer(s -> s.getPlayerList().getPlayers().getFirst().startRiding(s.overworld().getEntity(ids[0]), true, true));
+        context.waitTicks(25);
+        int before = warnings.get();
+        // Quick dismount and immediate remount inside the 20-tick dismount suppression window.
+        server.runOnServer(s -> s.getPlayerList().getPlayers().getFirst().stopRiding());
+        context.waitTicks(2);
+        server.runOnServer(s -> s.getPlayerList().getPlayers().getFirst().startRiding(s.overworld().getEntity(ids[0]), true, true));
+        context.waitTicks(3);
+        int suppressionTicks = context.computeOnClient(mc -> {
+            var veh = Objects.requireNonNull(mc.level.getEntity(ids[0]));
+            try {
+                var field = VehicleEntity.class.getDeclaredField("dismountLerpSuppressionTicks");
+                field.setAccessible(true);
+                return field.getInt(veh);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        context.getInput().holdKey(options -> options.keyUp);
+        try {
+            context.waitTicks(65);
+        } finally {
+            context.getInput().releaseKey(options -> options.keyUp);
+        }
+        context.waitTicks(5);
+        int count = warnings.get() - before;
+        double stoppedAt = server.computeOnServer(s -> {
+            var player = s.getPlayerList().getPlayers().getFirst();
+            var driver = Objects.requireNonNull(s.overworld().getEntity(ids[0]));
+            double z = driver.getZ();
+            player.stopRiding();
+            driver.discard();
+            Objects.requireNonNull(s.overworld().getEntity(ids[1])).discard();
+            return z;
+        });
+        LOG.info("[vehicle-collision-prediction] LAV-AD quick remount: suppressionTicks={}, stopped at z={}, {} warnings",
+                suppressionTicks, stoppedAt, count);
+        if (suppressionTicks != 0 || count != 0 || stoppedAt < 6.0D || stoppedAt >= 12.0D) {
+            throw new AssertionError("LAV-AD quick remount failed: suppressionTicks=" + suppressionTicks
+                    + ", z=" + stoppedAt + ", warnings=" + count);
+        }
     }
 
     private static void checkHelicopterRoofLanding(ClientGameTestContext context, TestServerContext server) {

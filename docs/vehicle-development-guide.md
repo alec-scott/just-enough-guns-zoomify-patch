@@ -1259,6 +1259,32 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
 - Spoken warnings are each jet's own recordings: `VehicleSoundHelper.jetOwnSound` keeps the A-10's "pull up" out of
   other cockpits, while generic sounds (wind, runway roll, the stall horn) fall back to the A-10's.
 
+### Far enemy contacts for aircraft (2026-12-07)
+
+An aircraft's seek range (A-10 400, Mi-28 384) is past the loaded world, so a raid vehicle out there does not exist on
+the server or the client. Its crew still sees and locks it, without any chunk being loaded for it:
+- `EnemyContacts` (server) keeps a record of every live enemy raid vehicle: kind, position, yaw, air or ground.
+  `EnemyVehicleController` updates it each tick the vehicle runs (no allocation unless the entry is new); the entry is
+  forgotten when the vehicle is destroyed or changes dimension, and kept while it is unloaded. It is `SavedData`, so it
+  survives a restart. An entry whose chunk is entity-ticking without its vehicle for 5 seconds is dropped.
+- Once a second the server sends each aircraft crew (`EnemyContactsPayload`) the contacts within the aircraft's
+  `contactRange()` (its seek range). Ground crews and players on foot get nothing.
+- The client (`EnemyContactsClient`) draws each contact as a stand-in: the vehicle's lowest LOD, plain-lit, no shadow,
+  frustum-culled, at most 16, the nearest first, pulled inside the fog with `FarDraw`. When the real vehicle loads it
+  takes the stand-in's place at its own pose; the stand-in hides the real one while it is beyond `FarDraw`'s knee, and
+  inside the knee both draw the same, so it does not pop. The HUD marks each with a HudKit diamond and its range (red when
+  locked).
+- Locks: the seek key and the hold-fire lock fall back to `EnemyContacts.find` when no loaded entity is in the cone,
+  only for missiles whose `canLockContact` matches (air missiles take air contacts; anti-ground take ground). The
+  hold-fire lock is a point lock at the contact's centre. The missile is launched at that point carrying the
+  contact's UUID; its own `FarFlight` ticket loads the chunks ahead of it, and once the vehicle is loaded it homes on
+  it like any other target.
+- Line of sight: `clearSight` marches through loaded chunks only (`getChunkNow`, never `level.clip`, which loads
+  chunks) and counts unloaded ones as clear. A wall or hill near the aircraft blocks the lock; terrain out beyond the
+  loaded world does not, so past that it behaves as a radar lock. A missile fired over a hill out there flies into it.
+- Cost is measured by `EnemyContacts.measure` and `EnemyContactsClient.extractNanos/submitNanos`;
+  `EnemyContactsClientGameTest` logs both.
+
 ### Hold and tool bays
 
 - **Mark slots that feed a tool.** If part of the hold feeds a tool (the bulldozer's ripper bay is the last row),
@@ -1875,6 +1901,17 @@ under `build/lanes/b/run`. The primary pack launch refuses a second client while
 Skip `clean` during dual mode. Keep `runClient`, `runServer`, and `design/playtest/second_client.py` on lane a.
 Run `A10SandboxSetup` and `HeliSandboxSetup` on lane a as well. They walk three parents from the test directory
 to find the dev client's saves, which on lane b would put the worlds in `build/lanes/run/saves`.
+
+The client game-test watchdog logs `START` and `COMPLETE` for each class. A class that makes no progress for
+six minutes emits `STALLED` with the class, last step, and a JVM thread dump, then exits with code 124.
+Completed synchronized game ticks count as progress during `waitTicks` and `waitFor`.
+Set `-Djeg.gametest.stallSeconds=<seconds>` and `-Djeg.gametest.classSeconds=<seconds>` in `JAVA_TOOL_OPTIONS`
+to override the six-minute stall window and the separate 25-minute class cap. Startup gets at least six minutes.
+Use `GameTestWatchdog.withStallTimeout` around a known slow phase that needs a longer stall window.
+The whole-class cap still applies during that phase.
+
+Select `-PgameTests=WatchdogStall` explicitly to exercise the watchdog. With `-Djeg.gametest.stallSeconds=4`,
+the bare client should emit `STALLED` during `waitFor` and Gradle should report the nonzero client exit.
 
 `VehicleServerCost` runs two 18,000-tick Phase B passes (~15 min each at 20 TPS), so in a release pass split it into two
 invocations via `JAVA_TOOL_OPTIONS` to stay under the 30-minute run cap without cutting rounds or ticks:

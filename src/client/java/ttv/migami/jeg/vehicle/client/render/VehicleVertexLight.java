@@ -176,6 +176,7 @@ final class VehicleVertexLight implements VertexConsumer {
                       @org.jetbrains.annotations.Nullable Matrix4fc model, boolean cells) {
         Level level = Minecraft.getInstance().level;
         if (level == null || camera == null || vehicleLight == LightCoordsUtil.FULL_BRIGHT
+                || ttv.migami.jeg.vehicle.client.EnemyContactsClient.isFarDrawn(vehicle)
                 || VehicleDrawCulling.shadowPassLight && ttv.migami.jeg.client.compat.ShaderPacks.renderingShadowPass()) {
             return new Draw(buffer, vehicleLight, null, null, vehicleLight);
         }

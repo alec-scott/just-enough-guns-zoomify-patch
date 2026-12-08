@@ -44,11 +44,16 @@ public final class EnemyVehicleController {
         if (!(entity instanceof VehicleEntity vehicle) || vehicle.level().isClientSide() || !vehicle.entityTags().contains(ENEMY_VEHICLE_TAG)) {
             return;
         }
-        if (!(vehicle.level() instanceof ServerLevel level)) {
+        if (!(vehicle.level() instanceof ServerLevel level) || !level.isPositionEntityTicking(vehicle.blockPosition())) {
             return;
         }
         Brain brain = BRAINS.computeIfAbsent(vehicle.getUUID(), ignored -> new Brain());
         tickVehicle(level, vehicle, brain);
+        if (vehicle.isAlive() && !vehicle.isWrecked()) {
+            EnemyContacts.track(level, vehicle);
+        } else {
+            EnemyContacts.forget(level, vehicle.getUUID());
+        }
     }
 
     public static void setAnchor(VehicleEntity vehicle, Vec3 anchor) {

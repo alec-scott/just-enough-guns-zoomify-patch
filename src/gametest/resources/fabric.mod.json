@@ -5,6 +5,9 @@
   "name": "JEG Client Game Tests",
   "environment": "client",
   "entrypoints": {
+    "preLaunch": [
+      "ttv.migami.jeg.gametest.GameTestWatchdog"
+    ],
     "client": [
       "ttv.migami.jeg.gametest.DevKeysClient"
     ],
@@ -146,6 +149,7 @@
       "ttv.migami.jeg.gametest.A10TaxiClientGameTest",
       "ttv.migami.jeg.gametest.A10PodStrikeClientGameTest",
       "ttv.migami.jeg.gametest.A10MaverickLockClientGameTest",
+      "ttv.migami.jeg.gametest.EnemyContactsClientGameTest",
       "ttv.migami.jeg.gametest.A10RotateClientGameTest",
       "ttv.migami.jeg.gametest.BushPlaneClientGameTest",
       "ttv.migami.jeg.gametest.A10FlaresClientGameTest",
@@ -156,6 +160,7 @@
       "ttv.migami.jeg.gametest.AircraftFarSoundClientGameTest",
       "ttv.migami.jeg.gametest.MultiplayerGunAudioClientGameTest",
       "ttv.migami.jeg.gametest.VehicleServerCostClientGameTest",
+      "ttv.migami.jeg.gametest.WatchdogStallClientGameTest",
       "ttv.migami.jeg.gametest.VehicleMissileLockClientGameTest",
       "ttv.migami.jeg.gametest.Lav25HitboxClientGameTest",
       "ttv.migami.jeg.gametest.Lav25ClientGameTest",

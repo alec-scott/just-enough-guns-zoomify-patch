@@ -365,6 +365,11 @@ public final class FabricClientBootstrap {
             ttv.migami.jeg.vehicle.client.ImpactMarkerRenderer.render(context.poseStack(), context.bufferSource(), partialTick);
         });
 
+        // Far enemy contacts (aircraft crews): stand-in models with the entities, pulled inside the fog.
+        LevelRenderEvents.END_EXTRACTION.register(ttv.migami.jeg.vehicle.client.EnemyContactsClient::extract);
+        LevelRenderEvents.COLLECT_SUBMITS.register(ttv.migami.jeg.vehicle.client.EnemyContactsClient::submit);
+        ClientTickEvents.END_CLIENT_TICK.register(ttv.migami.jeg.vehicle.client.EnemyContactsClient::tick);
+
         ClientTickEvents.START_CLIENT_TICK.register(FabricClientBootstrap::handleOffhandSwapOverride);
         ClientTickEvents.START_CLIENT_TICK.register(ttv.migami.jeg.vehicle.client.ObserverMarker::tick);
         ClientTickEvents.START_CLIENT_TICK.register(ttv.migami.jeg.vehicle.client.MaverickLockTone::tick);
@@ -374,6 +379,7 @@ public final class FabricClientBootstrap {
             GunCameraSwayHandler.tickShake();
             MinigunClient.tick(client);
             ttv.migami.jeg.client.compat.NeaCompat.registerOnce();
+            ttv.migami.jeg.client.compat.EmfCompat.registerOnce();
             ttv.migami.jeg.vehicle.client.audio.HelicopterEngineAudio.tick(client);
             ttv.migami.jeg.vehicle.client.audio.Ch47CabinAudio.tick(client);
             ttv.migami.jeg.vehicle.client.audio.JetAudio.tick(client);
