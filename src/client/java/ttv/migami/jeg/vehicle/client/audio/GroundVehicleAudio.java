@@ -326,6 +326,7 @@ public final class GroundVehicleAudio {
 
     /** Vehicles that share one engine's recordings: the pickup and its technicals. */
     private static String soundFamily(String id) {
+        id = ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(id);
         return id.startsWith("pickup") ? "pickup" : id;
     }
 

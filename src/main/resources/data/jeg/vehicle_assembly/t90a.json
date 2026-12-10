@@ -1,0 +1,21 @@
+{
+  "result_vehicle": "jeg:t90a",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 64
+    },
+    {
+      "item": "minecraft:iron_block",
+      "count": 8
+    },
+    {
+      "item": "minecraft:copper_ingot",
+      "count": 24
+    },
+    {
+      "item": "minecraft:redstone",
+      "count": 20
+    }
+  ]
+}

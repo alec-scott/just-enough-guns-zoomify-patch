@@ -354,6 +354,32 @@ public final class ModEntities {
                     .build(entityKey("vehicle_missile"))
     );
 
+    /**
+     * The vehicles brought across in bulk from AshVehicle and Superb Warfare (design/vehicle-import), by id: tanks and
+     * guns as shell guns, the rest as configured vehicles.
+     */
+    public static final java.util.Map<String, java.util.function.Supplier<EntityType<? extends ttv.migami.jeg.vehicle.entity.base.VehicleEntity>>> IMPORTED =
+            importedVehicles();
+
+    private static java.util.Map<String, java.util.function.Supplier<EntityType<? extends ttv.migami.jeg.vehicle.entity.base.VehicleEntity>>> importedVehicles() {
+        java.util.Map<String, java.util.function.Supplier<EntityType<? extends ttv.migami.jeg.vehicle.entity.base.VehicleEntity>>> out =
+                new java.util.LinkedHashMap<>();
+        for (ttv.migami.jeg.vehicle.imported.ImportedVehicles.Spec spec : ttv.migami.jeg.vehicle.imported.ImportedVehicles.all()) {
+            String id = spec.id();
+            if (spec.shellGun()) {
+                DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.imported.ImportedShellGunEntity>> holder = REGISTER.register(id,
+                        () -> EntityType.Builder.<ttv.migami.jeg.vehicle.imported.ImportedShellGunEntity>of(
+                                        (type, level) -> new ttv.migami.jeg.vehicle.imported.ImportedShellGunEntity(type, level, id), MobCategory.MISC)
+                                .sized(spec.width(), spec.height()).clientTrackingRange(16).updateInterval(1).build(entityKey(id)));
+                out.put(id, holder::get);
+            } else {
+                DeferredHolder<EntityType<?>, EntityType<ConfiguredVehicleEntity>> holder = configuredVehicle(id, spec.width(), spec.height());
+                out.put(id, holder::get);
+            }
+        }
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
     private static DeferredHolder<EntityType<?>, EntityType<ConfiguredVehicleEntity>> configuredVehicle(String path, float width, float height) {
         return REGISTER.register(
                 path,

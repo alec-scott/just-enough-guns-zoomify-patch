@@ -1,0 +1,35 @@
+{
+  "entity_type": "jeg:happy_ghast",
+  "vehicle_type": "helicopter",
+  "mass": 4.0,
+  "max_health": 350.0,
+  "auto_repair_per_tick": 0.01,
+  "auto_repair_cooldown_ticks": 160,
+  "max_energy": 10000000,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "cabin",
+  "seats": [
+    {"index": 0, "x": 0.0, "y": 3.5, "z": 0.9375, "driver": true, "enclosed": false, "ban_hand": true, "min_pitch": -80.0, "max_pitch": 80.0, "min_yaw": -90.0, "max_yaw": 90.0, "sensitivity_x": 0.55, "sensitivity_y": 0.8, "sensitivity_z": 0.9, "zoom_camera": {"x": 0.0, "y": 5.1, "z": 0.9375, "use_fixed_camera_pos": true}, "dismount": {"x": 0.0, "y": 4.5, "z": 0.9375}},
+    {"index": 1, "x": -0.75, "y": 3.5, "z": 0.2125, "driver": false, "enclosed": false, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": -0.75, "y": 4.5, "z": 0.3125}},
+    {"index": 2, "x": 0.75, "y": 3.5, "z": 0.2125, "driver": false, "enclosed": false, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": 0.75, "y": 4.5, "z": 0.3125}},
+    {"index": 3, "x": -0.75, "y": 3.5, "z": -0.7875, "driver": false, "enclosed": false, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": -0.75, "y": 4.5, "z": -0.6875}},
+    {"index": 4, "x": 0.75, "y": 3.5, "z": -0.7875, "driver": false, "enclosed": false, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": 0.75, "y": 4.5, "z": -0.6875}}
+  ],
+  "engine": {"type": "rotor", "acceleration": 0.034, "max_forward_speed": 0.32, "max_reverse_speed": 0.16, "friction": 0.92, "energy_cost_rate": 420, "increment": 0.62, "decrement": 0.95, "pitch_speed": 0.66, "yaw_speed": 0.58, "roll_speed": 0.54, "lift_speed": 0.6, "engine_sound_volume": 3.0, "player_max_speed": 1.24, "player_acceleration": 0.23, "player_weight": 1.7},
+  "third_person_camera": {"x": 0.0, "y": 6.5, "z": -10.4},
+  "dismount": {"x": 0.0, "y": 4.5, "z": 0.9375},
+  "collision_level": "heavy",
+  "obb": [
+    {"part": "body", "x": 0.0, "y": 2.0, "z": 0.0, "half_width": 2.0, "half_height": 2.0, "half_depth": 2.0},
+    {"part": "body", "x": 0.0, "y": 2.0, "z": 0.0, "half_width": 2.0, "half_height": 2.0, "half_depth": 2.0}
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_20mm_cannon", "ammo": "jeg:small_shell", "energy_cost": 1, "guided": false, "seat": 0, "muzzle": {"x": -2.578, "y": 1.875, "z": 3.0, "mirror": true}},
+    {"weapon": "jeg:vehicle_kh39_missile", "ammo": "jeg:large_anti_ground_missile", "energy_cost": 2, "guided": true, "seat": 0, "muzzle": {"x": -1.5, "y": 0.5, "z": 1.4375, "mirror": true}, "turret_mounted": false},
+    {"weapon": "jeg:vehicle_9m336_missile", "ammo": "jeg:medium_anti_air_missile", "energy_cost": 2, "guided": true, "seat": 0, "muzzle": {"x": -1.3125, "y": 0.5, "z": -1.25, "mirror": true}, "turret_mounted": false}
+  ],
+  "destroy": {"explodes": true, "explosion_power": 4.0},
+  "armor": {"fallback": {"rating": 6.0, "undermatch_multiplier": 0.12, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.2, "part_damage_multiplier": 0.9}, "parts": {}},
+  "turret": {"render_pivot_y": 2.0, "seat": 0, "origin_x": 0.0, "origin_y": 2.0, "origin_z": 0.0, "barrel_x": 0.0, "barrel_y": 0.0, "barrel_z": 0.0, "guided_uses_turret": false, "traverse_rate": 4.0, "elevation_rate": 2.0}
+}

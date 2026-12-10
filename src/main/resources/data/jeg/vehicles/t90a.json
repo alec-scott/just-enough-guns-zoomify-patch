@@ -1,0 +1,44 @@
+{
+  "entity_type": "jeg:t90a",
+  "vehicle_type": "land",
+  "mass": 55.0,
+  "max_health": 600.0,
+  "auto_repair_per_tick": 0.012,
+  "auto_repair_cooldown_ticks": 200,
+  "max_energy": 5000000,
+  "up_step": 1.25,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "medium",
+  "seats": [
+    {"index": 0, "x": 0.6531, "y": 1.26, "z": 1.1687, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "min_pitch": -5.0, "max_pitch": 20.0, "sensitivity_x": 0.45, "sensitivity_y": 0.52, "sensitivity_z": 0.8, "dismount": {"x": 3.3, "y": 0.375, "z": 0.0}},
+    {"index": 1, "x": -0.7788, "y": 1.9551, "z": -0.3157, "driver": false, "enclosed": false, "hide_passenger": true, "min_pitch": -10.0, "max_pitch": 66.0, "sensitivity_x": 0.57, "sensitivity_y": 0.75, "sensitivity_z": 0.9, "dismount": {"x": -3.3, "y": 0.375, "z": 0.0}},
+    {"index": 2, "x": 0.5863, "y": 1.7051, "z": -0.426, "driver": false, "enclosed": false, "min_pitch": -45.0, "max_pitch": 90.0, "dismount": {"x": 3.3, "y": 0.375, "z": -1.1}}
+  ],
+  "engine": {"type": "track", "acceleration": 0.032, "max_forward_speed": 1.6, "max_reverse_speed": 0.4, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
+  "third_person_camera": {"x": 0.0, "y": 5.32, "z": -16.18},
+  "dismount": {"x": 3.3, "y": 0.375, "z": 0.0},
+  "collision_level": "heavy",
+  "turret": {"guided_uses_turret": false, "traverse_rate": 2.0, "elevation_rate": 1.5, "render_pivot_y": 0.0, "seat": 0, "origin_x": 0.0, "origin_y": 1.8051, "origin_z": 0.0, "barrel_x": 0.0, "barrel_y": 0.4125, "barrel_z": 1.1687},
+  "obb": [
+    {"part": "body", "x": 0.0, "y": 0.969, "z": 0.156, "half_width": 2.438, "half_height": 0.969, "half_depth": 4.6},
+    {"part": "body", "x": 0.0, "y": 1.2375, "z": 0.2409, "half_width": 2.2, "half_height": 0.6875, "half_depth": 4.5716},
+    {"part": "wheel_left", "x": 1.8909, "y": 0.7909, "z": 0.3091, "half_width": 0.4466, "half_height": 0.7909, "half_depth": 4.2284},
+    {"part": "wheel_right", "x": -1.8909, "y": 0.7909, "z": 0.3091, "half_width": 0.4466, "half_height": 0.7909, "half_depth": 4.2284},
+    {"part": "main_engine", "x": 0.0, "y": 1.375, "z": -3.6784, "half_width": 1.375, "half_height": 0.6193, "half_depth": 0.7216},
+    {"part": "turret", "x": 0.0, "y": 2.3727, "z": -0.1716, "half_width": 1.8568, "half_height": 0.4466, "half_depth": 2.0966, "follows": "turret"}
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_yx100_he", "ammo": "jeg:shell_5in_he", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.2176, "z": 8.3187}},
+    {"weapon": "jeg:vehicle_yx100_ap", "ammo": "jeg:shell_5in_ap", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.2176, "z": 8.3187}},
+    {"weapon": "jeg:vehicle_yx100_cm", "ammo": "jeg:shell_5in_cm", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.2176, "z": 8.3187}},
+    {"weapon": "jeg:vehicle_yx100_gs", "ammo": "jeg:shell_5in_gs", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.2176, "z": 8.3187}},
+    {"weapon": "jeg:vehicle_coax_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 0, "muzzle": {"x": -0.132, "y": 2.3826, "z": 1.1687}},
+    {"weapon": "jeg:vehicle_m240_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 1, "muzzle": {"x": -0.7956, "y": 3.245, "z": 2.2341}, "turret_mounted": false}
+  ],
+  "destroy": {"explodes": true, "explosion_power": 5.0},
+  "armor": {
+    "fallback": {"rating": 14.0, "undermatch_multiplier": 0.05, "overmatch_multiplier": 0.8, "passenger_leak_multiplier": 0.04, "part_damage_multiplier": 0.6},
+    "parts": {"turret": {"rating": 16.0, "undermatch_multiplier": 0.04, "overmatch_multiplier": 0.78, "passenger_leak_multiplier": 0.03, "part_damage_multiplier": 0.5}, "wheel_left": {"rating": 6.0, "undermatch_multiplier": 0.2, "overmatch_multiplier": 1.0, "passenger_leak_multiplier": 0.0, "part_damage_multiplier": 1.4}, "wheel_right": {"rating": 6.0, "undermatch_multiplier": 0.2, "overmatch_multiplier": 1.0, "passenger_leak_multiplier": 0.0, "part_damage_multiplier": 1.4}, "main_engine": {"rating": 8.0, "undermatch_multiplier": 0.15, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.04, "part_damage_multiplier": 1.2}}
+  }
+}

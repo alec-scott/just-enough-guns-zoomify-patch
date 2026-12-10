@@ -1,0 +1,17 @@
+{
+  "result_vehicle": "jeg:air_sheep",
+  "ingredients": [
+    {
+      "item": "minecraft:white_wool",
+      "count": 16
+    },
+    {
+      "item": "minecraft:string",
+      "count": 8
+    },
+    {
+      "item": "minecraft:feather",
+      "count": 8
+    }
+  ]
+}

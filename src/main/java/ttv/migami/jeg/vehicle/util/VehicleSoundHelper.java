@@ -73,13 +73,13 @@ public final class VehicleSoundHelper {
 
     /** A jet's own sound only ({@code vehicle.<id>.<name>}), with no A-10 fallback: the A-10's spoken warnings. */
     public static SoundEvent jetOwnSound(VehicleEntity vehicle, String name) {
-        DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(Reference.id("vehicle." + vehicle.vehicleDataId().getPath() + "." + name));
+        DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(Reference.id("vehicle." + ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath()) + "." + name));
         return sound == null ? null : sound.get();
     }
 
     /** A jet's own sound: {@code vehicle.<id>.<name>}, falling back to the A-10's; null if neither exists. */
     public static SoundEvent jetSound(VehicleEntity vehicle, String name) {
-        DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(Reference.id("vehicle." + vehicle.vehicleDataId().getPath() + "." + name));
+        DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(Reference.id("vehicle." + ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath()) + "." + name));
         if (sound == null) {
             sound = ModSounds.ALL.get(Reference.id("vehicle.a10." + name));
         }
@@ -112,7 +112,7 @@ public final class VehicleSoundHelper {
 
     public static SoundEvent fireSound(VehicleEntity vehicle, VehicleWeaponInfo weapon, GunStats fallbackStats) {
         if (isHelicopterGun(vehicle, weapon)) {
-            Identifier id = "ah6".equals(vehicle.vehicleDataId().getPath()) ? AH6_FIRE_LOOP : MINIGUN_FIRE_LOOP;
+            Identifier id = "ah6".equals(ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath())) ? AH6_FIRE_LOOP : MINIGUN_FIRE_LOOP;
             DeferredHolder<SoundEvent, SoundEvent> loop = ModSounds.ALL.get(id);
             if (loop != null) {
                 return loop.get();
@@ -128,7 +128,7 @@ public final class VehicleSoundHelper {
         if (weaponPath.contains("rocket") || weaponPath.contains("missile")) {
             return fallbackStats.fireSoundEvent().orElse(SoundEvents.CROSSBOW_SHOOT);
         }
-        String vehiclePath = vehicle.vehicleDataId().getPath();
+        String vehiclePath = ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath());
         Identifier id = weapon.guided() ? GUIDED_FIRE_SOUNDS.get(vehiclePath) : FIRE_SOUNDS.get(vehiclePath);
         if (id == null) {
             id = FIRE_SOUNDS.get(vehiclePath);
@@ -141,7 +141,7 @@ public final class VehicleSoundHelper {
     }
 
     public static SoundEvent engineSound(VehicleEntity vehicle) {
-        DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(ENGINE_SOUNDS.get(vehicle.vehicleDataId().getPath()));
+        DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(ENGINE_SOUNDS.get(ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath())));
         return sound == null ? null : sound.get();
     }
 

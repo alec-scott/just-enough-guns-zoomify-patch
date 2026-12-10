@@ -1,0 +1,25 @@
+{
+  "result_vehicle": "jeg:f35a",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 64
+    },
+    {
+      "item": "minecraft:iron_block",
+      "count": 4
+    },
+    {
+      "item": "minecraft:copper_ingot",
+      "count": 24
+    },
+    {
+      "item": "minecraft:redstone",
+      "count": 24
+    },
+    {
+      "item": "minecraft:feather",
+      "count": 24
+    }
+  ]
+}

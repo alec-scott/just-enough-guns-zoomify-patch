@@ -1,0 +1,50 @@
+{
+  "entity_type": "jeg:annihilator",
+  "vehicle_type": "artillery",
+  "mass": 40.0,
+  "max_health": 600.0,
+  "auto_repair_per_tick": 0.0,
+  "auto_repair_cooldown_ticks": 200,
+  "max_energy": 0,
+  "allow_free_cam": true,
+  "container_type": "small",
+  "seats": [
+    {"index": 0, "x": 0.0, "y": 3.753, "z": 1.5, "driver": true, "enclosed": false, "hide_passenger": true, "ban_hand": true, "min_pitch": -5.0, "max_pitch": 45.0, "sensitivity_x": 0.5, "sensitivity_y": 0.7, "sensitivity_z": 0.9}
+  ],
+  "engine": {"type": "static", "acceleration": 0.0, "max_forward_speed": 0.0, "max_reverse_speed": 0.0, "friction": 1.0},
+  "third_person_camera": {"x": 0.0, "y": 6.7, "z": -38.33},
+  "dismount": {"x": 8.75, "y": 0.1, "z": 0.0},
+  "collision_level": "heavy",
+  "turret": {"guided_uses_turret": false, "traverse_rate": 1.25, "elevation_rate": 2.0, "render_pivot_y": 0.0, "seat": 0, "origin_x": 0.0, "origin_y": 0.453, "origin_z": 0.0, "barrel_x": 0.0, "barrel_y": 1.797, "barrel_z": 4.95},
+  "obb": [
+    {"part": "turret", "x": 0.0, "y": 2.328, "z": 0.0, "half_width": 6.4375, "half_height": 1.875, "half_depth": 3.3125, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 1.1405, "z": 4.5938, "half_width": 6.25, "half_height": 0.6875, "half_depth": 1.2812, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 0.953, "z": 6.9688, "half_width": 4.875, "half_height": 0.5, "half_depth": 1.0938, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 2.6092, "z": 4.7812, "half_width": 4.875, "half_height": 1.1562, "half_depth": 1.4688, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 2.328, "z": -5.3438, "half_width": 5.1875, "half_height": 1.875, "half_depth": 2.0312, "follows": "turret"},
+    {"part": "turret", "x": -6.4688, "y": 2.453, "z": -5.3125, "half_width": 1.2812, "half_height": 0.75, "half_depth": 1.5, "follows": "turret"},
+    {"part": "turret", "x": 6.4688, "y": 2.453, "z": -5.3125, "half_width": 1.2812, "half_height": 0.75, "half_depth": 1.5, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 2.328, "z": -8.0312, "half_width": 3.875, "half_height": 1.875, "half_depth": 0.6562, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 2.3438, "z": 6.8563, "half_width": 0.625, "half_height": 0.6875, "half_depth": 2.3438, "follows": "barrel"},
+    {"part": "turret", "x": 0.0, "y": 2.2812, "z": 12.9187, "half_width": 0.4375, "half_height": 0.4375, "half_depth": 3.7188, "follows": "barrel"},
+    {"part": "turret", "x": 0.0, "y": 2.2188, "z": 18.6687, "half_width": 0.1875, "half_height": 0.1875, "half_depth": 2.0312, "follows": "barrel"},
+    {"part": "turret", "x": -2.7, "y": 2.3438, "z": 6.8563, "half_width": 0.625, "half_height": 0.6875, "half_depth": 2.3438, "follows": "barrel"},
+    {"part": "turret", "x": -2.7, "y": 2.2812, "z": 12.9187, "half_width": 0.4375, "half_height": 0.4375, "half_depth": 3.7188, "follows": "barrel"},
+    {"part": "turret", "x": -2.7, "y": 2.2188, "z": 18.6687, "half_width": 0.1875, "half_height": 0.1875, "half_depth": 2.0312, "follows": "barrel"},
+    {"part": "turret", "x": 2.7, "y": 2.3438, "z": 6.8563, "half_width": 0.625, "half_height": 0.6875, "half_depth": 2.3438, "follows": "barrel"},
+    {"part": "turret", "x": 2.7, "y": 2.2812, "z": 12.9187, "half_width": 0.4375, "half_height": 0.4375, "half_depth": 3.7188, "follows": "barrel"},
+    {"part": "turret", "x": 2.7, "y": 2.2188, "z": 18.6687, "half_width": 0.1875, "half_height": 0.1875, "half_depth": 2.0312, "follows": "barrel"}
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_plz05_he", "ammo": "jeg:shell_5in_he", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.205, "z": 20.7}},
+    {"weapon": "jeg:vehicle_plz05_ap", "ammo": "jeg:shell_5in_ap", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.205, "z": 20.7}},
+    {"weapon": "jeg:vehicle_plz05_cm", "ammo": "jeg:shell_5in_cm", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.205, "z": 20.7}},
+    {"weapon": "jeg:vehicle_plz05_gs", "ammo": "jeg:shell_5in_gs", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.205, "z": 20.7}}
+  ],
+  "has_decoy": false,
+  "destroy": {"explodes": true, "explosion_power": 4.0},
+  "armor": {
+    "fallback": {"rating": 7.0, "undermatch_multiplier": 0.14, "overmatch_multiplier": 0.88, "passenger_leak_multiplier": 0.06, "part_damage_multiplier": 0.6},
+    "parts": {"turret": {"rating": 6.0, "undermatch_multiplier": 0.16, "overmatch_multiplier": 0.9, "passenger_leak_multiplier": 0.06, "part_damage_multiplier": 0.25}}
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "result_vehicle": "jeg:ah64",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 40
+    },
+    {
+      "item": "minecraft:copper_ingot",
+      "count": 24
+    },
+    {
+      "item": "minecraft:redstone",
+      "count": 16
+    },
+    {
+      "item": "minecraft:feather",
+      "count": 16
+    }
+  ]
+}

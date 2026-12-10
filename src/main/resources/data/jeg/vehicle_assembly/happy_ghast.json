@@ -1,0 +1,17 @@
+{
+  "result_vehicle": "jeg:happy_ghast",
+  "ingredients": [
+    {
+      "item": "minecraft:white_wool",
+      "count": 32
+    },
+    {
+      "item": "minecraft:string",
+      "count": 16
+    },
+    {
+      "item": "minecraft:redstone",
+      "count": 8
+    }
+  ]
+}

@@ -150,6 +150,7 @@ Just Enough Guns New is a fork and modern Fabric/NeoForge port of the original J
   - **Walkürenritt vehicle set:** LAV-150, BMP-2, speedboat, truck, AH-6, MI-28, A-10, TOM-6, HPJ-11, laser tower, and waveforce tower, plus vehicle workbenches, repair tools, models, textures, sounds, icons, recipes, and related data.
   - **Special equipment and related assets:** FGM-148 Javelin and missile, 9K38 Igla, FPV drone and monitor, C4 and detonator, Claymore, TM-62, smoke-screen / missile-lock UI and audio materials, and related models, textures, sounds, HUD art, and animations.
   - **Artillery:** 81 mm mortar (model, texture, animations, sounds and icons, refit to real size by `design/mortar/refit.py`).
+- Bulk-imported vehicles (`design/vehicle-import`): 38 aircraft, ground vehicles and boats from **AshVehicle** by Aru-san (@AshViper) and team (3D models by maaaraion, Roif Workshop, ₲ⱤɄ₦₲Ɇ, xingyu⭐🐟, Chryzoz and Myo; NeoForge port by Xsynth), https://github.com/AshViper/AshVehicle-neoforge, GPL-3.0; and 14 more from Superb Warfare under the permission above. Details in `design/vehicle-import/CREDITS.md`.
 - SBW-derived materials require attribution to the SBW development team. Future content may have different source projects and license terms.
 - Just Enough Guns New is an independent port project and is not affiliated with, endorsed by, or an official addon for Just Enough Guns or Superb Warfare.
 - Just Enough Guns New porting and maintenance is handled by maoruiq.

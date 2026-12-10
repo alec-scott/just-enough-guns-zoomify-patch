@@ -1,0 +1,17 @@
+{
+  "result_vehicle": "jeg:tiny_speedboat",
+  "ingredients": [
+    {
+      "item": "minecraft:oak_planks",
+      "count": 12
+    },
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 6
+    },
+    {
+      "item": "minecraft:redstone",
+      "count": 4
+    }
+  ]
+}

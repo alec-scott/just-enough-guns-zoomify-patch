@@ -132,6 +132,214 @@
     {
       "id": "jeg:pickup_tow",
       "required": false
+    },
+    {
+      "id": "jeg:ah64",
+      "required": false
+    },
+    {
+      "id": "jeg:ka52",
+      "required": false
+    },
+    {
+      "id": "jeg:rah66",
+      "required": false
+    },
+    {
+      "id": "jeg:uh60",
+      "required": false
+    },
+    {
+      "id": "jeg:mh60m",
+      "required": false
+    },
+    {
+      "id": "jeg:v22",
+      "required": false
+    },
+    {
+      "id": "jeg:f22",
+      "required": false
+    },
+    {
+      "id": "jeg:f35a",
+      "required": false
+    },
+    {
+      "id": "jeg:f35b",
+      "required": false
+    },
+    {
+      "id": "jeg:f39e",
+      "required": false
+    },
+    {
+      "id": "jeg:f4",
+      "required": false
+    },
+    {
+      "id": "jeg:f14",
+      "required": false
+    },
+    {
+      "id": "jeg:f15",
+      "required": false
+    },
+    {
+      "id": "jeg:f16",
+      "required": false
+    },
+    {
+      "id": "jeg:f18",
+      "required": false
+    },
+    {
+      "id": "jeg:f2",
+      "required": false
+    },
+    {
+      "id": "jeg:f117",
+      "required": false
+    },
+    {
+      "id": "jeg:yf23",
+      "required": false
+    },
+    {
+      "id": "jeg:x47b",
+      "required": false
+    },
+    {
+      "id": "jeg:eurofighter",
+      "required": false
+    },
+    {
+      "id": "jeg:j20",
+      "required": false
+    },
+    {
+      "id": "jeg:mig29",
+      "required": false
+    },
+    {
+      "id": "jeg:su25",
+      "required": false
+    },
+    {
+      "id": "jeg:su27",
+      "required": false
+    },
+    {
+      "id": "jeg:su33",
+      "required": false
+    },
+    {
+      "id": "jeg:su34",
+      "required": false
+    },
+    {
+      "id": "jeg:su57",
+      "required": false
+    },
+    {
+      "id": "jeg:b2",
+      "required": false
+    },
+    {
+      "id": "jeg:b52",
+      "required": false
+    },
+    {
+      "id": "jeg:c130",
+      "required": false
+    },
+    {
+      "id": "jeg:ac130",
+      "required": false
+    },
+    {
+      "id": "jeg:mq9",
+      "required": false
+    },
+    {
+      "id": "jeg:ju87",
+      "required": false
+    },
+    {
+      "id": "jeg:kv16",
+      "required": false
+    },
+    {
+      "id": "jeg:m1a2",
+      "required": false
+    },
+    {
+      "id": "jeg:t90a",
+      "required": false
+    },
+    {
+      "id": "jeg:ztz99a",
+      "required": false
+    },
+    {
+      "id": "jeg:kv2",
+      "required": false
+    },
+    {
+      "id": "jeg:tos1",
+      "required": false
+    },
+    {
+      "id": "jeg:bradley",
+      "required": false
+    },
+    {
+      "id": "jeg:gepard",
+      "required": false
+    },
+    {
+      "id": "jeg:lav_ad",
+      "required": false
+    },
+    {
+      "id": "jeg:pantsir",
+      "required": false
+    },
+    {
+      "id": "jeg:sapsan",
+      "required": false
+    },
+    {
+      "id": "jeg:fh77",
+      "required": false
+    },
+    {
+      "id": "jeg:wheelchair",
+      "required": false
+    },
+    {
+      "id": "jeg:annihilator",
+      "required": false
+    },
+    {
+      "id": "jeg:rubber_boat",
+      "required": false
+    },
+    {
+      "id": "jeg:tiny_speedboat",
+      "required": false
+    },
+    {
+      "id": "jeg:zumwalt",
+      "required": false
+    },
+    {
+      "id": "jeg:air_sheep",
+      "required": false
+    },
+    {
+      "id": "jeg:happy_ghast",
+      "required": false
     }
   ]
 }

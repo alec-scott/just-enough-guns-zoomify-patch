@@ -328,6 +328,8 @@ public final class FabricClientBootstrap {
         EntityRendererRegistry.register(ModEntities.MORTAR_ROUND.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
         EntityRendererRegistry.register(ModEntities.MK42.get(), ttv.migami.jeg.vehicle.client.render.Mk42Renderer::new);
         EntityRendererRegistry.register(ModEntities.BL132.get(), ttv.migami.jeg.vehicle.client.render.Bl132Renderer::new);
+        // The vehicles imported in bulk from AshVehicle and Superb Warfare (design/vehicle-import).
+        ModEntities.IMPORTED.forEach((id, type) -> registerImportedRenderer(type.get(), id));
         EntityRendererRegistry.register(ModEntities.TOW.get(), ttv.migami.jeg.vehicle.client.render.TowRenderer::new);
         EntityRendererRegistry.register(ModEntities.TYPE63.get(), ttv.migami.jeg.vehicle.client.render.Type63Renderer::new);
         EntityRendererRegistry.register(ModEntities.HOWITZER.get(), ttv.migami.jeg.vehicle.client.render.HowitzerRenderer::new);
@@ -1707,4 +1709,9 @@ public final class FabricClientBootstrap {
     }
 
     private record CubeFrontSample(Vector3f center, float frontZ, float weight) {}
+
+    private static <T extends ttv.migami.jeg.vehicle.entity.base.VehicleEntity> void registerImportedRenderer(
+            net.minecraft.world.entity.EntityType<T> type, String id) {
+        EntityRendererRegistry.register(type, context -> new ttv.migami.jeg.vehicle.client.render.ImportedVehicleRenderer<>(context, id));
+    }
 }

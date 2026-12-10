@@ -1,0 +1,47 @@
+{
+  "entity_type": "jeg:kv2",
+  "vehicle_type": "land",
+  "mass": 55.0,
+  "max_health": 600.0,
+  "auto_repair_per_tick": 0.012,
+  "auto_repair_cooldown_ticks": 200,
+  "max_energy": 5000000,
+  "up_step": 1.25,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "medium",
+  "seats": [
+    {"index": 0, "x": 0.667, "y": 2.1759, "z": 0.0464, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "min_pitch": -10.0, "max_pitch": 30.0, "sensitivity_x": 0.52, "sensitivity_y": 0.72, "sensitivity_z": 0.9},
+    {"index": 1, "x": -0.7581, "y": 2.4059, "z": -1.004, "driver": false, "enclosed": false, "hide_passenger": true, "min_pitch": -10.0, "max_pitch": 60.0, "sensitivity_x": 0.57, "sensitivity_y": 0.75, "sensitivity_z": 0.9},
+    {"index": 2, "x": 0.8622, "y": 2.1759, "z": -1.0009, "driver": false, "enclosed": false, "min_pitch": -30.0, "max_pitch": 90.0, "sensitivity_x": 0.6, "sensitivity_y": 1.0, "sensitivity_z": 1.0},
+    {"index": 3, "x": 1.125, "y": 0.8, "z": -5.0, "driver": false, "enclosed": false, "ban_hand": true, "min_yaw": -95.0, "max_yaw": 95.0},
+    {"index": 4, "x": -1.125, "y": 0.8, "z": -5.0, "driver": false, "enclosed": false, "ban_hand": true, "min_yaw": -95.0, "max_yaw": 95.0}
+  ],
+  "engine": {"type": "track", "acceleration": 0.032, "max_forward_speed": 1.6, "max_reverse_speed": 0.4, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
+  "third_person_camera": {"x": 0.0, "y": 5.73, "z": -16.45},
+  "dismount": {"x": 3.44, "y": 0.1, "z": 0.0},
+  "collision_level": "heavy",
+  "turret": {"guided_uses_turret": false, "traverse_rate": 2.0, "elevation_rate": 1.5, "render_pivot_y": 0.0, "seat": 0, "origin_x": 0.0, "origin_y": 2.1059, "origin_z": -0.4313, "barrel_x": 0.0, "barrel_y": 0.5635, "barrel_z": 0.6477},
+  "obb": [
+    {"part": "body", "x": 0.0, "y": 1.4062, "z": -0.375, "half_width": 2.375, "half_height": 0.7188, "half_depth": 4.0},
+    {"part": "body", "x": 0.0, "y": 1.2812, "z": 4.2812, "half_width": 2.375, "half_height": 0.5938, "half_depth": 0.6562},
+    {"part": "wheel_left", "x": 1.8125, "y": 0.8438, "z": 0.0625, "half_width": 0.625, "half_height": 0.8438, "half_depth": 3.875},
+    {"part": "wheel_right", "x": -1.8125, "y": 0.8438, "z": 0.0625, "half_width": 0.625, "half_height": 0.8438, "half_depth": 3.875},
+    {"part": "main_engine", "x": 0.0, "y": 1.6562, "z": -3.9375, "half_width": 2.0625, "half_height": 0.5938, "half_depth": 0.625},
+    {"part": "turret", "x": 0.0, "y": 2.6684, "z": -1.5562, "half_width": 2.375, "half_height": 0.5625, "half_depth": 2.1875, "follows": "turret"},
+    {"part": "turret", "x": 0.0, "y": 2.5122, "z": 1.225, "half_width": 1.625, "half_height": 0.4062, "half_depth": 0.5938, "follows": "turret"}
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_yx100_he", "ammo": "jeg:shell_5in_he", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.6694, "z": 5.2165}},
+    {"weapon": "jeg:vehicle_yx100_ap", "ammo": "jeg:shell_5in_ap", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.6694, "z": 5.2165}},
+    {"weapon": "jeg:vehicle_yx100_cm", "ammo": "jeg:shell_5in_cm", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.6694, "z": 5.2165}},
+    {"weapon": "jeg:vehicle_yx100_gs", "ammo": "jeg:shell_5in_gs", "energy_cost": 0, "guided": false, "seat": 0, "muzzle": {"x": 0.0, "y": 2.6694, "z": 5.2165}},
+    {"weapon": "jeg:vehicle_coax_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 0, "muzzle": {"x": -0.12, "y": 2.8194, "z": 0.2165}},
+    {"weapon": "jeg:vehicle_m240_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 1, "muzzle": {"x": -0.7581, "y": 3.6204, "z": 0.8512}, "turret_mounted": false}
+  ],
+  "destroy": {"explodes": true, "explosion_power": 5.0},
+  "armor": {
+    "fallback": {"rating": 14.0, "undermatch_multiplier": 0.05, "overmatch_multiplier": 0.8, "passenger_leak_multiplier": 0.04, "part_damage_multiplier": 0.6},
+    "parts": {"turret": {"rating": 16.0, "undermatch_multiplier": 0.04, "overmatch_multiplier": 0.78, "passenger_leak_multiplier": 0.03, "part_damage_multiplier": 0.5}, "wheel_left": {"rating": 6.0, "undermatch_multiplier": 0.2, "overmatch_multiplier": 1.0, "passenger_leak_multiplier": 0.0, "part_damage_multiplier": 1.4}, "wheel_right": {"rating": 6.0, "undermatch_multiplier": 0.2, "overmatch_multiplier": 1.0, "passenger_leak_multiplier": 0.0, "part_damage_multiplier": 1.4}, "main_engine": {"rating": 8.0, "undermatch_multiplier": 0.15, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.04, "part_damage_multiplier": 1.2}}
+  }
+}

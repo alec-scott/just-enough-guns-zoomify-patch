@@ -5919,7 +5919,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** How this ground vehicle is heard (GroundVehicleAudio and the far tracks), or null for one heard another way. */
     @Nullable
     public ttv.migami.jeg.vehicle.util.GroundVehicleSounds groundSounds() {
-        return ttv.migami.jeg.vehicle.util.GroundVehicleSounds.forVehicle(this.vehicleDataId().getPath());
+        return ttv.migami.jeg.vehicle.util.GroundVehicleSounds.forVehicle(ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(this.vehicleDataId().getPath()));
     }
 
     /**

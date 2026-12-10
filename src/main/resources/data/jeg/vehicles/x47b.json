@@ -1,0 +1,54 @@
+{
+  "entity_type": "jeg:x47b",
+  "vehicle_type": "aircraft",
+  "mass": 11.3,
+  "max_health": 245.0,
+  "auto_repair_per_tick": 0.01,
+  "auto_repair_cooldown_ticks": 160,
+  "max_energy": 8000000,
+  "up_step": 1.0,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "cabin",
+  "seats": [
+    {"index": 0, "x": 0.0, "y": 2.125, "z": 3.7, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.0, "y": 3.725, "z": 3.7, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 4.0, "aircraft_z": -14.0}, "dismount": {"x": 1.6, "y": 0.5, "z": 3.8}}
+  ],
+  "engine": {"type": "jet", "acceleration": 0.013, "max_forward_speed": 3.0, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 1.0, "rotate_speed": 1.25, "max_dive_speed": 3.6},
+  "third_person_camera": {"x": 0.0, "y": 7.25, "z": -22.91},
+  "dismount": {"x": 1.6, "y": 0.5, "z": 3.8},
+  "collision_level": "heavy",
+  "turret": {"render_pivot_y": 2.375},
+  "obb": [
+    {"part": "body", "x": 0.0, "y": 2.6562, "z": 1.7188, "half_width": 0.6875, "half_height": 1.0938, "half_depth": 3.6562},
+    {"part": "body", "x": 0.0, "y": 2.35, "z": -0.4688, "half_width": 8.8125, "half_height": 0.3125, "half_depth": 1.4062},
+    {"part": "body", "x": 0.0, "y": 2.4375, "z": -6.7188, "half_width": 3.1875, "half_height": 0.125, "half_depth": 0.9688},
+    {"part": "body", "x": -3.125, "y": 3.6562, "z": -6.7188, "half_width": 0.0625, "half_height": 1.0938, "half_depth": 0.8438},
+    {"part": "body", "x": 3.125, "y": 3.6562, "z": -6.7188, "half_width": 0.0625, "half_height": 1.0938, "half_depth": 0.8438},
+    {"part": "body", "x": 0.0, "y": 2.3438, "z": 6.4688, "half_width": 0.625, "half_height": 0.7812, "half_depth": 1.0938},
+    {"part": "body", "x": 0.0, "y": 2.5625, "z": -4.875, "half_width": 0.6875, "half_height": 0.75, "half_depth": 2.9375},
+    {"part": "main_engine", "x": -1.625, "y": 3.375, "z": -3.5, "half_width": 0.75, "half_height": 0.75, "half_depth": 1.5625},
+    {"part": "sub_engine", "x": 1.625, "y": 3.375, "z": -3.5, "half_width": 0.75, "half_height": 0.75, "half_depth": 1.5625},
+    {"part": "body", "x": -2.7031, "y": 1.9219, "z": 0.0312, "half_width": 0.3438, "half_height": 0.3594, "half_depth": 1.7812},
+    {"part": "body", "x": 2.7031, "y": 1.9219, "z": 0.0312, "half_width": 0.3438, "half_height": 0.3594, "half_depth": 1.7812}
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_gau8_cannon", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 0, "muzzle": {"x": 0.1, "y": 1.36, "z": 5.9}},
+    {"weapon": "jeg:vehicle_70mm_rocket", "ammo": "jeg:small_rocket", "energy_cost": 2, "guided": false, "seat": 0, "muzzle": {"x": -3.932, "y": 1.6054, "z": 0.13, "mirror": true}},
+    {"weapon": "jeg:vehicle_agm65_missile", "ammo": "jeg:medium_anti_ground_missile", "energy_cost": 2, "guided": true, "seat": 0, "muzzle": {"x": -6.625, "y": 1.5825, "z": 0.0, "mirror": true}}
+  ],
+  "destroy": {"explodes": true, "explosion_power": 4.0},
+  "seek": {"range": 400.0, "angle": 14.0, "warns_target": true},
+  "armor": {
+    "fallback": {"rating": 8.0, "undermatch_multiplier": 0.12, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.12, "part_damage_multiplier": 0.9},
+    "parts": {"main_engine": {"rating": 5.0, "undermatch_multiplier": 0.25, "overmatch_multiplier": 1.05, "passenger_leak_multiplier": 0.05, "part_damage_multiplier": 1.2}}
+  },
+  "aircraft": {
+    "strike_points": [
+      [8.61, 2.35, -0.47, 1],
+      [-8.61, 2.35, -0.47, 1],
+      [0.0, 3.16, 7.36, 0],
+      [0.0, 4.45, -7.51, 2],
+      [0.0, 3.16, -7.51, 2]
+    ]
+  }
+}

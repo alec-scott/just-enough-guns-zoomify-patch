@@ -458,6 +458,8 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 hideIf(snapshots, "sight", mc.player != null && mc.player.getVehicle() == vehicle && mc.options.getCameraType().isFirstPerson());
             }
             default -> {
+                // The vehicles imported in bulk (design/vehicle-import): rotors, propellers and turrets from their spec.
+                ImportedVehicleRig.pose(vehicle, partialTick, snapshots);
                 if (vehicle instanceof ttv.migami.jeg.vehicle.entity.ShellGunEntity gun) {
                     updateTurret(vehicle, partialTick, snapshots, gun.minElevation(), gun.maxElevation());
                     // SBW's fire clips, driven from the synced shots: each barrel slides back and runs out.

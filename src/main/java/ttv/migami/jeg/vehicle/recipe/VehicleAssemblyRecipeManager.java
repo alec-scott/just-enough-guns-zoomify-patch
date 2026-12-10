@@ -23,7 +23,7 @@ import ttv.migami.jeg.Reference;
 public final class VehicleAssemblyRecipeManager {
     private static final Gson GSON = new Gson();
     private static final Identifier TEST_WHEEL_RECIPE = Reference.id("test_wheel_vehicle");
-    private static final Set<Identifier> ENABLED_ASSEMBLY_VEHICLES = Set.of(
+    private static final Set<Identifier> ENABLED_ASSEMBLY_VEHICLES = withImported(Set.of(
             Reference.id("lav150"),
             Reference.id("lav25"),
             Reference.id("pickup"),
@@ -47,7 +47,16 @@ public final class VehicleAssemblyRecipeManager {
             Reference.id("hpj11"),
             Reference.id("sentry"),
             Reference.id("tom6")
-    );
+    ));
+
+    /** The vehicles imported in bulk (design/vehicle-import) are assembled too. */
+    private static Set<Identifier> withImported(Set<Identifier> base) {
+        java.util.Set<Identifier> all = new java.util.HashSet<>(base);
+        for (ttv.migami.jeg.vehicle.imported.ImportedVehicles.Spec spec : ttv.migami.jeg.vehicle.imported.ImportedVehicles.all()) {
+            all.add(Reference.id(spec.id()));
+        }
+        return Set.copyOf(all);
+    }
     private static volatile Map<Identifier, VehicleAssemblyRecipe> recipes = defaultsOnly();
     private static volatile Map<Identifier, String> syncedJson = Map.of();
 

@@ -1,0 +1,60 @@
+{
+  "entity_type": "jeg:b2",
+  "vehicle_type": "aircraft",
+  "mass": 11.3,
+  "max_health": 245.0,
+  "auto_repair_per_tick": 0.01,
+  "auto_repair_cooldown_ticks": 160,
+  "max_energy": 8000000,
+  "up_step": 1.0,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "cabin",
+  "seats": [
+    {"index": 0, "x": 0.45, "y": 2.4, "z": 6.4, "driver": true, "enclosed": true, "ban_hand": true, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.45, "y": 3.8, "z": 6.8, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 4.0, "aircraft_z": -14.0}, "dismount": {"x": 1.6, "y": 0.5, "z": 3.8}},
+    {"index": 1, "x": -0.45, "y": 2.4, "z": 6.4, "driver": false, "enclosed": false, "min_pitch": -60.0, "max_pitch": 10.0, "min_yaw": -110.0, "max_yaw": 110.0, "sensitivity_x": 0.59, "sensitivity_y": 0.8, "sensitivity_z": 0.9, "zoom_camera": {"x": -0.45, "y": 3.8, "z": 6.8, "use_fixed_camera_pos": true}, "dismount": {"x": 0.0, "y": 0.5, "z": 0.5625}}
+  ],
+  "engine": {"type": "jet", "acceleration": 0.009, "max_forward_speed": 2.9, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 1.15, "rotate_speed": 1.35, "max_dive_speed": 3.4},
+  "third_person_camera": {"x": 0.0, "y": 7.32, "z": -28.5},
+  "dismount": {"x": 1.6, "y": 0.5, "z": 3.8},
+  "collision_level": "heavy",
+  "turret": {"render_pivot_y": 2.375},
+  "obb": [
+    {"part": "body", "x": 10.5625, "y": 2.6562, "z": -0.25, "half_width": 13.143, "half_height": 0.75, "half_depth": 10.227},
+    {"part": "body", "x": 0.875, "y": 3.3125, "z": 3.0625, "half_width": 0.875, "half_height": 1.5, "half_depth": 2.9375},
+    {"part": "body", "x": 0.875, "y": 3.625, "z": -3.0625, "half_width": 0.875, "half_height": 1.1907, "half_depth": 3.3707},
+    {"part": "body", "x": 3.625, "y": 3.1875, "z": 0.25, "half_width": 1.1875, "half_height": 0.875, "half_depth": 3.3125},
+    {"part": "body", "x": 0.875, "y": 3.625, "z": 7.375, "half_width": 0.875, "half_height": 1.1456, "half_depth": 1.6718},
+    {"part": "body", "x": 0.875, "y": 2.625, "z": -3.0625, "half_width": 0.875, "half_height": 0.9678, "half_depth": 3.3597},
+    {"part": "body", "x": 0.875, "y": 2.4375, "z": 8.5, "half_width": 0.875, "half_height": 0.5004, "half_depth": 0.5371},
+    {"part": "body", "x": 0.875, "y": 2.2656, "z": 7.1094, "half_width": 0.875, "half_height": 0.5352, "half_depth": 1.1744},
+    {"part": "body", "x": 2.3438, "y": 2.875, "z": -3.3125, "half_width": 4.9333, "half_height": 1.0055, "half_depth": 4.1464},
+    {"part": "body", "x": 4.8438, "y": 2.8438, "z": -0.9375, "half_width": 5.557, "half_height": 1.0381, "half_depth": 4.6555},
+    {"part": "body", "x": 8.25, "y": 2.7344, "z": -5.1875, "half_width": 3.9217, "half_height": 0.2656, "half_depth": 3.4194},
+    {"part": "body", "x": 2.3281, "y": 2.9062, "z": -5.375, "half_width": 3.9217, "half_height": 0.2656, "half_depth": 3.4194},
+    {"part": "body", "x": -10.5625, "y": 2.6562, "z": -0.25, "half_width": 13.143, "half_height": 0.75, "half_depth": 10.227},
+    {"part": "body", "x": -0.875, "y": 3.3125, "z": 3.0625, "half_width": 0.875, "half_height": 1.5, "half_depth": 2.9375},
+    {"part": "body", "x": -0.875, "y": 3.625, "z": -3.0625, "half_width": 0.875, "half_height": 1.1907, "half_depth": 3.3707},
+    {"part": "body", "x": -3.625, "y": 3.1875, "z": 0.25, "half_width": 1.1875, "half_height": 0.875, "half_depth": 3.3125},
+    {"part": "body", "x": -0.875, "y": 3.625, "z": 7.375, "half_width": 0.875, "half_height": 1.1456, "half_depth": 1.6718},
+    {"part": "body", "x": -0.875, "y": 2.625, "z": -3.0625, "half_width": 0.875, "half_height": 0.9678, "half_depth": 3.3597},
+    {"part": "body", "x": -0.875, "y": 2.4375, "z": 8.5, "half_width": 0.875, "half_height": 0.5004, "half_depth": 0.5371},
+    {"part": "body", "x": -0.875, "y": 2.2656, "z": 7.1094, "half_width": 0.875, "half_height": 0.5352, "half_depth": 1.1744},
+    {"part": "body", "x": -2.3438, "y": 2.875, "z": -3.3125, "half_width": 4.9333, "half_height": 1.0055, "half_depth": 4.1464},
+    {"part": "body", "x": -4.8438, "y": 2.8438, "z": -0.9375, "half_width": 5.557, "half_height": 1.0381, "half_depth": 4.6555},
+    {"part": "body", "x": -8.25, "y": 2.7344, "z": -5.1875, "half_width": 3.9217, "half_height": 0.2656, "half_depth": 3.4194},
+    {"part": "body", "x": -2.3281, "y": 2.9062, "z": -5.375, "half_width": 3.9217, "half_height": 0.2656, "half_depth": 3.4194}
+  ],
+  "weapons": [],
+  "destroy": {"explodes": true, "explosion_power": 4.0},
+  "armor": {"fallback": {"rating": 8.0, "undermatch_multiplier": 0.12, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.12, "part_damage_multiplier": 0.9}, "parts": {}},
+  "aircraft": {
+    "strike_points": [
+      [23.51, 2.66, -0.25, 1],
+      [-23.51, 2.66, -0.25, 1],
+      [0.0, 3.24, 9.78, 0],
+      [0.0, 4.52, -10.18, 2],
+      [0.0, 3.24, -10.18, 2]
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "result_vehicle": "jeg:rubber_boat",
+  "ingredients": [
+    {
+      "item": "minecraft:leather",
+      "count": 12
+    },
+    {
+      "item": "minecraft:redstone",
+      "count": 4
+    }
+  ]
+}

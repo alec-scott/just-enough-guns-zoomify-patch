@@ -1,0 +1,13 @@
+{
+  "result_vehicle": "jeg:wheelchair",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot",
+      "count": 6
+    },
+    {
+      "item": "minecraft:leather",
+      "count": 2
+    }
+  ]
+}

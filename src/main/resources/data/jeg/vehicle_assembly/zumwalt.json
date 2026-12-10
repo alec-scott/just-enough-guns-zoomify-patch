@@ -1,0 +1,17 @@
+{
+  "result_vehicle": "jeg:zumwalt",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_block",
+      "count": 48
+    },
+    {
+      "item": "minecraft:redstone_block",
+      "count": 8
+    },
+    {
+      "item": "minecraft:diamond",
+      "count": 4
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "entity_type": "jeg:f35b",
+  "vehicle_type": "aircraft",
+  "mass": 11.3,
+  "max_health": 245.0,
+  "auto_repair_per_tick": 0.01,
+  "auto_repair_cooldown_ticks": 160,
+  "max_energy": 8000000,
+  "up_step": 1.0,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "cabin",
+  "seats": [
+    {"index": 0, "x": 0.0, "y": 2.1, "z": 4.3, "driver": true, "enclosed": true, "ban_hand": true, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.0, "y": 3.7, "z": 4.3, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 4.0, "aircraft_z": -14.0}, "dismount": {"x": 1.6, "y": 0.5, "z": 3.8}}
+  ],
+  "engine": {"type": "jet", "acceleration": 0.016, "max_forward_speed": 3.6, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 1.2, "rotate_speed": 1.45, "max_dive_speed": 4.2},
+  "third_person_camera": {"x": 0.0, "y": 8.26, "z": -26.76},
+  "dismount": {"x": 1.6, "y": 0.5, "z": 3.8},
+  "collision_level": "heavy",
+  "turret": {"render_pivot_y": 2.375},
+  "obb": [
+    {"part": "body", "x": 0.0, "y": 2.6875, "z": -2.375, "half_width": 1.0625, "half_height": 1.125, "half_depth": 6.25},
+    {"part": "body", "x": 0.0, "y": 2.5, "z": 6.125, "half_width": 0.75, "half_height": 0.8125, "half_depth": 2.25},
+    {"part": "body", "x": 0.0, "y": 3.0625, "z": 4.875, "half_width": 0.5625, "half_height": 1.1724, "half_depth": 1.2181},
+    {"part": "body", "x": 0.0, "y": 3.375, "z": 3.3125, "half_width": 0.5625, "half_height": 0.9238, "half_depth": 1.3783},
+    {"part": "body", "x": 0.0, "y": 3.1875, "z": -2.0625, "half_width": 0.5625, "half_height": 0.9516, "half_depth": 4.0259},
+    {"part": "body", "x": 1.25, "y": 2.6875, "z": -2.375, "half_width": 0.9704, "half_height": 0.9933, "half_depth": 6.25},
+    {"part": "body", "x": -1.25, "y": 2.6875, "z": -2.375, "half_width": 0.9704, "half_height": 0.9933, "half_depth": 6.25},
+    {"part": "body", "x": 4.4063, "y": 2.9063, "z": -4.5781, "half_width": 2.0938, "half_height": 0.1406, "half_depth": 1.0},
+    {"part": "body", "x": 3.4219, "y": 2.875, "z": -2.9688, "half_width": 3.0183, "half_height": 0.1406, "half_depth": 2.5962},
+    {"part": "body", "x": 4.125, "y": 2.875, "z": -5.625, "half_width": 2.4014, "half_height": 0.1406, "half_depth": 1.1198},
+    {"part": "body", "x": -4.125, "y": 2.875, "z": -5.625, "half_width": 2.4014, "half_height": 0.1406, "half_depth": 1.1198},
+    {"part": "body", "x": -4.4063, "y": 2.9063, "z": -4.5781, "half_width": 2.0938, "half_height": 0.1406, "half_depth": 1.0},
+    {"part": "body", "x": -3.4219, "y": 2.875, "z": -2.9688, "half_width": 3.0183, "half_height": 0.1406, "half_depth": 2.5962},
+    {"part": "body", "x": 2.4063, "y": 2.9063, "z": -8.4063, "half_width": 1.6616, "half_height": 0.1094, "half_depth": 1.6463},
+    {"part": "body", "x": 2.4375, "y": 2.9063, "z": -9.2969, "half_width": 1.6315, "half_height": 0.1094, "half_depth": 1.1982},
+    {"part": "body", "x": 3.8281, "y": 2.9063, "z": -8.9531, "half_width": 0.2344, "half_height": 0.1094, "half_depth": 0.8438},
+    {"part": "body", "x": -3.8281, "y": 2.9063, "z": -8.9531, "half_width": 0.2344, "half_height": 0.1094, "half_depth": 0.8438},
+    {"part": "body", "x": -2.4375, "y": 2.9063, "z": -9.2969, "half_width": 1.6315, "half_height": 0.1094, "half_depth": 1.1982},
+    {"part": "body", "x": -2.4063, "y": 2.9063, "z": -8.4063, "half_width": 1.6616, "half_height": 0.1094, "half_depth": 1.6463},
+    {"part": "body", "x": 2.5938, "y": 5.4531, "z": -8.6719, "half_width": 0.1429, "half_height": 0.1718, "half_depth": 0.864},
+    {"part": "body", "x": 2.1719, "y": 4.125, "z": -8.4375, "half_width": 0.4581, "half_height": 1.4751, "half_depth": 0.9936},
+    {"part": "body", "x": 2.1406, "y": 4.1094, "z": -6.6094, "half_width": 0.4232, "half_height": 1.6468, "half_depth": 1.5081},
+    {"part": "body", "x": 2.1406, "y": 4.1563, "z": -7.6563, "half_width": 0.4778, "half_height": 1.4403, "half_depth": 1.372},
+    {"part": "body", "x": -2.1719, "y": 4.125, "z": -8.4375, "half_width": 0.4581, "half_height": 1.4751, "half_depth": 0.9936},
+    {"part": "body", "x": -2.1406, "y": 4.1563, "z": -7.6563, "half_width": 0.4778, "half_height": 1.4403, "half_depth": 1.372},
+    {"part": "body", "x": -2.5938, "y": 5.4531, "z": -8.6719, "half_width": 0.1429, "half_height": 0.1718, "half_depth": 0.864},
+    {"part": "body", "x": -2.1406, "y": 4.1094, "z": -6.6094, "half_width": 0.4232, "half_height": 1.6468, "half_depth": 1.5081}
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_20mm_cannon", "ammo": "jeg:small_shell", "energy_cost": 1, "guided": false, "seat": 0, "muzzle": {"x": 0.1334, "y": 1.814, "z": 7.869}},
+    {"weapon": "jeg:vehicle_agm65_missile", "ammo": "jeg:medium_anti_ground_missile", "energy_cost": 2, "guided": true, "seat": 0, "muzzle": {"x": -6.625, "y": 1.5825, "z": 0.0, "mirror": true}},
+    {"weapon": "jeg:vehicle_9m336_missile", "ammo": "jeg:medium_anti_air_missile", "energy_cost": 2, "guided": true, "seat": 0, "muzzle": {"x": -6.625, "y": 1.5825, "z": 0.0, "mirror": true}}
+  ],
+  "destroy": {"explodes": true, "explosion_power": 4.0},
+  "seek": {"range": 400.0, "angle": 14.0, "warns_target": true},
+  "armor": {"fallback": {"rating": 8.0, "undermatch_multiplier": 0.12, "overmatch_multiplier": 0.95, "passenger_leak_multiplier": 0.12, "part_damage_multiplier": 0.9}, "parts": {}},
+  "aircraft": {
+    "strike_points": [
+      [6.33, 2.88, -5.62, 1],
+      [-6.33, 2.88, -5.62, 1],
+      [0.0, 3.66, 8.18, 0],
+      [0.0, 5.46, -10.2, 2],
+      [0.0, 3.66, -10.2, 2]
+    ]
+  }
+}
