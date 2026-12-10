@@ -1,8 +1,8 @@
 {
   "entity_type": "jeg:ka52",
   "vehicle_type": "helicopter",
-  "mass": 8.6,
-  "max_health": 112.0,
+  "mass": 7.7,
+  "max_health": 108.3,
   "auto_repair_per_tick": 0.01,
   "auto_repair_cooldown_ticks": 160,
   "max_energy": 10000000,
@@ -13,7 +13,7 @@
     {"index": 0, "x": 0.5, "y": 1.5, "z": 3.0, "driver": true, "enclosed": false, "ban_hand": true, "min_pitch": -80.0, "max_pitch": 80.0, "min_yaw": -80.0, "max_yaw": 80.0, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.5, "y": 3.1, "z": 3.4, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": -3.8, "aircraft_y": 3.5, "aircraft_z": -15.0}, "dismount": {"x": -2.5, "y": 0.5, "z": 2.5}},
     {"index": 1, "x": -0.4, "y": 1.5, "z": 3.0, "driver": false, "enclosed": false, "min_pitch": -60.0, "max_pitch": 10.0, "min_yaw": -110.0, "max_yaw": 110.0, "sensitivity_x": 0.59, "sensitivity_y": 0.8, "sensitivity_z": 0.9, "zoom_camera": {"x": -0.4, "y": 3.1, "z": 3.4, "use_fixed_camera_pos": true}, "dismount": {"x": -2.5, "y": 0.5, "z": 3.5625}}
   ],
-  "engine": {"type": "rotor", "acceleration": 0.038, "max_forward_speed": 0.55, "max_reverse_speed": 0.2, "friction": 0.92, "energy_cost_rate": 320, "increment": 0.68, "decrement": 1.0, "pitch_speed": 0.75, "yaw_speed": 0.7, "roll_speed": 0.6, "lift_speed": 0.68, "engine_start_sound": "jeg:vehicle.mi28.startup", "engine_sound_volume": 2.0, "player_max_speed": 1.55, "player_acceleration": 0.25, "player_weight": 1.7},
+  "engine": {"type": "rotor", "acceleration": 0.0386, "max_forward_speed": 0.55, "max_reverse_speed": 0.2, "friction": 0.92, "energy_cost_rate": 320, "increment": 0.68, "decrement": 1.0, "pitch_speed": 0.75, "yaw_speed": 0.7, "roll_speed": 0.6, "lift_speed": 0.544, "engine_sound_volume": 2.0, "player_max_speed": 1.55, "player_acceleration": 0.25, "player_weight": 1.7, "engine_start_sound": "jeg:vehicle.ka52.startup"},
   "third_person_camera": {"x": 0.0, "y": 7.93, "z": -27.07},
   "dismount": {"x": -2.5, "y": 0.5, "z": 2.5},
   "collision_level": "heavy",

@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": -0.0875, "z": -0.4375, "driver": true, "enclosed": false, "ban_hand": true, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.0, "y": 1.5125, "z": -0.4375, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 2.1, "aircraft_z": -5.0}, "dismount": {"x": 1.6, "y": 0.225, "z": -0.4375}}
   ],
-  "engine": {"type": "jet", "acceleration": 0.02, "max_forward_speed": 2.6, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 60, "pitch_speed": 1.3, "yaw_speed": 1.2, "roll_speed": 1.4, "engine_sound_volume": 1.6, "player_weight": 0.8, "stall_speed": 0.85, "rotate_speed": 1.05, "max_dive_speed": 3.2},
+  "engine": {"type": "jet", "acceleration": 0.04, "max_forward_speed": 2.6144, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 60, "pitch_speed": 1.04, "yaw_speed": 1.44, "roll_speed": 1.54, "engine_sound_volume": 1.6, "player_weight": 0.8, "stall_speed": 0.9622, "rotate_speed": 1.0635, "max_dive_speed": 3.3464},
   "aircraft": {
     "thrust_lapse": 0.45,
     "fixed_gear": true,

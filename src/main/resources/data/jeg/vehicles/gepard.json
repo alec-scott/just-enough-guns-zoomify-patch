@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:gepard",
   "vehicle_type": "land",
-  "mass": 14.0,
+  "mass": 47.5,
   "max_health": 270.0,
   "auto_repair_per_tick": 0.014,
   "auto_repair_cooldown_ticks": 180,
@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": 2.4003, "z": 0.9, "driver": true, "enclosed": false, "hide_passenger": true, "ban_hand": true, "min_pitch": -15.0, "max_pitch": 32.5, "sensitivity_x": 0.55, "sensitivity_y": 0.73, "sensitivity_z": 1.0}
   ],
-  "engine": {"type": "track", "acceleration": 0.029, "max_forward_speed": 1.2, "max_reverse_speed": 0.4526, "friction": 0.82, "steering_speed": 0.25, "energy_cost_rate": 96},
+  "engine": {"type": "track", "acceleration": 0.0214, "max_forward_speed": 1.2, "max_reverse_speed": 0.4526, "friction": 0.82, "steering_speed": 0.25, "energy_cost_rate": 96},
   "third_person_camera": {"x": 0.0, "y": 5.63, "z": -13.29},
   "dismount": {"x": 2.44, "y": 0.1, "z": 0.0},
   "collision_level": "heavy",

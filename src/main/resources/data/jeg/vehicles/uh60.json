@@ -1,8 +1,8 @@
 {
   "entity_type": "jeg:uh60",
   "vehicle_type": "helicopter",
-  "mass": 7.0,
-  "max_health": 80.0,
+  "mass": 5.2,
+  "max_health": 58.2,
   "auto_repair_per_tick": 0.01,
   "auto_repair_cooldown_ticks": 160,
   "max_energy": 10000000,
@@ -18,7 +18,7 @@
     {"index": 5, "x": 0.0, "y": 0.4, "z": 1.5, "driver": false, "enclosed": false, "min_yaw": -80.0, "max_yaw": 80.0, "dismount": {"x": -2.0, "y": 1.2, "z": 0.0}},
     {"index": 6, "x": 0.8, "y": 0.4, "z": 1.5, "driver": false, "enclosed": false, "min_yaw": -80.0, "max_yaw": 80.0, "dismount": {"x": -2.0, "y": 1.2, "z": 0.0}}
   ],
-  "engine": {"type": "rotor", "acceleration": 0.034, "max_forward_speed": 0.44, "max_reverse_speed": 0.16, "friction": 0.92, "energy_cost_rate": 420, "increment": 0.62, "decrement": 0.95, "pitch_speed": 0.66, "yaw_speed": 0.58, "roll_speed": 0.54, "lift_speed": 0.6, "engine_start_sound": "jeg:vehicle.mi28.startup", "engine_sound_volume": 3.0, "player_max_speed": 1.24, "player_acceleration": 0.23, "player_weight": 1.7},
+  "engine": {"type": "rotor", "acceleration": 0.0399, "max_forward_speed": 0.4107, "max_reverse_speed": 0.16, "friction": 0.92, "energy_cost_rate": 420, "increment": 0.62, "decrement": 0.95, "pitch_speed": 0.66, "yaw_speed": 0.58, "roll_speed": 0.54, "lift_speed": 0.6, "engine_sound_volume": 3.0, "player_max_speed": 1.1573, "player_acceleration": 0.23, "player_weight": 1.7, "engine_start_sound": "jeg:vehicle.uh60.startup"},
   "third_person_camera": {"x": 0.0, "y": 7.15, "z": -26.57},
   "dismount": {"x": 2.0, "y": 1.2, "z": 1.0},
   "collision_level": "heavy",

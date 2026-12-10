@@ -158,7 +158,7 @@ public final class JetAudio {
                         : VehicleSoundHelper.jetOwnSound(jet, "engine_idle"), JetAudio::engineRunning, Kind.IDLE_ENGINE);
             }
             if (!aboard(jet)) {
-                ensure(minecraft, DISTANT_ENGINES, jet, AircraftSoundRange.distantSound(ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(jet.vehicleDataId().getPath()), "engine"),
+                ensure(minecraft, DISTANT_ENGINES, jet, AircraftSoundRange.distantSound(jet.vehicleDataId().getPath(), "engine"),
                         JetAudio::engineRunning, Kind.DISTANT_ENGINE);
             }
             if (aboard(jet)) {
@@ -221,7 +221,7 @@ public final class JetAudio {
                 GUNS.put(jet.getId(), gun);
                 minecraft.getSoundManager().play(gun);
             }
-            SoundEvent distant = AircraftSoundRange.distantSound(ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(jet.vehicleDataId().getPath()), "fire");
+            SoundEvent distant = AircraftSoundRange.distantSound(jet.vehicleDataId().getPath(), "fire");
             if (distant != null) {
                 Layer gun = new Layer(jet, distant, Kind.DISTANT_GUN, ignored -> true);
                 Layer previous = DISTANT_GUNS.put(jet.getId(), gun);

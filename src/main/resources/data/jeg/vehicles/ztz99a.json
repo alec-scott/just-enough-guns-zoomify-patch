@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:ztz99a",
   "vehicle_type": "land",
-  "mass": 55.0,
+  "mass": 54.0,
   "max_health": 600.0,
   "auto_repair_per_tick": 0.012,
   "auto_repair_cooldown_ticks": 200,
@@ -17,7 +17,7 @@
     {"index": 3, "x": 1.75, "y": 0.6, "z": -4.98, "driver": false, "enclosed": false, "ban_hand": true, "min_yaw": -95.0, "max_yaw": 95.0, "dismount": {"x": 1.75, "y": 0.375, "z": -5.063}},
     {"index": 4, "x": -1.75, "y": 0.6, "z": -4.98, "driver": false, "enclosed": false, "ban_hand": true, "min_yaw": -95.0, "max_yaw": 95.0, "dismount": {"x": -1.75, "y": 0.375, "z": -5.063}}
   ],
-  "engine": {"type": "track", "acceleration": 0.032, "max_forward_speed": 1.6, "max_reverse_speed": 0.4, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
+  "engine": {"type": "track", "acceleration": 0.0321, "max_forward_speed": 1.6, "max_reverse_speed": 0.4, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
   "third_person_camera": {"x": 0.0, "y": 5.62, "z": -15.76},
   "dismount": {"x": 3.3, "y": 0.375, "z": 0.0},
   "collision_level": "heavy",

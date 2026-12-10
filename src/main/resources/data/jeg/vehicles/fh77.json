@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:fh77",
   "vehicle_type": "land",
-  "mass": 9.9,
+  "mass": 33.0,
   "max_health": 450.0,
   "auto_repair_per_tick": 0.014,
   "auto_repair_cooldown_ticks": 150,
@@ -17,7 +17,7 @@
     {"index": 3, "x": 0.797, "y": 2.275, "z": 4.195, "driver": false, "enclosed": true, "min_pitch": -60.0, "max_pitch": 60.0, "min_yaw": -95.0, "max_yaw": 95.0, "sensitivity_x": 0.42, "sensitivity_y": 0.55, "sensitivity_z": 0.9, "dismount": {"x": 3.2, "y": 0.375, "z": 4.0}},
     {"index": 4, "x": -0.797, "y": 2.275, "z": 4.195, "driver": false, "enclosed": true, "min_pitch": -60.0, "max_pitch": 60.0, "min_yaw": -95.0, "max_yaw": 95.0, "dismount": {"x": -3.2, "y": 0.375, "z": 4.0}}
   ],
-  "engine": {"type": "wheel", "acceleration": 0.024, "max_forward_speed": 1.8, "max_reverse_speed": 0.6378, "friction": 0.8, "steering_speed": 0.29, "energy_cost_rate": 64},
+  "engine": {"type": "wheel", "acceleration": 0.0178, "max_forward_speed": 1.4318, "max_reverse_speed": 0.5073, "friction": 0.8, "steering_speed": 0.145, "energy_cost_rate": 64},
   "third_person_camera": {"x": 0.0, "y": 7.01, "z": -27.33},
   "dismount": {"x": 3.2, "y": 0.375, "z": 4.0},
   "collision_level": "heavy",

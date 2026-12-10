@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:t90a",
   "vehicle_type": "land",
-  "mass": 55.0,
+  "mass": 46.5,
   "max_health": 600.0,
   "auto_repair_per_tick": 0.012,
   "auto_repair_cooldown_ticks": 200,
@@ -15,7 +15,7 @@
     {"index": 1, "x": -0.7788, "y": 1.9551, "z": -0.3157, "driver": false, "enclosed": false, "hide_passenger": true, "min_pitch": -10.0, "max_pitch": 66.0, "sensitivity_x": 0.57, "sensitivity_y": 0.75, "sensitivity_z": 0.9, "dismount": {"x": -3.3, "y": 0.375, "z": 0.0}},
     {"index": 2, "x": 0.5863, "y": 1.7051, "z": -0.426, "driver": false, "enclosed": false, "min_pitch": -45.0, "max_pitch": 90.0, "dismount": {"x": 3.3, "y": 0.375, "z": -1.1}}
   ],
-  "engine": {"type": "track", "acceleration": 0.032, "max_forward_speed": 1.6, "max_reverse_speed": 0.4, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
+  "engine": {"type": "track", "acceleration": 0.0334, "max_forward_speed": 1.3714, "max_reverse_speed": 0.3429, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
   "third_person_camera": {"x": 0.0, "y": 5.32, "z": -16.18},
   "dismount": {"x": 3.3, "y": 0.375, "z": 0.0},
   "collision_level": "heavy",

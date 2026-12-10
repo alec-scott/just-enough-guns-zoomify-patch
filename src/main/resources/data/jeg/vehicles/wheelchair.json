@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:wheelchair",
   "vehicle_type": "land",
-  "mass": 0.3,
+  "mass": 0.1,
   "max_health": 30.0,
   "auto_repair_per_tick": 0.014,
   "auto_repair_cooldown_ticks": 150,
@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": 0.35, "z": 0.0, "driver": true, "enclosed": false, "ban_hand": true, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": 0.0, "y": 0.375, "z": 1.5}}
   ],
-  "engine": {"type": "wheel", "acceleration": 0.024, "max_forward_speed": 0.45, "max_reverse_speed": 0.6378, "friction": 0.8, "steering_speed": 0.29, "energy_cost_rate": 64},
+  "engine": {"type": "wheel", "acceleration": 0.06, "max_forward_speed": 0.2, "max_reverse_speed": 0.058, "friction": 0.8, "steering_speed": 0.6, "energy_cost_rate": 64},
   "third_person_camera": {"x": 0.0, "y": 5.97, "z": -13.1},
   "dismount": {"x": 0.0, "y": 0.375, "z": 1.5},
   "collision_level": "heavy",

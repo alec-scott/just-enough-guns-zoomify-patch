@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:tos1",
   "vehicle_type": "land",
-  "mass": 55.0,
+  "mass": 46.0,
   "max_health": 600.0,
   "auto_repair_per_tick": 0.012,
   "auto_repair_cooldown_ticks": 200,
@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": 0.6062, "z": -0.625, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "min_pitch": -10.0, "max_pitch": 30.0, "sensitivity_x": 0.52, "sensitivity_y": 0.72, "sensitivity_z": 0.9}
   ],
-  "engine": {"type": "track", "acceleration": 0.032, "max_forward_speed": 1.6, "max_reverse_speed": 0.4, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
+  "engine": {"type": "track", "acceleration": 0.0335, "max_forward_speed": 1.3714, "max_reverse_speed": 0.3429, "friction": 0.82, "steering_speed": 0.19, "energy_cost_rate": 128},
   "third_person_camera": {"x": 0.0, "y": 4.93, "z": -16.45},
   "dismount": {"x": 3.44, "y": 0.1, "z": 0.0},
   "collision_level": "heavy",

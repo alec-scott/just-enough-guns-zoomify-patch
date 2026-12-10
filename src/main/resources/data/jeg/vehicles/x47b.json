@@ -1,8 +1,8 @@
 {
   "entity_type": "jeg:x47b",
   "vehicle_type": "aircraft",
-  "mass": 11.3,
-  "max_health": 245.0,
+  "mass": 6.4,
+  "max_health": 206.6,
   "auto_repair_per_tick": 0.01,
   "auto_repair_cooldown_ticks": 160,
   "max_energy": 8000000,
@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": 2.125, "z": 3.7, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.0, "y": 3.725, "z": 3.7, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 4.0, "aircraft_z": -14.0}, "dismount": {"x": 1.6, "y": 0.5, "z": 3.8}}
   ],
-  "engine": {"type": "jet", "acceleration": 0.013, "max_forward_speed": 3.0, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 1.0, "rotate_speed": 1.25, "max_dive_speed": 3.6},
+  "engine": {"type": "jet", "acceleration": 0.0138, "max_forward_speed": 3.127, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 1.0985, "rotate_speed": 1.3519, "max_dive_speed": 3.8642},
   "third_person_camera": {"x": 0.0, "y": 7.25, "z": -22.91},
   "dismount": {"x": 1.6, "y": 0.5, "z": 3.8},
   "collision_level": "heavy",

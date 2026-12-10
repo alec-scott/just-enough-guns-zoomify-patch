@@ -55,7 +55,9 @@ public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolea
     /** The profile for a vehicle id (the data id's path), or null for a vehicle heard another way. */
     @Nullable
     public static GroundVehicleSounds forVehicle(String vehicleId) {
-        return PROFILES.get(vehicleId);
+        GroundVehicleSounds profile = PROFILES.get(vehicleId);
+        // An imported vehicle carries its own copy of a profile (design/vehicle-import).
+        return profile != null ? profile : ttv.migami.jeg.vehicle.imported.ImportedVehicles.groundSounds(vehicleId);
     }
 
     /** Whether the engine is heard through a gearbox (GroundVehicleAudio). */

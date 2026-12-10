@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:sapsan",
   "vehicle_type": "land",
-  "mass": 9.9,
+  "mass": 40.0,
   "max_health": 350.0,
   "auto_repair_per_tick": 0.014,
   "auto_repair_cooldown_ticks": 150,
@@ -15,7 +15,7 @@
     {"index": 1, "x": 0.0, "y": 1.0, "z": 0.0, "driver": false, "enclosed": false, "ban_hand": true},
     {"index": 2, "x": 0.0, "y": 1.0, "z": 0.0, "driver": false, "enclosed": false, "ban_hand": true}
   ],
-  "engine": {"type": "wheel", "acceleration": 0.024, "max_forward_speed": 1.8, "max_reverse_speed": 0.6378, "friction": 0.8, "steering_speed": 0.29, "energy_cost_rate": 64},
+  "engine": {"type": "wheel", "acceleration": 0.0169, "max_forward_speed": 1.4318, "max_reverse_speed": 0.5073, "friction": 0.8, "steering_speed": 0.4143, "energy_cost_rate": 64},
   "third_person_camera": {"x": 0.0, "y": 5.97, "z": -13.1},
   "dismount": {"x": 2.33, "y": 0.1, "z": 0.0},
   "collision_level": "heavy",

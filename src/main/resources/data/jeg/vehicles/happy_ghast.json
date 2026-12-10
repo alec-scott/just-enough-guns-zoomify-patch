@@ -16,7 +16,7 @@
     {"index": 3, "x": -0.75, "y": 3.5, "z": -0.7875, "driver": false, "enclosed": false, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": -0.75, "y": 4.5, "z": -0.6875}},
     {"index": 4, "x": 0.75, "y": 3.5, "z": -0.7875, "driver": false, "enclosed": false, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": 0.75, "y": 4.5, "z": -0.6875}}
   ],
-  "engine": {"type": "rotor", "acceleration": 0.034, "max_forward_speed": 0.32, "max_reverse_speed": 0.16, "friction": 0.92, "energy_cost_rate": 420, "increment": 0.62, "decrement": 0.95, "pitch_speed": 0.66, "yaw_speed": 0.58, "roll_speed": 0.54, "lift_speed": 0.6, "engine_sound_volume": 3.0, "player_max_speed": 1.24, "player_acceleration": 0.23, "player_weight": 1.7},
+  "engine": {"type": "rotor", "acceleration": 0.034, "max_forward_speed": 0.32, "max_reverse_speed": 0.16, "friction": 0.92, "energy_cost_rate": 420, "increment": 0.62, "decrement": 0.95, "pitch_speed": 0.66, "yaw_speed": 0.58, "roll_speed": 0.54, "lift_speed": 0.6, "engine_sound_volume": 3.0, "player_max_speed": 0.4, "player_acceleration": 0.23, "player_weight": 1.7},
   "third_person_camera": {"x": 0.0, "y": 6.5, "z": -10.4},
   "dismount": {"x": 0.0, "y": 4.5, "z": 0.9375},
   "collision_level": "heavy",

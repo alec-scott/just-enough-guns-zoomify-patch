@@ -74,7 +74,8 @@ public final class ImportedShellGunEntity extends ShellGunEntity {
 
     @Override
     public String reportSound() {
-        return this.artillery() ? "vehicle.plz05" : "vehicle.yx100";
+        // Its own copies of the gun's recordings (vehicle.<id>.fire, fire_distant, ...; design/vehicle-import).
+        return "vehicle." + this.vehicleDataId().getPath();
     }
 
     @Override

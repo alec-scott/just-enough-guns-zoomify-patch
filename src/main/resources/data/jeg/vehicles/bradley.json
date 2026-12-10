@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:bradley",
   "vehicle_type": "land",
-  "mass": 14.0,
+  "mass": 27.6,
   "max_health": 300.0,
   "auto_repair_per_tick": 0.014,
   "auto_repair_cooldown_ticks": 180,
@@ -19,7 +19,7 @@
     {"index": 5, "x": 0.0, "y": 1.0, "z": 0.0, "driver": false, "enclosed": false, "hide_passenger": true, "ban_hand": true},
     {"index": 6, "x": 0.0, "y": 1.0, "z": 0.0, "driver": false, "enclosed": false, "hide_passenger": true, "ban_hand": true}
   ],
-  "engine": {"type": "track", "acceleration": 0.029, "max_forward_speed": 1.2, "max_reverse_speed": 0.4526, "friction": 0.82, "steering_speed": 0.25, "energy_cost_rate": 96},
+  "engine": {"type": "track", "acceleration": 0.0245, "max_forward_speed": 1.0338, "max_reverse_speed": 0.3899, "friction": 0.82, "steering_speed": 0.25, "energy_cost_rate": 96},
   "third_person_camera": {"x": 0.0, "y": 5.63, "z": -14.53},
   "dismount": {"x": 0.0, "y": 0.375, "z": -5.0},
   "collision_level": "heavy",

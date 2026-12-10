@@ -1,7 +1,7 @@
 {
   "entity_type": "jeg:tiny_speedboat",
   "vehicle_type": "boat",
-  "mass": 0.8,
+  "mass": 0.5,
   "max_health": 80.0,
   "auto_repair_per_tick": 0.012,
   "auto_repair_cooldown_ticks": 120,
@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": -0.3, "z": -0.0625, "driver": true, "enclosed": false, "ban_hand": true, "min_yaw": -90.0, "max_yaw": 90.0, "dismount": {"x": 1.25, "y": 0.375, "z": 0.0}}
   ],
-  "engine": {"type": "boat", "acceleration": 0.065, "max_forward_speed": 0.7, "max_reverse_speed": 0.24, "friction": 0.94, "energy_cost_rate": 48},
+  "engine": {"type": "boat", "acceleration": 0.0827, "max_forward_speed": 0.695, "max_reverse_speed": 0.1962, "friction": 0.94, "energy_cost_rate": 48},
   "boat": {"collision_length_scale": 1.05, "collision_forward_shift": 0.15, "bow_probe_distance": 0.35, "bow_probe_half_width": 0.75, "bow_probe_low_y": 0.35, "bow_probe_high_y": 0.9, "thrust": 0.05, "plane_speed": 0.42, "displacement_friction": 0.945, "planed_friction": 0.985, "bow_rise_degrees": 5.0, "keel_grip": 0.3, "beach_speed": 0.1, "beach_step": 1.25, "draft": 0.15},
   "third_person_camera": {"x": 0.0, "y": 3.12, "z": -9.03},
   "dismount": {"x": 1.25, "y": 0.375, "z": 0.0},

@@ -87,7 +87,7 @@ public final class HelicopterEngineAudio {
             }
             layers(minecraft, vehicle);
             if (!isAboard(minecraft, vehicle) && !DISTANT.containsKey(vehicle.getId())) {
-                SoundEvent distant = AircraftSoundRange.distantSound(ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath()), "engine");
+                SoundEvent distant = AircraftSoundRange.distantSound(vehicle.vehicleDataId().getPath(), "engine");
                 if (distant != null) {
                     DistantSound sound = new DistantSound(vehicle, distant);
                     DISTANT.put(vehicle.getId(), sound);
@@ -126,7 +126,7 @@ public final class HelicopterEngineAudio {
     }
 
     private static void layers(Minecraft minecraft, VehicleEntity vehicle) {
-        String id = ttv.migami.jeg.vehicle.imported.ImportedVehicles.family(vehicle.vehicleDataId().getPath());
+        String id = vehicle.vehicleDataId().getPath();
         float progress = vehicle.helicopterStartupProgress();
         Float last = LAST_STARTUP.put(vehicle.getId(), progress);
         if (last != null && last > 0.0F && progress == 0.0F && vehicle.propellerSpeed() > 0.02F) {

@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
+import ttv.migami.jeg.vehicle.util.GroundVehicleSounds;
 
 /**
  * The vehicles brought across in bulk from AshVehicle and Superb Warfare (design/vehicle-import/README.md).
@@ -18,12 +19,14 @@ public final class ImportedVehicles {
     public record Spin(String bone, char axis, float sign, boolean fan) {}
 
     /**
-     * @param family the jeg vehicle whose sounds this one borrows
+     * @param heliGunLoop  its helicopter gun plays its own copy of the AH-6's loop (vehicle.<id>.cannon_fire)
+     * @param groundSounds its own copy of a ground vehicle's sound profile (GroundVehicleSounds), or null
      * @param gun    "tank" or "artillery" for a shell gun (ImportedShellGunEntity), else empty
      * @param turretBone the bone the turret's yaw turns, empty for none
      * @param barrelBone the bone the gun's elevation turns, empty for none
      */
-    public record Spec(String id, float width, float height, String family, String gun, String turretBone,
+    public record Spec(String id, float width, float height, boolean heliGunLoop, @Nullable GroundVehicleSounds groundSounds,
+                       String gun, String turretBone,
                        String barrelBone, float barrelSign, float minElevation, float maxElevation, List<Spin> spins) {
         public boolean shellGun() {
             return !this.gun.isEmpty();
@@ -33,58 +36,58 @@ public final class ImportedVehicles {
     private static final Map<String, Spec> SPECS = new LinkedHashMap<>();
 
     static {
-        add(new Spec("ah64", 3.0F, 5.0F, "mi28", "", "bone", "bone12", 1.0F, -40.0F, 10.0F, List.of(new Spin("propeller", 'y', 1.0F, false), new Spin("bone8", 'x', 1.0F, false))));
-        add(new Spec("ka52", 3.0F, 5.0F, "mi28", "", "", "", 1.0F, -40.0F, 10.0F, List.of(new Spin("propeller", 'y', -1.0F, false), new Spin("propeller2", 'y', 1.0F, false))));
-        add(new Spec("rah66", 3.0F, 5.0F, "ah6", "", "bone2", "bone8", 1.0F, -40.0F, 10.0F, List.of(new Spin("bone4", 'y', 1.0F, false), new Spin("bone5", 'x', 1.0F, false))));
-        add(new Spec("uh60", 3.0F, 4.6F, "mi28", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("VINT", 'y', 1.0F, false), new Spin("VINT2", 'x', 1.0F, false))));
-        add(new Spec("mh60m", 3.0F, 4.6F, "mi28", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("VINT", 'y', 1.0F, false), new Spin("VINT2", 'x', 1.0F, false))));
-        add(new Spec("v22", 3.0F, 5.0F, "ch47", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("bone10", 'y', 1.0F, false), new Spin("bone2", 'y', -1.0F, false))));
-        add(new Spec("f22", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f35a", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f35b", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f39e", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f4", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f14", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f15", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f16", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f18", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f2", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("f117", 3.2F, 4.4F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("yf23", 3.2F, 4.8F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("x47b", 3.2F, 4.8F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("eurofighter", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("j20", 3.2F, 4.7F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("mig29", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("su25", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("su27", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("su33", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("su34", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("su57", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("b2", 3.2F, 4.8F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("b52", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("c130", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("RPropeller1", 'z', 1.0F, true), new Spin("LPropeller2", 'z', 1.0F, true), new Spin("RPropeller2", 'z', -1.0F, true), new Spin("LPropeller1", 'z', -1.0F, true))));
-        add(new Spec("ac130", 3.2F, 5.0F, "a10", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("move_prop1", 'z', 1.0F, true), new Spin("move_prop2", 'z', 1.0F, true), new Spin("move_prop3", 'z', 1.0F, true), new Spin("move_prop4", 'z', 1.0F, true))));
-        add(new Spec("mq9", 3.0F, 4.8F, "tom6", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("prop", 'z', 1.0F, true))));
-        add(new Spec("ju87", 3.0F, 3.4F, "tom6", "", "", "", 1.0F, -20.0F, 60.0F, List.of(new Spin("move_propeller", 'z', 1.0F, true))));
-        add(new Spec("kv16", 1.7F, 1.2F, "tom6", "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("move_propeller", 'z', 1.0F, true))));
-        add(new Spec("m1a2", 3.8F, 2.9F, "yx100", "tank", "turret", "barrel", 1.0F, -9.0F, 20.0F, List.of()));
-        add(new Spec("t90a", 3.8F, 2.8F, "yx100", "tank", "turret", "barrel", 1.0F, -5.0F, 20.0F, List.of()));
-        add(new Spec("ztz99a", 3.8F, 3.1F, "yx100", "tank", "turret", "barrel", 1.0F, -5.0F, 20.0F, List.of()));
-        add(new Spec("kv2", 3.8F, 3.2F, "yx100", "tank", "turret", "barrel", 1.0F, -10.0F, 30.0F, List.of()));
-        add(new Spec("tos1", 3.8F, 2.4F, "yx100", "", "Turret", "guns", 1.0F, -10.0F, 30.0F, List.of()));
-        add(new Spec("bradley", 3.5F, 3.1F, "bmp2", "", "turret", "barrel", 1.0F, -10.0F, 60.0F, List.of()));
-        add(new Spec("gepard", 2.9F, 3.1F, "bmp2", "", "turret", "barrel", 1.0F, -15.0F, 32.5F, List.of()));
-        add(new Spec("lav_ad", 3.0F, 3.9F, "lav150", "", "turret", "barrel", 1.0F, -8.0F, 60.0F, List.of()));
-        add(new Spec("pantsir", 2.9F, 4.7F, "lav150", "", "BASNIA", "GUN", -1.0F, -15.0F, 45.0F, List.of()));
-        add(new Spec("sapsan", 2.7F, 3.5F, "lav150", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("fh77", 3.0F, 4.5F, "lav150", "artillery", "turret", "barrel", 1.0F, 0.0F, 55.0F, List.of()));
-        add(new Spec("wheelchair", 2.7F, 3.5F, "lav150", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("annihilator", 7.2F, 4.2F, "bl132", "artillery", "turret", "barrel", 1.0F, -5.0F, 45.0F, List.of()));
-        add(new Spec("rubber_boat", 3.1F, 2.6F, "speedboat", "", "", "", 1.0F, -25.0F, 50.0F, List.of()));
-        add(new Spec("tiny_speedboat", 1.5F, 0.9F, "speedboat", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("zumwalt", 4.0F, 5.0F, "speedboat", "", "", "", 1.0F, -25.0F, 50.0F, List.of()));
-        add(new Spec("air_sheep", 3.4F, 5.0F, "air_sheep", "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
-        add(new Spec("happy_ghast", 3.5F, 4.0F, "happy_ghast", "", "turret", "barrel", 1.0F, -80.0F, 80.0F, List.of()));
+        add(new Spec("ah64", 3.0F, 5.0F, false, null, "", "bone", "bone12", 1.0F, -40.0F, 10.0F, List.of(new Spin("propeller", 'y', 1.0F, false), new Spin("bone8", 'x', 1.0F, false))));
+        add(new Spec("ka52", 3.0F, 5.0F, false, null, "", "", "", 1.0F, -40.0F, 10.0F, List.of(new Spin("propeller", 'y', -1.0F, false), new Spin("propeller2", 'y', 1.0F, false))));
+        add(new Spec("rah66", 3.0F, 5.0F, true, null, "", "bone2", "bone8", 1.0F, -40.0F, 10.0F, List.of(new Spin("bone4", 'y', 1.0F, false), new Spin("bone5", 'x', 1.0F, false))));
+        add(new Spec("uh60", 3.0F, 4.6F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("VINT", 'y', 1.0F, false), new Spin("VINT2", 'x', 1.0F, false))));
+        add(new Spec("mh60m", 3.0F, 4.6F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("VINT", 'y', 1.0F, false), new Spin("VINT2", 'x', 1.0F, false))));
+        add(new Spec("v22", 3.0F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("bone10", 'y', 1.0F, false), new Spin("bone2", 'y', -1.0F, false))));
+        add(new Spec("f22", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f35a", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f35b", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f39e", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f4", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f14", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f15", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f16", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f18", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f2", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("f117", 3.2F, 4.4F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("yf23", 3.2F, 4.8F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("x47b", 3.2F, 4.8F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("eurofighter", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("j20", 3.2F, 4.7F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("mig29", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("su25", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("su27", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("su33", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("su34", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("su57", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("b2", 3.2F, 4.8F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("b52", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("c130", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("RPropeller1", 'z', 1.0F, true), new Spin("LPropeller2", 'z', 1.0F, true), new Spin("RPropeller2", 'z', -1.0F, true), new Spin("LPropeller1", 'z', -1.0F, true))));
+        add(new Spec("ac130", 3.2F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("move_prop1", 'z', 1.0F, true), new Spin("move_prop2", 'z', 1.0F, true), new Spin("move_prop3", 'z', 1.0F, true), new Spin("move_prop4", 'z', 1.0F, true))));
+        add(new Spec("mq9", 3.0F, 4.8F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("prop", 'z', 1.0F, true))));
+        add(new Spec("ju87", 3.0F, 3.4F, false, null, "", "", "", 1.0F, -20.0F, 60.0F, List.of(new Spin("move_propeller", 'z', 1.0F, true))));
+        add(new Spec("kv16", 1.7F, 1.2F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of(new Spin("move_propeller", 'z', 1.0F, true))));
+        add(new Spec("m1a2", 3.8F, 2.9F, false, new GroundVehicleSounds(1.2F, 2.0F, true, true, 80), "tank", "turret", "barrel", 1.0F, -9.0F, 20.0F, List.of()));
+        add(new Spec("t90a", 3.8F, 2.8F, false, new GroundVehicleSounds(1.2F, 2.0F, true, true, 80), "tank", "turret", "barrel", 1.0F, -5.0F, 20.0F, List.of()));
+        add(new Spec("ztz99a", 3.8F, 3.1F, false, new GroundVehicleSounds(1.2F, 2.0F, true, true, 80), "tank", "turret", "barrel", 1.0F, -5.0F, 20.0F, List.of()));
+        add(new Spec("kv2", 3.8F, 3.2F, false, new GroundVehicleSounds(1.2F, 2.0F, true, true, 80), "tank", "turret", "barrel", 1.0F, -10.0F, 30.0F, List.of()));
+        add(new Spec("tos1", 3.8F, 2.4F, false, new GroundVehicleSounds(1.2F, 2.0F, true, true, 80), "", "Turret", "guns", 1.0F, -10.0F, 30.0F, List.of()));
+        add(new Spec("bradley", 3.5F, 3.1F, false, new GroundVehicleSounds(1.0F, 1.7F, true, true, 60), "", "turret", "barrel", 1.0F, -10.0F, 60.0F, List.of()));
+        add(new Spec("gepard", 2.9F, 3.1F, false, new GroundVehicleSounds(1.0F, 1.7F, true, true, 60), "", "turret", "barrel", 1.0F, -15.0F, 32.5F, List.of()));
+        add(new Spec("lav_ad", 3.0F, 3.9F, false, new GroundVehicleSounds(0.9F, 1.6F, false, true, 40, 5, 4), "", "turret", "barrel", 1.0F, -8.0F, 60.0F, List.of()));
+        add(new Spec("pantsir", 2.9F, 4.7F, false, new GroundVehicleSounds(0.9F, 1.6F, false, true, 40, 5, 4), "", "BASNIA", "GUN", -1.0F, -15.0F, 45.0F, List.of()));
+        add(new Spec("sapsan", 2.7F, 3.5F, false, new GroundVehicleSounds(0.8F, 1.4F, false, true, 22), "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("fh77", 3.0F, 4.5F, false, new GroundVehicleSounds(0.8F, 1.4F, false, true, 22), "artillery", "turret", "barrel", 1.0F, 0.0F, 55.0F, List.of()));
+        add(new Spec("wheelchair", 2.7F, 3.5F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("annihilator", 7.2F, 4.2F, false, null, "artillery", "turret", "barrel", 1.0F, -5.0F, 45.0F, List.of()));
+        add(new Spec("rubber_boat", 3.1F, 2.6F, false, new GroundVehicleSounds(0.9F, 1.7F, false, false, 12), "", "", "", 1.0F, -25.0F, 50.0F, List.of()));
+        add(new Spec("tiny_speedboat", 1.5F, 0.9F, false, new GroundVehicleSounds(0.9F, 1.7F, false, false, 12), "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("zumwalt", 4.0F, 5.0F, false, new GroundVehicleSounds(0.9F, 1.7F, false, false, 12), "", "", "", 1.0F, -25.0F, 50.0F, List.of()));
+        add(new Spec("air_sheep", 3.4F, 5.0F, false, null, "", "", "", 1.0F, -8.0F, 20.0F, List.of()));
+        add(new Spec("happy_ghast", 3.5F, 4.0F, false, null, "", "turret", "barrel", 1.0F, -80.0F, 80.0F, List.of()));
     }
 
     private ImportedVehicles() {}
@@ -106,9 +109,16 @@ public final class ImportedVehicles {
         return SPECS.containsKey(id);
     }
 
-    /** The vehicle whose sounds this one uses: an imported vehicle's family, else the vehicle itself. */
-    public static String family(String id) {
+    /** Whether an imported helicopter's gun plays its own copy of the AH-6's loop. */
+    public static boolean heliGunLoop(String id) {
         Spec spec = SPECS.get(id);
-        return spec == null ? id : spec.family();
+        return spec != null && spec.heliGunLoop();
+    }
+
+    /** An imported vehicle's own sound profile, or null (not imported, or not heard as a ground vehicle). */
+    @Nullable
+    public static GroundVehicleSounds groundSounds(String id) {
+        Spec spec = SPECS.get(id);
+        return spec == null ? null : spec.groundSounds();
     }
 }

@@ -27,25 +27,11 @@ MAX_TEXTURE = 2048
 
 # ---- Stats per kind --------------------------------------------------------------------------------------------
 
-# [max_forward_speed, stall_speed, rotate_speed, max_dive_speed, acceleration]
-JET_SPEEDS = {
-    "fighter": [3.6, 1.2, 1.45, 4.2, 0.016],
-    "attack": [3.0, 1.0, 1.25, 3.6, 0.013],
-    "bomber": [2.9, 1.15, 1.35, 3.4, 0.009],
-    "transport": [2.4, 0.9, 1.1, 3.0, 0.010],
-    "drone": [2.0, 0.7, 0.9, 2.6, 0.016],
-    "warbird": [2.6, 0.85, 1.05, 3.2, 0.020],
-}
-# SBW health to jeg health, by kind (the mi28 is 110 against SBW's 350-ish attack helicopters).
-HEALTH_SCALE = {"heli": 0.32, "jet": 0.7, "prop": 0.7, "tank": 1.2, "apc": 1.0, "wheel": 1.0, "boat": 1.0,
-                "gun": 0.5, "airship": 1.0}
 # Entity box width caps: a jet's box is its fuselage, never its wingspan.
 WIDTH_CAP = {"heli": 3.0, "jet": 3.2, "prop": 3.0, "tank": 3.8, "apc": 3.5, "wheel": 3.0, "boat": 4.0, "gun": 7.2,
              "airship": 3.5}
-MASS = {"wheelchair": 0.3, "tiny_speedboat": 0.8, "rubber_boat": 1.0, "zumwalt": 60.0, "air_sheep": 0.3,
-        "happy_ghast": 4.0, "rah66": 1.4, "uh60": 7.0, "mh60m": 7.0, "v22": 15.0, "ah64": 8.0, "ka52": 8.6}
-SPEED_OVERRIDE = {"wheelchair": 0.45, "tiny_speedboat": 0.7, "rubber_boat": 0.75, "zumwalt": 0.6,
-                  "air_sheep": 0.3, "happy_ghast": 0.32, "annihilator": 0.0}
+# The attack jets carry the A-10's GAU-8; the fighters a 20 mm rotary cannon.
+ATTACK_JETS = {"f117", "x47b", "su25", "su34"}
 RECIPES = {
     "heli": [("minecraft:iron_ingot", 40), ("minecraft:copper_ingot", 24), ("minecraft:redstone", 16), ("minecraft:feather", 16)],
     "jet": [("minecraft:iron_ingot", 64), ("minecraft:iron_block", 4), ("minecraft:copper_ingot", 24), ("minecraft:redstone", 24), ("minecraft:feather", 24)],
@@ -232,7 +218,7 @@ def classify(name, w, v):
             return ("vehicle_20mm_cannon", "small_shell")
         if kind in ("jet", "prop"):
             # The A-10's GAU-8 for the attack jets; the fighters' 20 mm rotary cannon.
-            return ("vehicle_gau8_cannon", "rifle_ammo") if v.get("speed") == "attack" else ("vehicle_20mm_cannon", "small_shell")
+            return ("vehicle_gau8_cannon", "rifle_ammo") if vid in ATTACK_JETS else ("vehicle_20mm_cannon", "small_shell")
         if kind in ("heli", "airship"):
             return ("vehicle_20mm_cannon", "small_shell")
         if vid in AA_VEHICLES:
@@ -335,7 +321,7 @@ def strike_points(boxes):
             [0.0, mid_y, r(lo[2] + 0.3, 2), 2]]
 
 
-def build_data(v, src, templates):
+def build_data(v, src, templates, handling):
     kind = v["kind"]
     data = json.loads(json.dumps(templates[v["template"]]))
     for k in list(data):
@@ -343,9 +329,7 @@ def build_data(v, src, templates):
             del data[k]
     frames = Frames(src)
     data["entity_type"] = "jeg:" + v["id"]
-    data["max_health"] = r(min(1000.0, max(20.0, float(src.get("MaxHealth", 200)) * HEALTH_SCALE[kind])), 1)
-    if v["id"] in MASS:
-        data["mass"] = MASS[v["id"]]
+    data["max_health"] = r(min(1000.0, max(20.0, float(src.get("MaxHealth", 200)) * handling["kinds"][kind]["health_scale"])), 1)
     seats = convert_seats(src, frames, kind)
     data["seats"] = seats
     data["obb"] = convert_obb(src, frames) or data.get("obb", [])
@@ -359,25 +343,20 @@ def build_data(v, src, templates):
     data["dismount"] = d if d else {"x": r(hi[0] + 1.0, 2), "y": 0.1, "z": 0.0}
     engine = data["engine"]
     if kind in ("jet", "prop"):
-        speed = JET_SPEEDS[v.get("speed", "fighter")]
-        engine.update({"max_forward_speed": speed[0], "stall_speed": speed[1], "rotate_speed": speed[2],
-                       "max_dive_speed": speed[3], "acceleration": speed[4]})
         aircraft = dict(data.get("aircraft", {}))
         aircraft.pop("wing_camera", None)
-        if v.get("speed") == "transport":
-            aircraft["thrust_lapse"] = 0.3
+        if v["template"] == "a10" and handling["vehicles"].get(v["id"], {}).get("real", {}).get("speed_kmh", 9999) < 700:
+            aircraft["thrust_lapse"] = 0.3  # the propeller transports lose thrust with speed
         aircraft["strike_points"] = strike_points(data["obb"])
         data["aircraft"] = aircraft
         for s in seats:
             zc = s.get("zoom_camera")
             if s["driver"] and zc and not zc.get("use_aircraft_camera"):
                 zc.update({"use_aircraft_camera": True, "aircraft_x": 0.0, "aircraft_y": r(hi[1] + 2.5, 2), "aircraft_z": r(-(length * 1.1 + 6.0), 2)})
-    if kind in ("heli", "airship") and v["family"] in ("ah6", "mi28", "ch47"):
-        engine["engine_start_sound"] = "jeg:vehicle.%s.startup" % v["family"]
-    elif kind == "airship":
-        engine.pop("engine_start_sound", None)
-    if v["id"] in SPEED_OVERRIDE:
-        engine["max_forward_speed"] = SPEED_OVERRIDE[v["id"]]
+    # Its own copy of the start-up recording, when the vehicles it copies sounds from have one.
+    engine.pop("engine_start_sound", None)
+    if kind in ("heli", "airship") and any(f in ("ah6", "mi28", "ch47") for f in v["sounds_from"]):
+        engine["engine_start_sound"] = "jeg:vehicle.%s.startup" % v["id"]
     # The turret: SBW's turret and barrel positions; a helicopter's body pivot height.
     pivot = float(src.get("RotateOffsetHeight", 0.0)) if kind in ("heli", "airship", "jet", "prop") else 0.0
     turret = {k: val for k, val in data.get("turret", {}).items() if k in ("traverse_rate", "elevation_rate", "guided_uses_turret", "fallback_seat")}
@@ -405,7 +384,67 @@ def build_data(v, src, templates):
     armor = data.get("armor", {})
     if "parts" in armor:
         armor["parts"] = {k: val for k, val in armor["parts"].items() if k in parts}
-    return data, hi, lo
+    report = tune(v, src, data, handling)
+    return data, hi, lo, report
+
+
+def get_path(data, path):
+    node = data
+    for part in path.split(".")[:-1]:
+        node = node.setdefault(part, {})
+    return node, path.split(".")[-1]
+
+
+def tune(v, src, data, handling):
+    """handling.json applied to the template's copy: real figures, the source's own tuning, limits, your changes."""
+    kind = handling["kinds"][v["kind"]]
+    template = handling["templates"].get(v["template"], {})
+    mine = handling["vehicles"].get(v["id"], {})
+    real, ref = mine.get("real", {}), template.get("real", {})
+    ratios = {}
+    for key, name in (("speed_kmh", "speed"), ("mass_t", "mass")):
+        if real.get(key) and ref.get(key):
+            ratios[name] = float(real[key]) / float(ref[key])
+    notes = []
+    for path, (by, exponent) in kind["scale"].items():
+        node, key = get_path(data, path)
+        if by in ratios and key in node:
+            factor = ratios[by] ** exponent
+            node[key] = node[key] * factor
+            notes.append("%s x%.2f (%s)" % (path, factor, by))
+    if real.get("mass_t"):
+        data["mass"] = float(real["mass_t"])
+    info = src.get("EngineInfo") or {}
+    # Calibrate against the SBW block the source copied ('upstream_ref'), by default its template's.
+    calibration = handling["templates"].get(mine.get("upstream_ref", v["template"]), {}).get("upstream", {})
+    lo_clamp, hi_clamp = handling["upstream_clamp"]
+    for sbw_key, path in kind["upstream"].items():
+        a, b = info.get(sbw_key), calibration.get(sbw_key)
+        node, key = get_path(data, path)
+        if a and b and key in node:
+            factor = min(hi_clamp, max(lo_clamp, float(a) / float(b)))
+            if abs(factor - 1.0) > 1e-6:
+                node[key] = node[key] * factor
+                notes.append("%s x%.2f (upstream %s)" % (path, factor, sbw_key))
+    for path, (low, high) in kind["limits"].items():
+        node, key = get_path(data, path)
+        if key in node:
+            node[key] = min(high, max(low, node[key]))
+    for path, factor in mine.get("multipliers", {}).items():
+        node, key = get_path(data, path)
+        node[key] = node[key] * factor
+        notes.append("%s x%s (yours)" % (path, factor))
+    for path, value in mine.get("set", {}).items():
+        node, key = get_path(data, path)
+        node[key] = value
+        notes.append("%s = %s (yours)" % (path, value))
+    engine = data["engine"]
+    for key, value in list(engine.items()):
+        if isinstance(value, float):
+            engine[key] = r(value, 4)
+    data["mass"] = r(data["mass"], 2)
+    data["max_health"] = r(min(1000.0, data["max_health"]), 1)
+    return notes
 
 
 def entity_size(v, boxes):
@@ -455,13 +494,55 @@ def java_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+GROUND_PROFILES = {}
+
+
+def load_ground_profiles():
+    """GroundVehicleSounds' profiles, read from its source so each copy starts with the same numbers."""
+    text = (REPO / "src/main/java/ttv/migami/jeg/vehicle/util/GroundVehicleSounds.java").read_text(encoding="utf-8")
+    named = dict(re.findall(r"GroundVehicleSounds (\w+) = new GroundVehicleSounds\(([^)]*)\)", text))
+    for vid, args in re.findall(r'Map\.entry\("(\w+)", new GroundVehicleSounds\(([^)]*)\)\)', text):
+        GROUND_PROFILES[vid] = args
+    for vid, name in re.findall(r'Map\.entry\("(\w+)", ([A-Z_0-9]+)\)', text):
+        GROUND_PROFILES[vid] = named[name]
+
+
+def ground_profile_java(v):
+    for source in v["sounds_from"]:
+        if source in GROUND_PROFILES:
+            return "new GroundVehicleSounds(%s)" % GROUND_PROFILES[source]
+    return "null"
+
+
+def copy_sounds(manifest):
+    """Each import's own sound events (vehicle.<id>.*): copies of its sources' entries, the same recordings."""
+    path = ASSETS / "sounds.json"
+    sounds = json.loads(path.read_text(encoding="utf-8"))
+    imported = {v["id"] for v in manifest}
+    for key in [k for k in sounds if k.split(".")[1:2] and k.split(".")[0] == "vehicle" and k.split(".")[1] in imported]:
+        del sounds[key]
+    copied = {}
+    for v in manifest:
+        for source in v["sounds_from"]:
+            prefix = "vehicle.%s." % source
+            for key, entry in list(sounds.items()):
+                if key.startswith(prefix):
+                    own = "vehicle.%s.%s" % (v["id"], key[len(prefix):])
+                    if own not in sounds:
+                        sounds[own] = json.loads(json.dumps(entry))
+                        copied[v["id"]] = copied.get(v["id"], 0) + 1
+    path.write_text(json.dumps(sounds, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return copied
+
+
 def write_java(rows):
     lines = []
     for v, (w, h) in rows:
         spins = ", ".join("new Spin(%s, '%s', %sF, %s)" % (java_str(b), a, float(sign), "true" if drv == "fan" else "false")
                           for b, a, sign, drv in v.get("spin", []))
-        lines.append("        add(new Spec(%s, %sF, %sF, %s, %s, %s, %s, %sF, %sF, %sF, List.of(%s)));" % (
-            java_str(v["id"]), w, h, java_str(v["family"]), java_str(v.get("gun", "")),
+        lines.append("        add(new Spec(%s, %sF, %sF, %s, %s, %s, %s, %s, %sF, %sF, %sF, List.of(%s)));" % (
+            java_str(v["id"]), w, h, "true" if v["sounds_from"][:1] == ["ah6"] else "false",
+            ground_profile_java(v), java_str(v.get("gun", "")),
             java_str(v.get("turret", "")), java_str(v.get("barrel", "")), float(v.get("barrel_sign", 1)),
             float(v.get("min_elev", -8.0)), float(v.get("max_elev", 20.0)), spins))
     body = "\n".join(lines)
@@ -476,6 +557,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
+import ttv.migami.jeg.vehicle.util.GroundVehicleSounds;
 
 /**
  * The vehicles brought across in bulk from AshVehicle and Superb Warfare (design/vehicle-import/README.md).
@@ -489,12 +571,14 @@ public final class ImportedVehicles {
     public record Spin(String bone, char axis, float sign, boolean fan) {}
 
     /**
-     * @param family the jeg vehicle whose sounds this one borrows
+     * @param heliGunLoop  its helicopter gun plays its own copy of the AH-6's loop (vehicle.<id>.cannon_fire)
+     * @param groundSounds its own copy of a ground vehicle's sound profile (GroundVehicleSounds), or null
      * @param gun    "tank" or "artillery" for a shell gun (ImportedShellGunEntity), else empty
      * @param turretBone the bone the turret's yaw turns, empty for none
      * @param barrelBone the bone the gun's elevation turns, empty for none
      */
-    public record Spec(String id, float width, float height, String family, String gun, String turretBone,
+    public record Spec(String id, float width, float height, boolean heliGunLoop, @Nullable GroundVehicleSounds groundSounds,
+                       String gun, String turretBone,
                        String barrelBone, float barrelSign, float minElevation, float maxElevation, List<Spin> spins) {
         public boolean shellGun() {
             return !this.gun.isEmpty();
@@ -526,10 +610,17 @@ public final class ImportedVehicles {
         return SPECS.containsKey(id);
     }
 
-    /** The vehicle whose sounds this one uses: an imported vehicle's family, else the vehicle itself. */
-    public static String family(String id) {
+    /** Whether an imported helicopter's gun plays its own copy of the AH-6's loop. */
+    public static boolean heliGunLoop(String id) {
         Spec spec = SPECS.get(id);
-        return spec == null ? id : spec.family();
+        return spec != null && spec.heliGunLoop();
+    }
+
+    /** An imported vehicle's own sound profile, or null (not imported, or not heard as a ground vehicle). */
+    @Nullable
+    public static GroundVehicleSounds groundSounds(String id) {
+        Spec spec = SPECS.get(id);
+        return spec == null ? null : spec.groundSounds();
     }
 }
 """
@@ -542,6 +633,9 @@ def main():
     ap.add_argument("--only", nargs="*", help="convert only these ids")
     args = ap.parse_args()
     manifest = json.loads((HERE / "vehicles.json").read_text(encoding="utf-8"))["vehicles"]
+    handling = json.loads((HERE / "handling.json").read_text(encoding="utf-8"))
+    load_ground_profiles()
+    reports = {}
     templates = {}
     for v in manifest:
         t = v["template"]
@@ -575,7 +669,7 @@ def main():
             copy_texture(tex, ASSETS / "textures/entity/vehicle" / (vid + ".png"))
             if glow is not None and glow.exists():
                 copy_texture(glow, ASSETS / "textures/entity/vehicle" / (vid + "_glow.png"))
-            data, hi, lo = build_data(v, src, templates)
+            data, hi, lo, reports[vid] = build_data(v, src, templates, handling)
             write_json(DATA / "vehicles" / (vid + ".json"), data)
             recipe = SMALL_RECIPES.get(vid, RECIPES[v["kind"]])
             write_json(DATA / "vehicle_assembly" / (vid + ".json"), {
@@ -589,6 +683,8 @@ def main():
         lang["vehicle.jeg." + vid + ".short"] = v["short"]
         lang["hud.jeg." + vid + ".title"] = v["short"]
     write_java(rows)
+    copied = copy_sounds(manifest)
+    write_report(manifest, reports, copied)
     # Lang: merge into en_us.json, keeping its order and adding ours at the end.
     lang_path = ASSETS / "lang/en_us.json"
     existing = json.loads(lang_path.read_text(encoding="utf-8"))
@@ -607,6 +703,21 @@ def main():
     for p in problems:
         print("WARNING", p, file=sys.stderr)
     print("converted %d vehicles" % len(rows))
+
+
+def write_report(manifest, reports, copied):
+    lines = ["# Handling report", "", "Written by convert.py from handling.json: the values each vehicle got, and why.",
+             "", "| vehicle | template | mass | health | top speed | sounds | what changed it |",
+             "|---|---|---|---|---|---|---|"]
+    for v in manifest:
+        path = DATA / "vehicles" / (v["id"] + ".json")
+        d = json.loads(path.read_text(encoding="utf-8"))
+        e = d["engine"]
+        speed = e.get("player_max_speed", e.get("max_forward_speed"))
+        sounds = "%d from %s" % (copied.get(v["id"], 0), "+".join(v["sounds_from"])) if v["sounds_from"] else "silent"
+        lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (v["id"], v["template"], d["mass"], d["max_health"],
+                                                         speed, sounds, "; ".join(reports.get(v["id"], [])) or "-"))
+    (HERE / "handling_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
