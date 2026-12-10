@@ -3,6 +3,7 @@ package ttv.migami.jeg.vehicle.client.audio;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.Nullable;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -19,9 +20,9 @@ import ttv.migami.jeg.vehicle.radio.VehicleRadioManager;
  * <ul>
  *     <li>All blocking Windows COM audio routing and teardown runs on a single sequential background executor
  *     ({@code jeg-spotify-lifecycle}) so starting, stopping, or leaving a world never stalls the game main thread.</li>
- *     <li>Routes {@code Spotify.exe} to a silent virtual/digital Windows output device via {@link SpotifyAudioRouter}
- *     so you hear your music exclusively through Minecraft's 3D vehicle radio (pilot headset, PA horn, wall
- *     occlusion, Chinook cargo bay, Doppler) with zero double audio.</li>
+ *     <li>Verifies (read-only) via {@link SpotifyAudioRouter} whether all active {@code Spotify.exe} render
+ *     sessions are user-routed to a silent non-default virtual cable distinct from Minecraft's output before
+ *     enabling local 3D vehicle radio playback; never alters Windows per-app audio settings or pauses Spotify on stop.</li>
  *     <li>Captures Spotify's unmuted audio via {@link SpotifyWasapiCapture} (WASAPI Process Loopback) and queries
  *     track info / sends Play-Pause-Skip via {@link SpotifyMediaBridge} (pure-FFM WinRT GSMTC, zero PowerShell).</li>
  *     <li>Checks exact broadcaster UUID ownership on server state updates so two players never fight over a vehicle.</li>
@@ -29,16 +30,17 @@ import ttv.migami.jeg.vehicle.radio.VehicleRadioManager;
  */
 public final class SpotifyClientStreamer {
     private static final int HEARTBEAT_INTERVAL_TICKS = 15;
-    private static final int ROUTE_REFRESH_TICKS = 40;
+    private static final int ROUTE_REFRESH_TICKS = 20;
     private static final long NOTICE_DURATION_MS = 5_000L;
     private static final long STATE_TAKEOVER_GRACE_MS = 1_500L;
 
-    /** Sequential background worker for Windows audio routing & handle teardown (never blocks render/tick thread). */
+    /** Sequential background worker for read-only Windows audio verification & handle teardown (never blocks render/tick thread). */
     private static final ExecutorService LIFECYCLE = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "jeg-spotify-lifecycle");
         t.setDaemon(true);
         return t;
     });
+    private static final AtomicBoolean ISOLATION_CHECK_IN_FLIGHT = new AtomicBoolean(false);
 
     private static volatile int activeVehicleId = -1;
     private static volatile int generation = 1;
@@ -141,14 +143,12 @@ public final class SpotifyClientStreamer {
         // Immediately clear any prior local RadioSound on this vehicle so zero double audio occurs.
         VehicleRadioAudio.stopLocalPlayback(vehicleId);
 
-        // Isolate Spotify.exe onto a silent virtual/digital sink off the main thread; once isolated, flip on local 3D audio.
+        // Verify read-only whether Spotify.exe is already user-routed to a silent virtual cable distinct from Minecraft.
         LIFECYCLE.execute(() -> {
             if (generation != myGen || activeVehicleId != vehicleId) return;
             boolean isolated = SpotifyAudioRouter.isolateSpotifyOutput();
             if (generation != myGen || activeVehicleId != vehicleId) {
-                if (isolated) {
-                    SpotifyAudioRouter.restoreSpotifyOutput();
-                }
+                SpotifyAudioRouter.restoreSpotifyOutput();
                 return;
             }
             inGameAudioActive = isolated;
@@ -165,7 +165,7 @@ public final class SpotifyClientStreamer {
 
     /**
      * Stops live Spotify app streaming immediately without blocking the Minecraft main thread.
-     * COM handle teardown and Windows audio-output restoration run sequentially on {@link #LIFECYCLE}.
+     * Never pauses Spotify or modifies Windows audio routing; COM handle teardown runs sequentially on {@link #LIFECYCLE}.
      */
     public static synchronized void stop(boolean notifyServer) {
         int prevId = activeVehicleId;
@@ -174,7 +174,6 @@ public final class SpotifyClientStreamer {
         activeVehicleId = -1;
         lastKnownVehiclePos = null;
         boolean wasIsolated = inGameAudioActive || SpotifyAudioRouter.isSpotifyIsolated();
-        boolean wasFlowing = capture != null && capture.isAudioFlowing();
         inGameAudioActive = false;
         smoothedSignal = 0.0F;
 
@@ -184,7 +183,8 @@ public final class SpotifyClientStreamer {
         mediaBridge = null;
 
         if (oldCapture != null) oldCapture.requestStop();
-        if (oldBridge != null && !wasIsolated) oldBridge.requestStop();
+        if (oldBridge != null) oldBridge.requestStop();
+        SpotifyAudioRouter.restoreSpotifyOutput();
 
         if (prevId >= 0) {
             VehicleRadioAudio.stopLocalPlayback(prevId);
@@ -196,20 +196,7 @@ public final class SpotifyClientStreamer {
         if (oldCapture != null || oldBridge != null || wasIsolated) {
             LIFECYCLE.execute(() -> {
                 if (oldCapture != null) oldCapture.close();
-                if (wasIsolated && oldBridge != null) {
-                    // Pause Spotify BEFORE restoring its Windows audio endpoint so walking out of range
-                    // or stopping the vehicle radio never starts blaring music on local desktop speakers.
-                    boolean wasPlaying = oldBridge.pauseAndClose() || wasFlowing;
-                    if (wasPlaying) {
-                        try {
-                            Thread.sleep(180L);
-                        } catch (InterruptedException ignored) {
-                            Thread.currentThread().interrupt();
-                        }
-                    }
-                } else if (oldBridge != null) {
-                    oldBridge.close();
-                }
+                if (oldBridge != null) oldBridge.close();
                 SpotifyAudioRouter.restoreSpotifyOutput();
             });
         }
@@ -244,6 +231,11 @@ public final class SpotifyClientStreamer {
     /** Friendly name of the silent sink isolating Spotify, or empty string. */
     public static String isolatedSinkName() {
         return SpotifyAudioRouter.activeSinkName();
+    }
+
+    /** Most recent read-only Core Audio isolation evaluation. */
+    public static SpotifyAudioRouter.IsolationDecision isolationDecision() {
+        return SpotifyAudioRouter.lastDecision();
     }
 
     /** Live smoothed signal level (0..1) from {@code Spotify.exe} for the radio UI level meter. */
@@ -333,14 +325,28 @@ public final class SpotifyClientStreamer {
             return;
         }
 
-        if (inGameAudioActive) {
-            ticksSinceRouteRefresh++;
-            if (ticksSinceRouteRefresh >= ROUTE_REFRESH_TICKS) {
-                ticksSinceRouteRefresh = 0;
-                LIFECYCLE.execute(SpotifyAudioRouter::refreshNewSpotifyProcesses);
+        ticksSinceRouteRefresh++;
+        if (ticksSinceRouteRefresh >= ROUTE_REFRESH_TICKS) {
+            ticksSinceRouteRefresh = 0;
+            if (ISOLATION_CHECK_IN_FLIGHT.compareAndSet(false, true)) {
+                final int myGen = generation;
+                LIFECYCLE.execute(() -> {
+                    try {
+                        if (generation != myGen || activeVehicleId != vid) return;
+                        boolean isolated = SpotifyAudioRouter.refreshSpotifyIsolation();
+                        if (generation != myGen || activeVehicleId != vid) {
+                            SpotifyAudioRouter.restoreSpotifyOutput();
+                            return;
+                        }
+                        inGameAudioActive = isolated;
+                    } finally {
+                        ISOLATION_CHECK_IN_FLIGHT.set(false);
+                    }
+                });
             }
-        } else {
-            // Fallback while isolating or when no silent virtual sink exists: keep local Minecraft radio muted.
+        }
+        if (!inGameAudioActive) {
+            // Keep local Minecraft radio muted whenever Spotify is not verified isolated on a silent cable.
             VehicleRadioAudio.stopLocalPlayback(vid);
         }
 

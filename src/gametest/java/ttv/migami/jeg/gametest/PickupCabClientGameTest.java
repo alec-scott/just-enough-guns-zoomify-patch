@@ -10,6 +10,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ttv.migami.jeg.client.KeyBindings;
+import ttv.migami.jeg.vehicle.client.render.PickupRenderer;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
@@ -87,6 +89,105 @@ public class PickupCabClientGameTest implements FabricClientGameTest {
             LOGGER.info("[pickup-cab] the zombie gunner's feet {} above the hull (bed floor {})", String.format("%.2f", feet),
                     String.format("%.2f", BED_FLOOR));
             check(Math.abs(feet - BED_FLOOR) < 0.05D, "a mob in the bed must stand on its floor, feet at " + feet);
+
+            // Internal seat changes on a Technical must NEVER trigger cab door open events (neither left nor right),
+            // whereas real boarding into and dismounting from cab seats still triggers the matching side's door.
+            server.runCommand("summon jeg:pickup_tow 8.5 -60 0.5 {Rotation:[0f,0f],Tags:[\"door_seat_test\"]}");
+            context.waitTicks(10);
+            int towId = server.computeOnServer(s -> {
+                for (Entity entity : s.overworld().getAllEntities()) {
+                    if (entity instanceof VehicleEntity && entity.entityTags().contains("door_seat_test")) {
+                        return entity.getId();
+                    }
+                }
+                throw new AssertionError("the pickup_tow was not summoned");
+            });
+            int[] beforeBoard = context.computeOnClient(mc -> {
+                VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                return new int[]{v.cabDoorEvents(1), v.cabDoorEvents(-1)};
+            });
+            check(beforeBoard[0] == 0 && beforeBoard[1] == 0, "fresh pickup_tow should have 0 door events");
+
+            // Board driver seat (seat 0, left side +1): positive control — only left door opens across the animation window.
+            server.runCommand("ride @p mount @e[tag=door_seat_test,limit=1]");
+            float maxLeftBoard = 0.0F, maxRightBoard = 0.0F;
+            for (int t = 0; t < 15; t++) {
+                context.waitTicks(1);
+                float[] amt = context.computeOnClient(mc -> {
+                    VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                    return new float[]{PickupRenderer.doorOpenAmount(v, 1),
+                            PickupRenderer.doorOpenAmount(v, -1)};
+                });
+                maxLeftBoard = Math.max(maxLeftBoard, amt[0]);
+                maxRightBoard = Math.max(maxRightBoard, amt[1]);
+            }
+            int[] afterBoard = context.computeOnClient(mc -> {
+                VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                return new int[]{v.cabDoorEvents(1), v.cabDoorEvents(-1), v.getSeatIndex(mc.player)};
+            });
+            LOGGER.info("[pickup-cab] after board seat {}: doorEvents L={} R={} maxOpen L={} R={}",
+                    afterBoard[2], afterBoard[0], afterBoard[1], String.format("%.2f", maxLeftBoard), String.format("%.2f", maxRightBoard));
+            check(afterBoard[2] == 0 && afterBoard[0] == 1 && afterBoard[1] == 0,
+                    "boarding driver seat should trigger only left door: L=" + afterBoard[0] + " R=" + afterBoard[1]);
+            check(maxLeftBoard > 0.5F && maxRightBoard == 0.0F,
+                    "boarding driver seat should swing only left door open: maxOpen L=" + maxLeftBoard + " R=" + maxRightBoard);
+
+            // Wait for the left door to finish closing completely before testing internal seat switches.
+            context.waitTicks(60);
+            float[] closed = context.computeOnClient(mc -> {
+                VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                return new float[]{PickupRenderer.doorOpenAmount(v, 1),
+                        PickupRenderer.doorOpenAmount(v, -1)};
+            });
+            check(closed[0] == 0.0F && closed[1] == 0.0F, "doors should be fully shut before seat switches: " + closed[0] + ", " + closed[1]);
+
+            // Cycle through every internal seat (0 -> 1 -> 2 -> 0 -> 1) and observe EVERY tick across the animation window!
+            for (int step = 0; step < 4; step++) {
+                context.getInput().pressKey(KeyBindings.VEHICLE_CHANGE_SEAT);
+                float maxL = 0.0F, maxR = 0.0F;
+                for (int t = 0; t < 15; t++) {
+                    context.waitTicks(1);
+                    float[] amt = context.computeOnClient(mc -> {
+                        VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                        return new float[]{PickupRenderer.doorOpenAmount(v, 1),
+                                PickupRenderer.doorOpenAmount(v, -1)};
+                    });
+                    maxL = Math.max(maxL, amt[0]);
+                    maxR = Math.max(maxR, amt[1]);
+                }
+                int[] during = context.computeOnClient(mc -> {
+                    VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                    return new int[]{v.cabDoorEvents(1), v.cabDoorEvents(-1), v.getSeatIndex(mc.player)};
+                });
+                LOGGER.info("[pickup-cab] seat-change step {} -> seat {}: doorEvents L={} R={} maxOpen L={} R={}",
+                        step, during[2], during[0], during[1], String.format("%.2f", maxL), String.format("%.2f", maxR));
+                check(during[0] == 1 && during[1] == 0 && maxL == 0.0F && maxR == 0.0F,
+                        "internal seat change to seat " + during[2] + " opened cab door: events=(" + during[0] + "," + during[1]
+                                + ") maxOpen=(" + maxL + "," + maxR + ")");
+            }
+
+            // Positive control: now in seat 1 (right cab passenger), dismount should swing ONLY the right door open.
+            server.runCommand("ride @p dismount");
+            float maxLeftExit = 0.0F, maxRightExit = 0.0F;
+            for (int t = 0; t < 15; t++) {
+                context.waitTicks(1);
+                float[] amt = context.computeOnClient(mc -> {
+                    VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                    return new float[]{PickupRenderer.doorOpenAmount(v, 1),
+                            PickupRenderer.doorOpenAmount(v, -1)};
+                });
+                maxLeftExit = Math.max(maxLeftExit, amt[0]);
+                maxRightExit = Math.max(maxRightExit, amt[1]);
+            }
+            int[] afterDismount = context.computeOnClient(mc -> {
+                VehicleEntity v = (VehicleEntity) mc.level.getEntity(towId);
+                return new int[]{v.cabDoorEvents(1), v.cabDoorEvents(-1)};
+            });
+            LOGGER.info("[pickup-cab] after dismount from seat 1: doorEvents L={} R={} maxOpen L={} R={}",
+                    afterDismount[0], afterDismount[1], String.format("%.2f", maxLeftExit), String.format("%.2f", maxRightExit));
+            check(afterDismount[0] == 1 && afterDismount[1] == 1 && maxLeftExit == 0.0F && maxRightExit > 0.5F,
+                    "dismounting from right cab seat should open only right door: events=(" + afterDismount[0] + "," + afterDismount[1]
+                            + ") maxOpen=(" + maxLeftExit + "," + maxRightExit + ")");
             LOGGER.info("[pickup-cab] COMPLETE");
         } catch (Throwable failure) {
             LOGGER.error("[pickup-cab] FAILED: {}", failure.getMessage());

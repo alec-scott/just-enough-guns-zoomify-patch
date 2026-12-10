@@ -3,6 +3,7 @@ package ttv.migami.jeg.vehicle.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import ttv.migami.jeg.vehicle.data.subdata.CameraPos;
+import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 public final class VehicleCameraHandler {
@@ -58,12 +59,12 @@ public final class VehicleCameraHandler {
         }
     }
 
-    /** In a helicopter or jet, the reversed third-person view is the tail action camera (unless looking around freely). */
     public static boolean isTailCameraActive(VehicleEntity vehicle) {
         LocalPlayer player = Minecraft.getInstance().player;
         return player != null
                 && player.getVehicle() == vehicle
                 && Minecraft.getInstance().options.getCameraType().isMirrored()
+                && !(vehicle instanceof ChinookEntity)
                 && (vehicle.vehicleData().defaults().vehicleType() == ttv.migami.jeg.vehicle.data.subdata.VehicleType.HELICOPTER
                         || vehicle.isJet() || vehicle.hasHullCamera())
                 && !isFreeLookActive(vehicle);

@@ -586,7 +586,8 @@ public final class VehicleMissileEntity extends Entity {
                 INCENDIARY.contains(this.weaponId), true)
                 .moving(this.getDeltaMovement(), SHAPED_CHARGES.contains(this.weaponId) ? MissileBlastPayload.KIND_SHAPED : MissileBlastPayload.KIND_HE)
                 // The Mi-28's Kh-39 shows a slightly smaller shockwave than the A-10's AGM-65G (the user, 2026-12-02); same damage.
-                .withShockScale(Reference.id("vehicle_kh39_missile").equals(this.weaponId) ? 0.85F : 1.0F);
+                .withShockScale(Reference.id("vehicle_kh39_missile").equals(this.weaponId) ? 0.85F : 1.0F)
+                .withSizedWarhead(sizedWarhead(this.weaponId));
         for (ServerPlayer player : serverLevel.players()) {
             if (player.position().distanceToSqr(this.position()) < BLAST_VISIBLE_RANGE * BLAST_VISIBLE_RANGE
                     && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {
@@ -610,6 +611,19 @@ public final class VehicleMissileEntity extends Entity {
         for (ServerPlayer player : serverLevel.players()) {
             serverLevel.sendParticles(player, particle, true, false, x, y, z, count, xOffset, yOffset, zOffset, speed);
         }
+    }
+
+    /**
+     * Whether a missile is loaded from medium or large missile ammunition (medium_anti_air_missile,
+     * medium_anti_ground_missile, large_anti_ground_missile): its blast shows the expanding air blast whatever its power.
+     */
+    public static boolean sizedWarhead(Identifier weaponId) {
+        var stats = ttv.migami.jeg.vehicle.util.VehicleWeaponStats.get(weaponId);
+        if (stats == null || stats.ammoItem() == null) {
+            return false;
+        }
+        String ammo = stats.ammoItem().getPath();
+        return ammo.startsWith("medium_") || ammo.startsWith("large_");
     }
 
     private VehicleMissileProfile profile() {

@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ttv.migami.jeg.vehicle.client.VehicleCameraHandler;
+import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 @Mixin(Camera.class)
@@ -103,6 +104,17 @@ public abstract class VehicleCameraMixin implements VehicleCameraHandler.Vehicle
                 Vec3 look = Vec3.directionFromRotation(pitch, yaw);
                 cameraPosition = pivot.subtract(look.scale(offset.horizontalDistance()));
                 this.jeg$setCameraRotation(new Vec3(yaw, pitch, 0.0D));
+                this.setPosition(cameraPosition.x, cameraPosition.y, cameraPosition.z);
+                return;
+            }
+            if (thirdPersonReverse && vehicle instanceof ChinookEntity) {
+                Vec3 origin = vehicle.getPosition(partialTick);
+                Vec3 offset = cameraPosition.subtract(origin);
+                cameraPosition = origin.add(-offset.x, offset.y, -offset.z);
+                Vec3 look = origin.add(0.0D, vehicle.getBbHeight() * 0.5D, 0.0D).subtract(cameraPosition);
+                float yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
+                float pitch = (float) Math.toDegrees(Math.atan2(-look.y, look.horizontalDistance()));
+                this.setRotation(yaw, pitch);
                 this.setPosition(cameraPosition.x, cameraPosition.y, cameraPosition.z);
                 return;
             }

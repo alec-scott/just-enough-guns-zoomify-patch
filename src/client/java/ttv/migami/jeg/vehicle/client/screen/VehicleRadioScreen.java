@@ -19,6 +19,7 @@ import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.mixin.EditBoxAccessor;
+import ttv.migami.jeg.vehicle.client.audio.SpotifyAudioRouter;
 import ttv.migami.jeg.vehicle.client.audio.SpotifyClientStreamer;
 import ttv.migami.jeg.vehicle.client.audio.SpotifyMediaBridge;
 import ttv.migami.jeg.vehicle.client.audio.VehicleRadioAudio;
@@ -495,10 +496,21 @@ public final class VehicleRadioScreen extends Screen {
                     ? Component.translatable("gui.jeg.radio.spotify_3d_line1").getString()
                     : Component.translatable("gui.jeg.radio.spotify_live_line1").getString();
             String sinkName = SpotifyClientStreamer.isolatedSinkName();
-            String line2 = inGame3d
-                    ? Component.translatable("gui.jeg.radio.spotify_3d_line2",
-                            sinkName.isBlank() ? "virtual sink" : sinkName).getString()
-                    : Component.translatable("gui.jeg.radio.spotify_live_line2").getString();
+            SpotifyAudioRouter.IsolationDecision decision = SpotifyClientStreamer.isolationDecision();
+            String line2;
+            if (inGame3d) {
+                line2 = Component.translatable("gui.jeg.radio.spotify_3d_line2",
+                        sinkName.isBlank() ? "virtual sink" : sinkName).getString();
+            } else if (decision.status() == SpotifyAudioRouter.IsolationStatus.SAME_AS_MINECRAFT_OUTPUT) {
+                line2 = Component.translatable("gui.jeg.radio.spotify_live_same_output").getString();
+            } else if (decision.status() == SpotifyAudioRouter.IsolationStatus.MONITORED_SINK) {
+                line2 = Component.translatable("gui.jeg.radio.spotify_live_monitored").getString();
+            } else if (decision.silentSinkAvailable()) {
+                line2 = Component.translatable("gui.jeg.radio.spotify_live_route_hint",
+                        decision.suggestedSinkName().isBlank() ? "CABLE Input" : decision.suggestedSinkName()).getString();
+            } else {
+                line2 = Component.translatable("gui.jeg.radio.spotify_live_line2").getString();
+            }
             HudKit.text(g, this.font, trimHud(line1, qw - 16), qx + 8, qy + 41, HudKit.MUTED);
             HudKit.text(g, this.font, trimHud(line2, qw - 16), qx + 8, qy + 53, HudKit.FAINT);
         } else if (remoteSpotify) {

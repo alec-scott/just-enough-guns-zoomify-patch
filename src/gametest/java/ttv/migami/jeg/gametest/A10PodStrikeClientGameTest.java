@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.entity.BulletEntity;
+import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
 
@@ -67,6 +68,12 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
 
             // A golem 60 blocks ahead and 25 to the right: 23 degrees off the nose.
             Vec3 golemAt = new Vec3(-25.5D, -60.0D, 60.5D);
+            context.getInput().pressKey(KeyBindings.VEHICLE_SWITCH_WEAPON);
+            context.waitTicks(5);
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
+            context.takeScreenshot("a10_lock_on_prompt");
+            this.checkPodSeek(context, server, golemAt, report, failures);
+            this.checkPodVehicleLock(context, server, report, failures);
             UUID golem = server.computeOnServer(minecraftServer -> {
                 var entity = EntityType.IRON_GOLEM.create(minecraftServer.overworld(), EntitySpawnReason.COMMAND);
                 entity.setNoAi(true);
@@ -74,7 +81,6 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
                 minecraftServer.overworld().addFreshEntity(entity);
                 return entity.getUUID();
             });
-            context.getInput().pressKey(KeyBindings.VEHICLE_SWITCH_WEAPON);
             context.waitTicks(5);
             Vec3 struck = this.podShot(context, server, golemAt.add(0.0D, 1.4D, 0.0D), null);
             this.checkPodLock("pod on the golem", report, failures);
@@ -167,11 +173,59 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
             context.waitTicks(5);
             context.takeScreenshot("a10_wing_camera");
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+            this.checkFlightSeek(context, server, report, failures);
         }
         LOGGER.info("{}", report);
         if (failures.length() > 0) {
             throw new AssertionError(failures.toString() + report);
         }
+    }
+
+    private void checkPodVehicleLock(ClientGameTestContext context, TestServerContext server, StringBuilder report, StringBuilder failures) {
+        int id = server.computeOnServer(s -> {
+            var tank = ModEntities.BMP2.get().create(s.overworld(), EntitySpawnReason.COMMAND);
+            tank.snapTo(12.5D, -60.0D, 110.5D, 0.0F, 0.0F);
+            s.overworld().addFreshEntity(tank);
+            return tank.getId();
+        });
+        context.waitTicks(10);
+        Vec3 beside = server.computeOnServer(s -> {
+            var box = s.overworld().getEntity(id).getBoundingBox();
+            return new Vec3(box.maxX + 0.45D, box.getCenter().y, box.minZ);
+        });
+        int nearLock = this.podLockAt(context, beside);
+        int groundLock = this.podLockAt(context, new Vec3(23.5D, -60.0D, 112.5D));
+        server.runCommand("fill 7 -60 105 18 -54 105 minecraft:stone");
+        context.waitTicks(6);
+        int behindWall = this.podLockAt(context, beside);
+        server.runCommand("fill 7 -60 105 18 -54 105 minecraft:air");
+        server.runOnServer(s -> s.overworld().getEntity(id).discard());
+        report.append(String.format(Locale.ROOT, "pod aim beside hull: %d (vehicle %d), empty ground: %d, wall: %d%n",
+                nearLock, id, groundLock, behindWall));
+        if (nearLock != id || groundLock != -1 || behindWall != -1) {
+            failures.append("pod hold lock did not distinguish a nearby vehicle, bare ground and a blocked vehicle\n");
+        }
+    }
+
+    private int podLockAt(ClientGameTestContext context, Vec3 point) {
+        context.getInput().holdMouse(1);
+        for (int tick = 0; tick < 12; tick++) {
+            this.lookAt(context, point);
+            context.waitTick();
+        }
+        context.getInput().holdKey(options -> options.keyAttack);
+        for (int tick = 0; tick < 8; tick++) {
+            this.lookAt(context, point);
+            context.waitTick();
+        }
+        int result = context.computeOnClient(mc -> {
+            var jet = vehicle(mc);
+            return jet.holdLockProgress() > 0 ? jet.holdLockTargetId() : -2;
+        });
+        context.getInput().releaseKey(options -> options.keyAttack);
+        context.getInput().releaseMouse(1);
+        context.waitTicks(4);
+        return result;
     }
 
     /** Zoomed in, the pod held on a point, a missile fired (the pod moved to {@code then} 6 ticks later); where it ended. */
@@ -240,6 +294,176 @@ public class A10PodStrikeClientGameTest implements FabricClientGameTest {
         if (this.lastLaunchTick < 16 || !this.lastRingSeen) {
             failures.append(label).append(": the pod's view must build the hold lock before launching (launched at tick ")
                     .append(this.lastLaunchTick).append(", ring seen ").append(this.lastRingSeen).append(')').append(System.lineSeparator());
+        }
+    }
+
+    private void checkPodSeek(ClientGameTestContext context, TestServerContext server, Vec3 targetPos,
+                              StringBuilder report, StringBuilder failures) {
+        int tankId = server.computeOnServer(s -> {
+            VehicleEntity tank = ModEntities.BMP2.get().create(s.overworld(), EntitySpawnReason.COMMAND);
+            tank.snapTo(targetPos.x, targetPos.y, targetPos.z, 0.0F, 0.0F);
+            s.overworld().addFreshEntity(tank);
+            return tank.getId();
+        });
+        Vec3 besideTank = targetPos.add(3.0D, -0.05D, 0.0D);
+        Vec3 tankAim = targetPos.add(0.0D, 1.0D, 0.0D);
+        context.getInput().holdMouse(1);
+        try {
+            this.aimSeek(context, besideTank);
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            this.checkSeek(context, "ground beside BMP-2", besideTank, -1, besideTank, report, failures);
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            this.checkSeek(context, "ground cancelled", besideTank, -1, null, report, failures);
+            this.aimSeek(context, tankAim);
+            context.getInput().holdKey(KeyBindings.VEHICLE_SEEK);
+            this.checkSeek(context, "visible BMP-2", tankAim, tankId, tankAim, report, failures);
+            server.runCommand("fill -23 -60 47 -18 -55 47 stone");
+            this.checkSeek(context, "BMP-2 behind wall", tankAim, -1, null, report, failures);
+            context.getInput().releaseKey(KeyBindings.VEHICLE_SEEK);
+            context.waitTicks(3);
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            this.checkSeek(context, "wall designated", tankAim, -1, new Vec3(-19.5D, -58.5D, 47.0D), report, failures);
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            context.waitTicks(3);
+            server.runCommand("fill -23 -60 47 -18 -55 47 air");
+            this.checkSeek(context, "empty sky", tankAim.add(0.0D, 50.0D, 0.0D), -1, null, report, failures);
+        } finally {
+            server.runOnServer(s -> s.overworld().getEntity(tankId).discard());
+            context.getInput().releaseKey(KeyBindings.VEHICLE_SEEK);
+            context.getInput().releaseMouse(1);
+            context.waitTicks(8);
+        }
+    }
+
+    private void aimSeek(ClientGameTestContext context, Vec3 aim) {
+        for (int tick = 0; tick < 12; tick++) {
+            this.lookAt(context, aim);
+            context.waitTick();
+        }
+    }
+
+    private void checkSeek(ClientGameTestContext context, String scene, Vec3 aim, int target, Vec3 expectedPoint,
+                           StringBuilder report, StringBuilder failures) {
+        this.aimSeek(context, aim);
+        String actual = context.computeOnClient(mc -> {
+            VehicleEntity jet = vehicle(mc);
+            return jet.hasMissileLock() + "/" + jet.missileLockTargetId();
+        });
+        Vec3 point = context.computeOnClient(mc -> vehicle(mc).scopeSeekPoint());
+        String expected = (expectedPoint != null) + "/" + target;
+        report.append("pod seek ").append(scene).append(' ').append(actual).append(" at ").append(point).append(System.lineSeparator());
+        double pointTolerance = target >= 0 ? 4.0D : 1.8D;
+        boolean pointMatches = expectedPoint == null ? point == null : point != null && point.distanceTo(expectedPoint) < pointTolerance;
+        if (!actual.equals(expected) || !pointMatches) {
+            failures.append("pod seek ").append(scene).append(" expected ").append(expected).append(" at ").append(expectedPoint)
+                    .append(", got ").append(actual).append(" at ").append(point).append(System.lineSeparator());
+        }
+    }
+
+    private void checkFlightSeek(ClientGameTestContext context, TestServerContext server,
+                                 StringBuilder report, StringBuilder failures) {
+        server.runCommand("fill 17 -61 74 24 -61 84 yellow_concrete");
+        context.getInput().pressKey(KeyBindings.VEHICLE_SWITCH_WEAPON);
+        context.waitTicks(5);
+        server.runOnServer(s -> {
+            var jet = (VehicleEntity) s.getPlayerList().getPlayers().getFirst().getVehicle();
+            jet.snapTo(0.5D, -8.0D, -10.5D, 0.0F, 0.0F);
+            jet.setDeltaMovement(0.0D, 0.0D, 1.5D);
+        });
+        context.getInput().holdKey(options -> options.keyUp);
+        context.getInput().holdMouse(1);
+        try {
+            Vec3 ground = new Vec3(20.5D, -60.0D, 78.5D);
+            context.waitTicks(5);
+            for (int tick = 0; tick < 5; tick++) {
+                this.lookAt(context, ground);
+                context.waitTick();
+            }
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            context.waitTicks(5);
+            Vec3 acquired = context.computeOnClient(mc -> vehicle(mc).scopeSeekPoint());
+            Vec3 start = context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().position());
+            report.append("flight seek acquired ").append(acquired).append(" from ").append(start).append('\n');
+            if (acquired == null || acquired.distanceTo(ground) > 5.0D) {
+                failures.append("flight seek did not acquire the ground mark\n");
+                return;
+            }
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
+            context.takeScreenshot("a10_flight_seek_acquired");
+            for (int tick = 8; tick <= 24; tick += 8) {
+                context.waitTicks(8);
+                Vec3 authoritative = server.computeOnServer(s ->
+                        ((VehicleEntity) s.getPlayerList().getPlayers().getFirst().getVehicle()).scopeSeekPoint());
+                context.runOnClient(mc -> {
+                    var camera = mc.gameRenderer.getMainCamera();
+                    Vec3 eye = camera.position();
+                    Vec3 direction = Vec3.directionFromRotation(camera.xRot(), camera.yRot());
+                    Vec3 delta = acquired.subtract(eye);
+                    double crosshairError = direction.cross(delta).length();
+                    Vec3 displayed = vehicle(mc).scopeSeekPoint();
+                    report.append(String.format(Locale.ROOT,
+                            "flight seek from %s: server %s, HUD %s, crosshair error %.2f blocks%n",
+                            eye, authoritative, displayed, crosshairError));
+                    if (authoritative == null || authoritative.distanceTo(acquired) > 0.25D
+                            || displayed == null || displayed.distanceTo(acquired) > 0.25D
+                            || direction.dot(delta) <= 0.0D || crosshairError > 0.5D) {
+                        failures.append("flight seek drifted from its acquired ground mark\n");
+                    }
+                });
+            }
+            double travelled = context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().position().distanceTo(start));
+            if (travelled < 10.0D) {
+                failures.append("flight seek check did not travel ten blocks\n");
+            }
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
+            context.takeScreenshot("a10_flight_seek_travelled");
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            this.checkSeek(context, "cancelled in flight", ground, -1, null, report, failures);
+            Vec3 next = new Vec3(34.5D, -60.0D, 105.5D);
+            for (int tick = 0; tick < 5; tick++) {
+                this.lookAt(context, next);
+                context.waitTick();
+            }
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            context.waitTicks(5);
+            Vec3 reacquired = context.computeOnClient(mc -> vehicle(mc).scopeSeekPoint());
+            report.append("flight seek reacquired ").append(reacquired).append('\n');
+            if (reacquired == null || reacquired.distanceTo(next) > 5.0D) {
+                failures.append("flight seek did not acquire the second ground mark\n");
+            }
+            context.getInput().pressKey(KeyBindings.VEHICLE_SEEK);
+            context.getInput().releaseMouse(1);
+            context.waitTicks(4);
+            server.runOnServer(s -> {
+                var jet = (VehicleEntity) s.getPlayerList().getPlayers().getFirst().getVehicle();
+                jet.snapTo(0.5D, -22.0D, -30.5D, 0.0F, 0.0F);
+                jet.setDeltaMovement(0.0D, 0.0D, 1.8D);
+            });
+            for (int tick = 0; tick < 35 && context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().xRot()) < 24.0F; tick++) {
+                context.getInput().moveCursor(0.0D, 28.0D);
+                context.waitTick();
+            }
+            context.waitTicks(6);
+            Vec3 cockpitMark = context.computeOnClient(mc -> {
+                var camera = mc.gameRenderer.getMainCamera();
+                Vec3 eye = camera.position();
+                Vec3 view = Vec3.directionFromRotation(camera.xRot(), camera.yRot());
+                double range = (-60.0D - eye.y) / view.y;
+                return range >= 10.0D && range < 120.0D ? eye.add(view.scale(range)) : null;
+            });
+            context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.getKey(KeyBindings.VEHICLE_SEEK.saveString()));
+            context.waitTicks(5);
+            Vec3 cockpitLock = context.computeOnClient(mc -> vehicle(mc).scopeSeekPoint());
+            report.append("flight cockpit aim ").append(cockpitMark).append(", tap locked ").append(cockpitLock).append('\n');
+            if (cockpitMark == null || cockpitLock == null || cockpitMark.distanceTo(cockpitLock) > 12.0D) {
+                failures.append("cockpit seek did not acquire ground under the nose\n");
+            }
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
+            context.takeScreenshot("a10_cockpit_ground_tap");
+        } finally {
+            context.getInput().releaseKey(KeyBindings.VEHICLE_SEEK);
+            context.getInput().releaseMouse(1);
+            context.getInput().releaseKey(options -> options.keyUp);
         }
     }
 

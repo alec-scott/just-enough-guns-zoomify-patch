@@ -141,6 +141,7 @@ public class ShellEntity extends Entity {
 
     private int ownerId = -1;
     private int launcherId = -1;
+    private boolean navalShell;
     private ShellBallistics ballistics;
     private Warhead warhead;
     private final FarFlight farFlight = new FarFlight();
@@ -155,6 +156,8 @@ public class ShellEntity extends Entity {
         this(type, level);
         this.ownerId = owner == null ? -1 : owner.getId();
         this.launcherId = launcher.getId();
+        this.navalShell = launcher instanceof ttv.migami.jeg.vehicle.entity.Mk42Entity
+                || launcher instanceof ttv.migami.jeg.vehicle.entity.Bl132Entity;
         this.ballistics = ballistics;
         this.warhead = warhead;
         this.setPos(position);
@@ -499,6 +502,7 @@ public class ShellEntity extends Entity {
             // at it. Children of a shell that breaks up at the muzzle keep its arming time, or they strike the gun's
             // own barrel (the YX-100's muzzle sits on its barrel box: 1,000 damage to itself, 2026-11-18).
             child.tickCount = Math.min(this.tickCount, ARMING_TICKS + 1);
+            child.navalShell = this.navalShell;
             level.addFreshEntity(child);
         }
         if (!d.child().kinetic()) {
@@ -606,8 +610,9 @@ public class ShellEntity extends Entity {
             this.discard();
             return;
         }
+        byte kind = this.navalShell ? MissileBlastPayload.KIND_NAVAL_SHELL : MissileBlastPayload.KIND_SHELL;
         MissileBlastPayload blast = new MissileBlastPayload(centre, Math.max(w.explosionPower(), 2.0F), w.blastRadius(), false, true)
-                .moving(this.getDeltaMovement(), MissileBlastPayload.KIND_SHELL);
+                .moving(this.getDeltaMovement(), kind);
         for (ServerPlayer player : level.players()) {
             if (player.position().distanceToSqr(centre) < FarFlight.VISIBLE_RANGE * FarFlight.VISIBLE_RANGE
                     && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {

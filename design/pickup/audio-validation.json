@@ -1,72 +1,72 @@
 {
   "syllabic": {
-    "start": 0.104,
-    "idle": 0.181,
-    "load": 0.113,
-    "cab": 0.063,
+    "start": 0.178,
+    "idle": 0.077,
+    "load": 0.149,
+    "cab": 0.149,
     "squeal": 0.062,
     "handbrake": 0.017,
     "gravel": 0.15
   },
   "catch_seconds": 1.4,
   "seconds": {
-    "engine_start": 6.0,
-    "engine_start_cab": 6.0,
+    "engine_start": 3.3,
+    "engine_start_cab": 3.3,
     "engine_stop": 3.97,
     "engine_stop_cab": 3.97,
     "engine_idle": 16.0,
     "engine_cab_idle": 16.0,
     "engine_load": 16.0,
-    "engine_cab": 18.0,
+    "engine_cab": 16.0,
     "engine_distant": 16.0,
     "door_open": 1.3,
     "door_close": 1.1
   },
   "levels": {
     "engine_start": {
-      "rms": -18.1,
-      "loudest_100ms": -11.6,
-      "sub60": -35.7
+      "rms": -18.5,
+      "loudest_100ms": -10.4,
+      "sub60": -31.3
     },
     "engine_start_cab": {
-      "rms": -19.1,
-      "loudest_100ms": -11.7,
-      "sub60": -32.2
+      "rms": -19.3,
+      "loudest_100ms": -11.4,
+      "sub60": -29.5
     },
     "engine_stop": {
-      "rms": -19.0,
+      "rms": -19.1,
       "loudest_100ms": -13.0,
-      "sub60": -16.4
+      "sub60": -26.3
     },
     "engine_stop_cab": {
       "rms": -21.0,
-      "loudest_100ms": -15.0,
-      "sub60": -16.3
+      "loudest_100ms": -15.1,
+      "sub60": -24.9
     },
     "engine_idle": {
       "rms": -19.5,
-      "loudest_100ms": -17.4,
-      "sub60": -22.7
+      "loudest_100ms": -16.9,
+      "sub60": -35.7
     },
     "engine_cab_idle": {
       "rms": -20.5,
-      "loudest_100ms": -18.3,
-      "sub60": -22.5
+      "loudest_100ms": -17.2,
+      "sub60": -33.7
     },
     "engine_load": {
-      "rms": -14.1,
-      "loudest_100ms": -10.7,
-      "sub60": -17.9
+      "rms": -14.0,
+      "loudest_100ms": -10.8,
+      "sub60": -17.3
     },
     "engine_cab": {
-      "rms": -14.5,
-      "loudest_100ms": -12.0,
-      "sub60": -20.9
+      "rms": -13.6,
+      "loudest_100ms": -10.3,
+      "sub60": -37.3
     },
     "engine_distant": {
       "rms": -15.0,
-      "loudest_100ms": -11.3,
-      "sub60": -13.5
+      "loudest_100ms": -10.3,
+      "sub60": -14.0
     },
     "door_open": {
       "rms": -20.8,

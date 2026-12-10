@@ -13,6 +13,7 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.init.ModEntities;
+import ttv.migami.jeg.network.SmokeScreenPayload;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleInput;
 
@@ -117,9 +118,46 @@ public class A10EngineCloseupClientGameTest implements FabricClientGameTest {
             if (spool < 0.9F || rate < 60.0F) {
                 throw new AssertionError("the engines did not reach full power (spool " + spool + ", fans " + rate + " degrees a tick)");
             }
+            this.captureSmokeComparison(context, server, jetId);
         } finally {
             context.runOnClient(mc -> mc.options.hideGui = false);
         }
+    }
+
+    private void captureSmokeComparison(ClientGameTestContext context, TestServerContext server, String jetId) {
+        server.runOnServer(mc -> {
+            for (var player : mc.overworld().players()) {
+                player.getAbilities().flying = true;
+                player.onUpdateAbilities();
+            }
+        });
+        context.runOnClient(mc -> mc.player.getAbilities().flying = true);
+        server.runCommand("tp @a 0.5 -57.8 9.5 facing 0.5 -56.6 16");
+        this.hold(context, server, jetId, true, 10);
+        this.captureSmokeFrame(context, "clear");
+        this.spawnScreen(server, new Vec3(0.0D, PARKED.y, 22.5D));
+        this.hold(context, server, jetId, true, 65);
+        this.captureSmokeFrame(context, "behind");
+        this.hold(context, server, jetId, true, 105);
+        this.spawnScreen(server, new Vec3(4.5D, PARKED.y, 14.5D));
+        this.hold(context, server, jetId, true, 65);
+        this.captureSmokeFrame(context, "edge");
+        this.hold(context, server, jetId, true, 105);
+        this.spawnScreen(server, new Vec3(0.0D, PARKED.y, 14.5D));
+        this.hold(context, server, jetId, true, 65);
+        this.captureSmokeFrame(context, "covered");
+        server.runCommand("fill -3 -60 14 3 -55 14 stone");
+        context.waitTicks(3);
+        this.captureSmokeFrame(context, "wall");
+    }
+
+    private void spawnScreen(TestServerContext server, Vec3 position) {
+        server.runOnServer(mc -> SmokeScreenPayload.send(mc.overworld(), position, 3.5F, 65, 192.0D));
+    }
+
+    private void captureSmokeFrame(ClientGameTestContext context, String phase) {
+        context.runOnClient(mc -> mc.gui.getChat().clearMessages(true));
+        context.takeScreenshot("a10_engines_smoke_" + phase);
     }
 
     /** Holds the parked jet where it is for some ticks, its pilot at full throttle or not touching it. */

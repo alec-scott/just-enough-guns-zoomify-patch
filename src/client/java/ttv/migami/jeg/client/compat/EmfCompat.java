@@ -11,6 +11,7 @@ import traben.entity_model_features.EMFAnimationApi.EMFAnimationHook;
 import ttv.migami.jeg.client.render.DualMinigunPose;
 import ttv.migami.jeg.gun.MinigunSpin;
 import ttv.migami.jeg.item.GunItem;
+import ttv.migami.jeg.vehicle.client.TechnicalGunnerPose;
 
 public final class EmfCompat {
     private static boolean done;
@@ -47,6 +48,24 @@ public final class EmfCompat {
                     || !(state.emfEntity() instanceof LivingEntity living)) {
                 return;
             }
+            var station = TechnicalGunnerPose.station(living);
+            if (station != null) {
+                var parts = root.getAllVanillaPartsByNameEMF();
+                ModelPart body = parts.get("body");
+                ModelPart rightLeg = parts.get("right_leg");
+                ModelPart leftLeg = parts.get("left_leg");
+                ModelPart rightArm = parts.get("right_arm");
+                ModelPart leftArm = parts.get("left_arm");
+                if (body != null && rightLeg != null && leftLeg != null && rightArm != null && leftArm != null) {
+                    TechnicalGunnerPose.apply(station, body, rightLeg, leftLeg, rightArm, leftArm);
+                    copyPose(parts.get("right_sleeve"), rightArm);
+                    copyPose(parts.get("left_sleeve"), leftArm);
+                    copyPose(parts.get("right_pants"), rightLeg);
+                    copyPose(parts.get("left_pants"), leftLeg);
+                    copyPose(parts.get("jacket"), body);
+                }
+                return;
+            }
             boolean mainGun = living.getMainHandItem().getItem() instanceof GunItem;
             boolean offGun = living.getOffhandItem().getItem() instanceof GunItem;
             if (!mainGun && !offGun) {
@@ -67,6 +86,12 @@ public final class EmfCompat {
                 rightArm.zRot = 0.0F;
                 leftArm.zRot = 0.0F;
                 AnimationUtils.animateCrossbowHold(rightArm, leftArm, head, rightHanded);
+            }
+        }
+
+        private static void copyPose(ModelPart layer, ModelPart part) {
+            if (layer != null && !part.getAllParts().contains(layer)) {
+                layer.loadPose(part.storePose());
             }
         }
     }

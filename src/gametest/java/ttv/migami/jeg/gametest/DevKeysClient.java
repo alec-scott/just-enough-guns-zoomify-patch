@@ -108,6 +108,12 @@ public final class DevKeysClient implements ClientModInitializer {
                 LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegfps")
                         .then(RequiredArgumentBuilder.<FabricClientCommandSource, Integer>argument("seconds", IntegerArgumentType.integer(1, 120))
                                 .executes(DevKeysClient::fps))));
+        // /jegreload: reloads the resource packs (F3+T), for before/after sound and texture checks.
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+                LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegreload").executes(context -> {
+                    net.minecraft.client.Minecraft.getInstance().reloadResourcePacks();
+                    return 1;
+                })));
         // /jegview <chunks>: render distance at run time (the pack's player snapshot overrides options.txt at launch).
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
                 LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegview")

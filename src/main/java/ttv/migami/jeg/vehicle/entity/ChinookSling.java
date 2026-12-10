@@ -27,16 +27,8 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  * alone, no weight limit). The pilot's tow key (N): lower the sling; over a vehicle's roof, hook it; with nothing in
  * reach, raise it again; carrying, press twice to release (a guarded switch, as the real hook's).
  * <p>
- * Physics, on the server, four substeps a tick: the rope's end (the load's lift centre, or the empty hook) is a point
- * mass on an inelastic rope from the belly hook, under real gravity (9.8 m/s², not Minecraft's), so the swing's period
- * is a true 2π√(L/g), about six seconds on the 8 m sling; bluff-body drag trails it back in forward flight; light
- * damping lets a swing die over a few periods. The load's own movement is off while slung
- * ({@link VehicleEntity#isSlung()}); it is moved with {@code move()}, so the ground stops it.
- * <p>
- * The rope's pull acts back on the Chinook ({@link #pull()}), computed on the server and the pilot's client alike from
- * the synced rope state, so prediction agrees: a load sags it and a swing rocks it, the heavier the more, and still
- * the heaviest climbs at full collective. Clients draw the load where the rope puts it from the Chinook's smooth pose
- * ({@link #clientLoadPosition}), as the FSV-6's tow does.
+ * The server solves cargo gravity and rope tension in four substeps, then applies one collision-aware move to the
+ * load. The collision-resolved endpoint drives rendering and the measured tension feeds the flight controller.
  */
 public final class ChinookSling {
     public static final int STOWED = 0, HANGING = 1, CARRYING = 2;
@@ -60,6 +52,8 @@ public final class ChinookSling {
     private static final double MAX_ROPE = 15.0D;
     /** The most the rope pulls the Chinook down, blocks a tick a tick: under the weighty flight's spare lift (0.0175). */
     private static final double MAX_PULL = 0.015D;
+    /** Damping ratio ~0.46 at 8.2 m line so cargo tracks acceleration/braking and settles without multi-period free swings. */
+    private static final double LOADED_DAMPING = 0.050D;
     private static final int RELEASE_WINDOW = 40;
 
     private final ChinookEntity chinook;
@@ -81,6 +75,12 @@ public final class ChinookSling {
     /** The empty hook and pendant swing as a heavy steel hook does, not a light weight on a cord (SlingRope.WEIGHT). */
     private static final double EMPTY_HOOK_GRAVITY = 2.6D;
     private static final Map<Integer, ChinookEntity> CLIENT_SLINGS = new HashMap<>();
+    @Nullable
+    private static volatile java.util.function.Function<VehicleEntity, java.util.List<Vec3>> clientLiftPoints;
+
+    public static void setClientLiftPointsResolver(java.util.function.Function<VehicleEntity, java.util.List<Vec3>> resolver) {
+        clientLiftPoints = resolver;
+    }
 
     ChinookSling(ChinookEntity chinook) {
         this.chinook = chinook;
@@ -211,6 +211,7 @@ public final class ChinookSling {
         this.end = liftCentre(load);
         this.velocity = load.getDeltaMovement();
         this.raising = false;
+        load.markSlung();
         this.setState(CARRYING);
     }
 
@@ -218,10 +219,12 @@ public final class ChinookSling {
     void release(ServerLevel level) {
         VehicleEntity load = this.loadId == null ? null : level.getEntity(this.loadId) instanceof VehicleEntity v ? v : null;
         if (load != null) {
-            load.setDeltaMovement(this.velocity);
-            load.hurtMarked = true;
+            load.releaseFromSling(this.velocity);
+            this.partingId = load.getId();
+            this.partingTicks = 0;
             this.sound(level, SoundEvents.CHAIN_BREAK, 0.9F);
         }
+        this.clearPull();
         this.loadId = null;
         this.data().set(ChinookEntity.SLING_LOAD, -1);
         if (this.state() == CARRYING) {
@@ -233,6 +236,7 @@ public final class ChinookSling {
                 double length = along.length();
                 this.end = length < 1.0E-3D ? hook : hook.add(along.scale(Math.min(PENDANT, length) / length));
             }
+            this.syncEnd(hook);
         }
     }
 
@@ -252,6 +256,7 @@ public final class ChinookSling {
         Vec3 hook = this.hookWorld(1.0F);
         Vec3 hookFrom = this.hookPrev == null ? hook : this.hookPrev;
         this.hookPrev = hook;
+        Vec3 hookVelocity = hook.subtract(hookFrom);
         int state = this.state();
         if (state == STOWED) {
             this.end = hook;
@@ -281,6 +286,7 @@ public final class ChinookSling {
             }
             if (this.end == null) {
                 this.end = liftCentre(load);
+                this.velocity = load.getDeltaMovement();
             }
         }
         if (this.end == null) {
@@ -295,7 +301,8 @@ public final class ChinookSling {
         }
         // The winch.
         double target = state == CARRYING ? PENDANT + LEG_RISE : this.raising ? 0.0D : PENDANT;
-        double length = this.length();
+        double previousLength = this.length();
+        double length = previousLength;
         length = length < target ? Math.min(target, length + WINCH_RATE) : Math.max(target, length - WINCH_RATE);
         if (state == CARRYING && length < this.end.distanceTo(hook) && length < target) {
             // Hooked up from close by: the rope takes up its slack as the Chinook climbs.
@@ -312,36 +319,46 @@ public final class ChinookSling {
 
         double mass = load == null ? 0.05D : massOf(load);
         // Bluff-body drag on the load's frontal area over its mass (an empty hook barely trails).
-        double drag = load == null ? 0.004D : 0.0012D * Math.sqrt(10.0D / Math.max(1.0D, mass));
-        Vec3 hookVelocity = hook.subtract(hookFrom);
+        double drag = load == null ? 0.004D : 0.0022D * Math.sqrt(10.0D / Math.max(1.0D, mass));
         double dt = 1.0D / SUBSTEPS;
+        double gravity = load == null ? G * EMPTY_HOOK_GRAVITY : load.isNoGravity() ? 0.0D : G;
+        double lengthRate = load == null ? 0.0D : length - previousLength;
+        double damping = load == null ? DAMPING : LOADED_DAMPING;
         Vec3 end = this.end;
         Vec3 velocity = this.velocity;
+        Vec3 ropeImpulse = Vec3.ZERO;
         for (int step = 1; step <= SUBSTEPS; step++) {
             Vec3 h = hookFrom.lerp(hook, step / (double) SUBSTEPS);
-            velocity = velocity.add(0.0D, -G * (load == null ? EMPTY_HOOK_GRAVITY : 1.0D) * dt, 0.0D);
+            double stepLength = load == null ? length : previousLength + lengthRate * step * dt;
+            velocity = velocity.add(0.0D, -gravity * dt, 0.0D);
             double speed = velocity.length();
             velocity = velocity.scale(Math.max(0.0D, 1.0D - drag * speed * dt));
             end = end.add(velocity.scale(dt));
             Vec3 d = end.subtract(h);
             double distance = d.length();
-            if (distance > length && distance > 1.0E-6D) {
+            if (distance > stepLength && distance > 1.0E-6D) {
                 Vec3 n = d.scale(1.0D / distance);
-                end = h.add(n.scale(length));
-                double radial = velocity.subtract(hookVelocity).dot(n);
+                double correction = distance - stepLength;
+                end = end.subtract(n.scale(load == null ? correction : Math.min(correction, 0.5D)));
+                double radial = velocity.subtract(hookVelocity).dot(n) - lengthRate;
                 if (radial > 0.0D) {
-                    velocity = velocity.subtract(n.scale(radial));
+                    Vec3 impulse = n.scale(radial);
+                    velocity = velocity.subtract(impulse);
+                    ropeImpulse = ropeImpulse.add(impulse);
                 }
             }
             Vec3 relative = velocity.subtract(hookVelocity);
-            velocity = hookVelocity.add(relative.scale(1.0D - DAMPING * dt));
+            velocity = hookVelocity.add(relative.scale(1.0D - damping * dt));
         }
 
         if (load != null) {
             // The load goes where the rope's end is, unless the ground (or anything solid) stops it.
             double lift = load.slingLiftHeight();
             Vec3 want = end.subtract(0.0D, lift, 0.0D);
-            load.move(MoverType.SELF, want.subtract(load.position()));
+            Vec3 before = load.position();
+            boolean wasSupported = load.onGround();
+            load.markSlung();
+            load.move(MoverType.SELF, want.subtract(before));
             Vec3 got = load.position().add(0.0D, lift, 0.0D);
             Vec3 stopped = got.subtract(end);
             if (stopped.lengthSqr() > 1.0E-6D) {
@@ -360,8 +377,9 @@ public final class ChinookSling {
             float yaw = load.getYRot() + Mth.wrapDegrees(this.chinook.getYRot() - load.getYRot()) * 0.03F;
             load.setYRot(yaw);
             load.setDeltaMovement(velocity);
-            load.markSlung();
             load.resetFallDistance();
+            boolean supported = stopped.y > 1.0E-3D || wasSupported && load.getY() <= before.y + 1.0E-3D;
+            this.syncPull(load, ropeImpulse, supported);
         } else if (level.getBlockState(BlockPos.containing(end)).isSolid()) {
             // The empty hook rests on whatever it is lowered onto.
             end = new Vec3(end.x, Math.floor(end.y) + 1.0D, end.z);
@@ -375,12 +393,11 @@ public final class ChinookSling {
     private void syncEnd(Vec3 hook) {
         Vec3 offset = this.end == null ? Vec3.ZERO : this.end.subtract(hook);
         this.data().set(ChinookEntity.SLING_OFFSET, new Vector3f((float) offset.x, (float) offset.y, (float) offset.z));
-        this.data().set(ChinookEntity.SLING_VELOCITY, new Vector3f((float) this.velocity.x, (float) this.velocity.y, (float) this.velocity.z));
     }
 
     static double massOf(VehicleEntity vehicle) {
         double mass = vehicle.vehicleData().mass();
-        return Double.isNaN(mass) || mass <= 0.0D ? 5.0D : mass;
+        return !Double.isFinite(mass) || mass <= 0.0D ? 5.0D : mass;
     }
 
     private double loadRatio(VehicleEntity load) {
@@ -448,47 +465,42 @@ public final class ChinookSling {
         return velocity.y < floor ? new Vec3(velocity.x, floor, velocity.z) : velocity;
     }
 
-    // ---- The rope's pull on the Chinook (server and the pilot's client, from the synced rope) ----
+    private void syncPull(VehicleEntity load, Vec3 impulse, boolean supported) {
+        double ratio = this.loadRatio(load);
+        // Ground contact takes the vertical weight. A taut line can still drag the load across the ground.
+        Vec3 tension = (supported ? impulse.multiply(1.0D, 0.0D, 1.0D) : impulse).scale(1.0D / G);
+        Vec3 reaction = tension.scale(MAX_PULL * (1.0D - Math.exp(-ratio)));
+        if (reaction.lengthSqr() > MAX_PULL * MAX_PULL) {
+            reaction = reaction.normalize().scale(MAX_PULL);
+        }
+        if (reaction.lengthSqr() > 0.0D) {
+            reaction = this.pull().lerp(reaction, 0.35D);
+            if (supported) {
+                reaction = reaction.multiply(1.0D, 0.0D, 1.0D);
+            }
+        }
+        double supportedMass = Math.min(ratio, 2.5D) * Mth.clamp(-tension.y, 0.0D, 1.0D);
+        this.data().set(ChinookEntity.SLING_SUPPORTED_MASS, (float) supportedMass);
+        this.data().set(ChinookEntity.SLING_PULL, new Vector3f((float) reaction.x, (float) reaction.y, (float) reaction.z));
+    }
 
-    /**
-     * What the taut rope does to the Chinook this tick, blocks a tick a tick: the tension (the load's weight, plus what
-     * its swing adds) along the rope, toward the load, scaled to stay under the rotor's spare lift however heavy.
-     */
+    private void clearPull() {
+        this.data().set(ChinookEntity.SLING_SUPPORTED_MASS, 0.0F);
+        this.data().set(ChinookEntity.SLING_PULL, new Vector3f());
+    }
+
+    /** The previous solver tick's reaction, available to the pilot even before the cargo entity is tracked. */
     public Vec3 pull() {
         if (this.state() != CARRYING) {
             return Vec3.ZERO;
         }
-        VehicleEntity load = this.loadEntity();
-        if (load == null) {
-            return Vec3.ZERO;
-        }
-        org.joml.Vector3fc o = this.data().get(ChinookEntity.SLING_OFFSET);
-        Vec3 offset = new Vec3(o.x(), o.y(), o.z());
-        double distance = offset.length();
-        // The rope takes the weight over its last 35 cm, as a stretching rope does: a load set down (or lifted off)
-        // under a hovering Chinook no longer pulls it by its whole weight one tick and not at all the next, which
-        // bounced the aircraft at 10 Hz (2026-11-25).
-        double taut = Mth.clamp((distance - (this.length() - ROPE_GIVE)) / ROPE_GIVE, 0.0D, 1.0D);
-        if (distance < 1.0E-3D || taut <= 0.0D) {
-            return Vec3.ZERO;
-        }
-        Vec3 n = offset.scale(1.0D / distance);
-        org.joml.Vector3fc v = this.data().get(ChinookEntity.SLING_VELOCITY);
-        Vec3 relative = new Vec3(v.x(), v.y(), v.z()).subtract(this.chinook.getDeltaMovement());
-        double radial = relative.dot(n);
-        double tangential = Math.max(0.0D, relative.lengthSqr() - radial * radial);
-        double tension = Mth.clamp((-G * n.y + tangential / distance) / G, 0.0D, 3.0D);
-        double weight = MAX_PULL * (1.0D - Math.exp(-this.loadRatio(load)));
-        return n.scale(weight * tension * taut);
+        var pull = this.data().get(ChinookEntity.SLING_PULL);
+        return new Vec3(pull.x(), pull.y(), pull.z());
     }
-
-    /** The rope's stretch over which it takes up the load's weight. */
-    private static final double ROPE_GIVE = 0.35D;
 
     /** A load makes the Chinook answer its controls more slowly (weighty flight's weight), the heavier the slower. */
     public double weightScale() {
-        VehicleEntity load = this.state() == CARRYING ? this.loadEntity() : null;
-        return load == null ? 1.0D : 1.0D + 0.6D * Math.min(this.loadRatio(load), 2.5D);
+        return this.state() == CARRYING ? 1.0D + 0.6D * this.data().get(ChinookEntity.SLING_SUPPORTED_MASS) : 1.0D;
     }
 
     // ---- Clients ----
@@ -530,7 +542,7 @@ public final class ChinookSling {
             java.util.List<Vec3> from = liftPointsWorld(load, 0.0F), to = liftPointsWorld(load, 1.0F);
             this.legs(to.size());
             for (int i = 0; i < to.size(); i++) {
-                this.legRopes.get(i).tick(ringFrom, ringTo, from.get(i), to.get(i), ringTo.distanceTo(to.get(i)) * 1.01D, 1.0D);
+                this.legRopes.get(i).tick(ringFrom, ringTo, from.get(i), to.get(i), ringTo.distanceTo(to.get(i)), 1.0D);
             }
         } else {
             this.pendantRope.tick(hookFrom, hookTo, endFrom, endTo, Math.max(0.05D, hookTo.distanceTo(endTo)) * 1.012D, 1.0D);
@@ -567,7 +579,12 @@ public final class ChinookSling {
         float yaw = Mth.rotLerp(partialTick, load.yRotO, load.getYRot()) * Mth.DEG_TO_RAD;
         double cos = Math.cos(yaw), sin = Math.sin(yaw);
         java.util.List<Vec3> points = new java.util.ArrayList<>();
-        for (Vec3 point : load.slingLiftPoints()) {
+        var resolver = clientLiftPoints;
+        java.util.List<Vec3> localPoints = resolver != null ? resolver.apply(load) : null;
+        if (localPoints == null || localPoints.isEmpty()) {
+            localPoints = load.slingLiftPoints();
+        }
+        for (Vec3 point : localPoints) {
             points.add(origin.add(point.x * cos - point.z * sin, point.y, point.x * sin + point.z * cos));
         }
         return points;

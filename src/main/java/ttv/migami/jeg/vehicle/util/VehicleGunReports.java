@@ -16,12 +16,13 @@ public final class VehicleGunReports {
 
     private static final Report CANNON_20MM = new Report("vehicle.gun.20mm", 2.3F);
     private static final Report CANNON_30MM = new Report("vehicle.gun.30mm", 2.5F);
-    /** The LAV-25's M242: a real LAV-25's report (design/lav25/prepare_audio.py). */
-    private static final Report CANNON_25MM = new Report("vehicle.gun.25mm", 2.4F);
+    /** The LAV-25's M242 dual feeds (design/lav25/prepare_audio.py): AP sharper crack, HE-I deeper blast. */
+    private static final Report CANNON_25MM = new Report("vehicle.gun.25mm", 2.45F);
+    private static final Report CANNON_25MM_HE = new Report("vehicle.gun.25mm_he", 2.50F);
     private static final Report HEAVY_MG = new Report("vehicle.gun.hmg", 2.0F);
     private static final Report COAX = new Report("vehicle.gun.coax", 1.6F);
-    /** The LAV-25's coaxial M240: a real M240's report (design/lav25/prepare_audio.py). */
-    private static final Report M240 = new Report("vehicle.gun.m240", 1.7F);
+    /** The LAV-25's coaxial M240: routed to the sentry / CH-47 side-gun report in sounds.json. */
+    private static final Report M240 = new Report("vehicle.gun.m240", 2.0F);
     /** The sentry's 7.62 mm: a real Negev's report (design/sentry/prepare_audio.py). */
     private static final Report SENTRY = new Report("vehicle.gun.sentry", 2.0F);
     /**
@@ -42,7 +43,8 @@ public final class VehicleGunReports {
         String path = weapon.getPath();
         return switch (path) {
             case "vehicle_20mm_cannon" -> CANNON_20MM;
-            case "vehicle_25mm_cannon", "vehicle_25mm_cannon_he" -> CANNON_25MM;
+            case "vehicle_25mm_cannon" -> CANNON_25MM;
+            case "vehicle_25mm_cannon_he" -> CANNON_25MM_HE;
             case "vehicle_30mm_cannon", "vehicle_30mm_cannon_he" -> CANNON_30MM;
             case "vehicle_coax_machine_gun" -> COAX;
             case "vehicle_m240_machine_gun" -> M240;

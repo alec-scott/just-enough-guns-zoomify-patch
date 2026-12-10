@@ -226,7 +226,8 @@ public final class VehicleHudOverlay {
                 Component lock = seeking || holdLocking
                         ? Component.translatable(locked ? "hud.jeg.vehicle.locked" : "hud.jeg.vehicle.locking")
                         : holdTicks > 0
-                        ? Component.translatable("hud.jeg.vehicle.hold_lock_prompt", HudKit.keyName(mc.options.keyAttack), HudKit.keyName(KeyBindings.VEHICLE_SEEK))
+                        ? Component.translatable(vehicle.isA10Vehicle() ? "hud.jeg.a10.hold_lock_prompt" : "hud.jeg.vehicle.hold_lock_prompt",
+                                HudKit.keyName(mc.options.keyAttack), HudKit.keyName(KeyBindings.VEHICLE_SEEK))
                         : Component.translatable("hud.jeg.vehicle.seek_prompt", HudKit.keyName(KeyBindings.VEHICLE_SEEK));
                 panel.note(HudKit.ICON_TARGET, lock, seeking || holdLocking ? locked ? HudKit.BAD : HudKit.WARN : HudKit.INFO);
             }
@@ -1170,10 +1171,12 @@ public final class VehicleHudOverlay {
     private static void renderHoldLock(GuiGraphicsExtractor guiGraphics, Minecraft minecraft, VehicleEntity jet) {
         int needed = jet.selectedWeaponHoldLockTicks(minecraft.player);
         int progress = jet.holdLockProgress();
-        if (needed <= 0 || progress <= 0 || minecraft.level == null) {
+        var seekPoint = jet.isA10Vehicle() && (jet.missileLockTargetId() < 0 || jet.isJetPodView(minecraft.player))
+                ? jet.scopeSeekPoint() : null;
+        if (minecraft.level == null || seekPoint == null && (needed <= 0 || progress <= 0)) {
             return;
         }
-        net.minecraft.world.phys.Vec3 point = holdLockDrawPoint(minecraft, jet);
+        net.minecraft.world.phys.Vec3 point = seekPoint != null ? seekPoint : holdLockDrawPoint(minecraft, jet);
         if (point == null) {
             return;
         }
@@ -1200,8 +1203,8 @@ public final class VehicleHudOverlay {
         float tanHalf = (float) Math.tan(Math.toRadians(camera.getFov() * 0.5D));
         float screenX = width * 0.5F + x / (tanHalf * width / height) * width * 0.5F;
         float screenY = height * 0.5F - y / tanHalf * height * 0.5F;
-        float t = Mth.clamp((progress + partialTick) / needed, 0.0F, 1.0F);
-        boolean locked = progress >= needed;
+        boolean locked = seekPoint != null || progress >= needed;
+        float t = locked ? 1.0F : Mth.clamp((progress + partialTick) / needed, 0.0F, 1.0F);
         float radius = locked ? 11.0F : Mth.lerp(t, 42.0F, 11.0F);
         int colour = locked ? 0xF0FF4A4A : 0xF0FFD24A;
         int dots = locked ? 24 : 16;
@@ -1289,7 +1292,16 @@ public final class VehicleHudOverlay {
         boolean ground = hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS;
         net.minecraft.world.phys.Vec3 point = ground ? hit.getLocation() : end;
         boolean tracking = false;
-        if (ground) {
+        boolean hasPoint = ground;
+        if (jet.isA10Vehicle()) {
+            var seekPoint = jet.scopeSeekPoint();
+            var lockPoint = seekPoint != null ? seekPoint : jet.holdLockProgress() > 0 ? holdLockDrawPoint(minecraft, jet) : null;
+            if (lockPoint != null) {
+                point = lockPoint;
+                hasPoint = true;
+                tracking = (seekPoint != null ? jet.missileLockTargetId() : jet.holdLockTargetId()) >= 0;
+            }
+        } else if (ground) {
             for (Entity entity : minecraft.level.getEntities(jet, new net.minecraft.world.phys.AABB(point, point).inflate(POD_TRACK_RADIUS))) {
                 if (entity.isAlive() && entity != minecraft.player && entity.getRootVehicle() != jet
                         && (entity instanceof net.minecraft.world.entity.LivingEntity || entity instanceof VehicleEntity)) {
@@ -1321,9 +1333,9 @@ public final class VehicleHudOverlay {
         podText(guiGraphics, font, String.format(Locale.ROOT, "AZ %+04d", Math.round(azimuth)), left, cy - 11);
         podText(guiGraphics, font, String.format(Locale.ROOT, "EL %+03d", Math.round(-pitch)), left, cy + 1);
         // Under the crosshair: range to, and position of, what it is on.
-        String range = ground ? String.format(Locale.ROOT, "RNG %d m", Math.round(eye.distanceTo(point))) : "RNG ----";
+        String range = hasPoint ? String.format(Locale.ROOT, "RNG %d m", Math.round(eye.distanceTo(point))) : "RNG ----";
         podText(guiGraphics, font, range, cx - font.width(range) / 2, cy + box + 6);
-        if (ground) {
+        if (hasPoint) {
             String position = String.format(Locale.ROOT, "TGT %d / %d / %d", Math.round(point.x), Math.round(point.y), Math.round(point.z));
             podText(guiGraphics, font, position, cx - font.width(position) / 2, cy + box + 17);
         }

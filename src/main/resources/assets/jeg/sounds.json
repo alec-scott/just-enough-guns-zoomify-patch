@@ -1931,7 +1931,7 @@
   "vehicle.bl132.fire_distant": {
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
-      {"name": "jeg:vehicle/mk42/fire_distant"}
+      {"name": "jeg:vehicle/bl132/fire_distant"}
     ]
   },
   "vehicle.bl132.fire_interior": {
@@ -2591,11 +2591,43 @@
       }
     ]
   },
+  "vehicle.gun.25mm_he.fire": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/25mm_he/fire"
+      }
+    ]
+  },
+  "vehicle.gun.25mm_he.fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/25mm_he/fire_distant"
+      }
+    ]
+  },
+  "vehicle.gun.25mm_he.fire_interior": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/gun/25mm_he/fire_interior"
+      }
+    ]
+  },
   "vehicle.gun.m240.fire": {
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
       {
-        "name": "jeg:vehicle/gun/m240/fire"
+        "name": "jeg:vehicle/gun/door_gun/fire"
+      },
+      {
+        "name": "jeg:vehicle/gun/door_gun/fire",
+        "pitch": 0.96
+      },
+      {
+        "name": "jeg:vehicle/gun/door_gun/fire",
+        "pitch": 1.04
       }
     ]
   },
@@ -2603,7 +2635,7 @@
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
       {
-        "name": "jeg:vehicle/gun/m240/fire_distant"
+        "name": "jeg:vehicle/gun/door_gun/fire_distant"
       }
     ]
   },
@@ -2611,7 +2643,7 @@
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
       {
-        "name": "jeg:vehicle/gun/m240/fire_interior"
+        "name": "jeg:vehicle/gun/door_gun/fire_interior"
       }
     ]
   },
@@ -2747,15 +2779,15 @@
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
       {
-        "name": "jeg:vehicle/gun/sentry/fire"
+        "name": "jeg:vehicle/gun/door_gun/fire"
       },
       {
-        "name": "jeg:vehicle/gun/sentry/fire",
-        "pitch": 0.95
+        "name": "jeg:vehicle/gun/door_gun/fire",
+        "pitch": 0.96
       },
       {
-        "name": "jeg:vehicle/gun/sentry/fire",
-        "pitch": 1.05
+        "name": "jeg:vehicle/gun/door_gun/fire",
+        "pitch": 1.04
       }
     ]
   },
@@ -2763,7 +2795,7 @@
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
       {
-        "name": "jeg:vehicle/gun/sentry/fire_distant"
+        "name": "jeg:vehicle/gun/door_gun/fire_distant"
       }
     ]
   },
@@ -2771,7 +2803,7 @@
     "subtitle": "subtitle.jeg.vehicle.fire",
     "sounds": [
       {
-        "name": "jeg:vehicle/gun/sentry/fire_interior"
+        "name": "jeg:vehicle/gun/door_gun/fire_interior"
       }
     ]
   },

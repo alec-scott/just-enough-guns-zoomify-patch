@@ -8,4 +8,8 @@ public final class PickupRenderer<T extends VehicleEntity> extends AbstractVehic
     public PickupRenderer(EntityRendererProvider.Context context, String id) {
         super(context, new NamedVehicleGeoModel(id));
     }
+
+    public static float doorOpenAmount(VehicleEntity vehicle, int side) {
+        return AbstractVehicleGeoRenderer.pickupDoorOpenAmount(vehicle, side);
+    }
 }

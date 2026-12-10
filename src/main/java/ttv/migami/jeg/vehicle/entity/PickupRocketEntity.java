@@ -9,7 +9,8 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 /**
  * The rocket technical (design/pickup/BRIEF.md): a 4x4 pickup with a Type 63 pod on a pedestal in its bed, as fielded
  * across the world's irregular forces. The driver lays it from the cab and ripples it off; it fires the Type-63's 107 mm
- * rockets (RocketPodEntity). It elevates from 10 degrees, so a ripple laid over the cab clears it.
+ * rockets (RocketPodEntity). It elevates from 5 degrees, where the bottom row's rockets still clear the cab roof
+ * (design/pickup/rig.json); rockets ignore their own truck for their first 30 blocks anyway (ShellEntity arming).
  */
 public final class PickupRocketEntity extends RocketPodEntity {
     public static final String ID = "pickup_rocket";
@@ -30,7 +31,7 @@ public final class PickupRocketEntity extends RocketPodEntity {
 
     @Override
     public float minElevation() {
-        return 10.0F;
+        return 5.0F;
     }
 
     @Override

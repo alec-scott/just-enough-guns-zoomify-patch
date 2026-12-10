@@ -7,223 +7,133 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Pure Java 25 FFM Windows per-app audio endpoint router for {@code Spotify.exe}.
+ * Read-only Windows Core Audio session isolation verifier for {@code Spotify.exe}.
  * <p>
  * Because Windows WASAPI Process Loopback captures post-mute (muting an app in Volume Mixer produces silence),
- * hearing Spotify exclusively through Minecraft's 3D vehicle radio without double audio requires routing
- * {@code Spotify.exe} to a silent non-default audio sink (such as VB-Audio Virtual Cable) while capturing its
- * unmuted process loopback stream.
+ * hearing Spotify locally through Minecraft's 3D vehicle radio without double audio requires Spotify to render
+ * exclusively to a silent non-default virtual cable (such as VB-Audio Virtual Cable) distinct from Minecraft's
+ * own audio output.
  * <p>
- * Uses Windows 10 21H2+ / Windows 11 {@code Windows.Media.Internal.AudioPolicyConfig}
- * ({@code IAudioPolicyConfigFactory::SetPersistedDefaultAudioEndpoint}) — the same API used by Windows Sound
- * Mixer and EarTrumpet — and installs a JVM shutdown hook so {@code Spotify.exe} is always restored to its
- * previous output device when streaming stops or Minecraft exits.
+ * This class never writes to Windows' persisted per-app audio policy ({@code AudioPolicyConfig}) and never alters
+ * any application's or OS's audio routing. Instead, it inspects live active render sessions via documented Core
+ * Audio COM interfaces ({@code IMMDeviceEnumerator}, {@code IAudioSessionManager2}, {@code IAudioSessionEnumerator},
+ * {@code IAudioSessionControl2}) and enables local 3D replay only when every active {@code Spotify.exe} render
+ * session is verified isolated on an unmonitored silent virtual cable distinct from Minecraft's output and Windows
+ * default render endpoints.
  */
 public final class SpotifyAudioRouter {
     private static final Logger LOGGER = LoggerFactory.getLogger("jeg-spotify-router");
     private static final Linker LINKER = Linker.nativeLinker();
-    private static final String MMDEVAPI_PREFIX = "\\\\?\\SWD#MMDEVAPI#";
-    private static final String RENDER_SUFFIX = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
     private static final int E_RENDER = 0;
     private static final int E_CONSOLE = 0;
     private static final int E_MULTIMEDIA = 1;
+    private static final int DEVICE_STATE_ACTIVE = 1;
+    private static final int CLSCTX_ALL = 23;
+    private static final int AUDIO_SESSION_STATE_ACTIVE = 1;
+    private static final int AUDIO_SESSION_STATE_EXPIRED = 2;
+
+    public record RenderEndpoint(String id, String name, boolean isDefaultConsole, boolean isDefaultMultimedia) {
+        public boolean isAnyDefault() {
+            return this.isDefaultConsole || this.isDefaultMultimedia;
+        }
+    }
+
+    public record RenderSession(String endpointId, int pid, boolean active, boolean expired) {}
+
+    public enum IsolationStatus {
+        ISOLATED,
+        NO_TARGET_PROCESS,
+        NO_ACTIVE_AUDIO_SESSION,
+        NO_SILENT_SINK_FOUND,
+        NOT_ISOLATED_ON_DEFAULT,
+        SAME_AS_MINECRAFT_OUTPUT,
+        MIXED_ENDPOINTS,
+        MONITORED_SINK,
+        UNSUPPORTED_PLATFORM
+    }
+
+    public record IsolationDecision(
+            boolean isolated,
+            IsolationStatus status,
+            String sinkId,
+            String sinkName,
+            boolean silentSinkAvailable,
+            String suggestedSinkName
+    ) {
+        public static final IsolationDecision UNSUPPORTED = new IsolationDecision(
+                false, IsolationStatus.UNSUPPORTED_PLATFORM, "", "", false, "");
+    }
+
+    public record AudioSnapshot(List<RenderEndpoint> endpoints, List<RenderSession> sessions) {}
 
     private static final Object LOCK = new Object();
-    private static boolean shutdownHookInstalled;
-    /** PIDs we redirected -> their previous persisted endpoint HSTRING value (empty = Windows default). */
-    private static final Map<Integer, String> SAVED_ROUTES = new HashMap<>();
-    @Nullable
-    private static String activeSinkSwdId;
-    @Nullable
-    private static String activeSinkName;
-    private static boolean isolated;
-    private static boolean userPreRouted;
-
-    private record RenderEndpoint(String id, String name, boolean isDefault) {}
+    private static volatile IsolationDecision lastDecision = IsolationDecision.UNSUPPORTED;
+    private static volatile boolean isolated;
+    private static volatile String activeSinkName = "";
 
     private SpotifyAudioRouter() {}
 
     /**
-     * Attempts to isolate {@code Spotify.exe} from the user's speakers so its music is heard ONLY through
-     * Minecraft's 3D vehicle radio.
-     *
-     * @return {@code true} if Spotify's local output is isolated on a silent sink (safe to play locally in Minecraft),
-     *         {@code false} if no silent virtual/digital sink is available (fall back to muting Minecraft's local radio).
+     * Verifies (read-only) whether all active {@code Spotify.exe} render sessions are currently isolated on a
+     * silent non-default virtual cable distinct from Minecraft's output. Never mutates Windows audio settings.
      */
     public static boolean isolateSpotifyOutput() {
+        return refreshSpotifyIsolation();
+    }
+
+    /** Re-verifies live {@code Spotify.exe} render sessions (read-only). */
+    public static boolean refreshSpotifyIsolation() {
         if (!SpotifyWasapiCapture.isWindows()) {
+            synchronized (LOCK) {
+                lastDecision = IsolationDecision.UNSUPPORTED;
+                isolated = false;
+                activeSinkName = "";
+            }
             return false;
         }
+        Set<Integer> spotifyPids = new HashSet<>(findAllSpotifyPids());
+        long mcPid = ProcessHandle.current().pid();
+        IsolationDecision decision = verifyProcessIsolation(spotifyPids, mcPid);
         synchronized (LOCK) {
-            ensureShutdownHook();
-            List<Integer> pids = findAllSpotifyPids();
-            if (pids.isEmpty()) {
-                return false;
+            boolean wasIsolated = isolated;
+            String prevSink = activeSinkName;
+            lastDecision = decision;
+            isolated = decision.isolated();
+            activeSinkName = decision.isolated() ? decision.sinkName() : "";
+            if (decision.isolated() && (!wasIsolated || !prevSink.equals(decision.sinkName()))) {
+                LOGGER.info("Verified active Spotify.exe audio isolated on silent sink '{}'; enabling local 3D radio",
+                        decision.sinkName());
+            } else if (!decision.isolated() && wasIsolated) {
+                LOGGER.info("Spotify.exe is no longer isolated on a silent sink (status={}); muting local radio to prevent echo",
+                        decision.status());
             }
-            try (Arena arena = Arena.ofConfined()) {
-                SymbolLookup ole32 = SymbolLookup.libraryLookup("ole32.dll", arena);
-                SymbolLookup combase = SymbolLookup.libraryLookup("combase.dll", arena);
-                int hrInit = (int) LINKER.downcallHandle(ole32.find("CoInitializeEx").orElseThrow(),
-                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
-                        .invokeExact(MemorySegment.NULL, 0);
-                boolean shouldUninit = (hrInit == 0 || hrInit == 1);
-                try {
-                    List<RenderEndpoint> endpoints = enumerateRenderEndpoints(arena, ole32);
-                    RenderEndpoint defaultEp = endpoints.stream().filter(RenderEndpoint::isDefault).findFirst().orElse(null);
-
-                    PolicyApi policy = openPolicyApi(arena, combase);
-                    if (policy == null) {
-                        return false;
-                    }
-
-                    // Check if the user has ALREADY routed Spotify to a non-default device (e.g. VB-Cable manually).
-                    if (defaultEp != null) {
-                        String defaultSwd = toSwdRenderId(defaultEp.id());
-                        for (int pid : pids) {
-                            String cur = policy.getPersisted(arena, pid);
-                            if (!cur.isEmpty() && !cur.equalsIgnoreCase(defaultSwd)) {
-                                isolated = true;
-                                userPreRouted = true;
-                                activeSinkSwdId = cur;
-                                activeSinkName = friendlyNameFor(endpoints, cur);
-                                LOGGER.info("Spotify is already routed to non-default output '{}'; enabling in-game 3D radio", activeSinkName);
-                                return true;
-                            }
-                        }
-                    }
-
-                    RenderEndpoint sink = chooseSilentSink(endpoints);
-                    if (sink == null) {
-                        LOGGER.info("No silent virtual/digital render endpoint found; falling back to no-echo mode");
-                        return false;
-                    }
-
-                    String sinkSwd = toSwdRenderId(sink.id());
-                    int routedCount = 0;
-                    for (int pid : pids) {
-                        String prev = policy.getPersisted(arena, pid);
-                        if (policy.setPersisted(arena, pid, sinkSwd)) {
-                            SAVED_ROUTES.putIfAbsent(pid, prev);
-                            routedCount++;
-                        }
-                    }
-                    if (routedCount > 0) {
-                        isolated = true;
-                        userPreRouted = false;
-                        activeSinkSwdId = sinkSwd;
-                        activeSinkName = sink.name();
-                        LOGGER.info("Routed {} Spotify.exe process(es) to silent sink '{}' for in-game 3D vehicle radio",
-                                routedCount, sink.name());
-                        return true;
-                    }
-                    return false;
-                } finally {
-                    if (shouldUninit) {
-                        LINKER.downcallHandle(ole32.find("CoUninitialize").orElseThrow(),
-                                FunctionDescriptor.ofVoid()).invokeExact();
-                    }
-                }
-            } catch (Throwable t) {
-                LOGGER.warn("Could not isolate Spotify audio endpoint: {}", t.getMessage());
-                return false;
-            }
+            return decision.isolated();
         }
     }
 
-    /** Routes any newly spawned Spotify child processes while an isolated broadcast is active. */
+    /** Backwards-compatible hook called periodically while broadcasting. */
     public static void refreshNewSpotifyProcesses() {
-        synchronized (LOCK) {
-            if (!isolated || userPreRouted || activeSinkSwdId == null) return;
-            List<Integer> pids = findAllSpotifyPids();
-            List<Integer> unrouted = new ArrayList<>();
-            for (int pid : pids) {
-                if (!SAVED_ROUTES.containsKey(pid)) {
-                    unrouted.add(pid);
-                }
-            }
-            if (unrouted.isEmpty()) return;
-            try (Arena arena = Arena.ofConfined()) {
-                SymbolLookup ole32 = SymbolLookup.libraryLookup("ole32.dll", arena);
-                SymbolLookup combase = SymbolLookup.libraryLookup("combase.dll", arena);
-                int hrInit = (int) LINKER.downcallHandle(ole32.find("CoInitializeEx").orElseThrow(),
-                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
-                        .invokeExact(MemorySegment.NULL, 0);
-                boolean shouldUninit = (hrInit == 0 || hrInit == 1);
-                try {
-                    PolicyApi policy = openPolicyApi(arena, combase);
-                    if (policy == null) return;
-                    for (int pid : unrouted) {
-                        String prev = policy.getPersisted(arena, pid);
-                        if (policy.setPersisted(arena, pid, activeSinkSwdId)) {
-                            SAVED_ROUTES.put(pid, prev);
-                        }
-                    }
-                } finally {
-                    if (shouldUninit) {
-                        LINKER.downcallHandle(ole32.find("CoUninitialize").orElseThrow(),
-                                FunctionDescriptor.ofVoid()).invokeExact();
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
+        refreshSpotifyIsolation();
     }
 
-    /** Restores {@code Spotify.exe} back to its previous Windows audio output device. Safe to call repeatedly. */
+    /** Clears cached in-memory isolation state when streaming stops. Never modifies Windows audio settings. */
     public static void restoreSpotifyOutput() {
         synchronized (LOCK) {
-            boolean hadRoutes = !SAVED_ROUTES.isEmpty();
-            Map<Integer, String> toRestore = new HashMap<>(SAVED_ROUTES);
-            SAVED_ROUTES.clear();
             isolated = false;
-            userPreRouted = false;
-            activeSinkSwdId = null;
-            activeSinkName = null;
-            if (!hadRoutes || !SpotifyWasapiCapture.isWindows()) {
-                return;
-            }
-            // Also restore any live Spotify.exe PIDs back to default in case a child PID restarted.
-            for (int pid : findAllSpotifyPids()) {
-                toRestore.putIfAbsent(pid, "");
-            }
-            try (Arena arena = Arena.ofConfined()) {
-                SymbolLookup ole32 = SymbolLookup.libraryLookup("ole32.dll", arena);
-                SymbolLookup combase = SymbolLookup.libraryLookup("combase.dll", arena);
-                int hrInit = (int) LINKER.downcallHandle(ole32.find("CoInitializeEx").orElseThrow(),
-                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
-                        .invokeExact(MemorySegment.NULL, 0);
-                boolean shouldUninit = (hrInit == 0 || hrInit == 1);
-                try {
-                    PolicyApi policy = openPolicyApi(arena, combase);
-                    if (policy == null) return;
-                    int restored = 0;
-                    for (Map.Entry<Integer, String> entry : toRestore.entrySet()) {
-                        String prev = entry.getValue();
-                        if (policy.setPersisted(arena, entry.getKey(), prev == null || prev.isEmpty() ? null : prev)) {
-                            restored++;
-                        }
-                    }
-                    LOGGER.info("Restored {} Spotify.exe process(es) back to normal Windows audio output", restored);
-                } finally {
-                    if (shouldUninit) {
-                        LINKER.downcallHandle(ole32.find("CoUninitialize").orElseThrow(),
-                                FunctionDescriptor.ofVoid()).invokeExact();
-                    }
-                }
-            } catch (Throwable t) {
-                LOGGER.warn("Failed restoring Spotify audio endpoint: {}", t.getMessage());
-            }
+            activeSinkName = "";
+            lastDecision = IsolationDecision.UNSUPPORTED;
         }
     }
 
@@ -232,14 +142,164 @@ public final class SpotifyAudioRouter {
     }
 
     public static String activeSinkName() {
-        return activeSinkName == null ? "" : activeSinkName;
+        return activeSinkName;
     }
 
-    private static void ensureShutdownHook() {
-        if (!shutdownHookInstalled) {
-            shutdownHookInstalled = true;
-            Runtime.getRuntime().addShutdownHook(new Thread(SpotifyAudioRouter::restoreSpotifyOutput, "jeg-spotify-route-restore"));
+    public static IsolationDecision lastDecision() {
+        return lastDecision;
+    }
+
+    /**
+     * Queries live Windows Core Audio endpoints and sessions (read-only) and evaluates whether all active
+     * render sessions belonging to {@code targetPids} are isolated on a silent virtual cable distinct from
+     * {@code minecraftPid}'s output and Windows default render endpoints.
+     */
+    public static IsolationDecision verifyProcessIsolation(Set<Integer> targetPids, long minecraftPid) {
+        if (!SpotifyWasapiCapture.isWindows()) {
+            return IsolationDecision.UNSUPPORTED;
         }
+        if (targetPids.isEmpty()) {
+            AudioSnapshot snap = captureAudioSnapshot();
+            return evaluateIsolation(targetPids, minecraftPid, snap.endpoints(), snap.sessions(), isVoiceMeeterRunning());
+        }
+        AudioSnapshot snap = captureAudioSnapshot();
+        return evaluateIsolation(targetPids, minecraftPid, snap.endpoints(), snap.sessions(), isVoiceMeeterRunning());
+    }
+
+    /**
+     * Pure deterministic isolation evaluator over a snapshot of render endpoints and sessions.
+     * Local 3D replay is allowed ONLY when:
+     * <ol>
+     *     <li>At least one active render session belongs to {@code targetPids};</li>
+     *     <li>Every active render session of {@code targetPids} is on the same single endpoint;</li>
+     *     <li>That endpoint is a recognized silent virtual cable (not VoiceMeeter while VoiceMeeter is running);</li>
+     *     <li>That endpoint is NOT a Windows default render endpoint (Console or Multimedia);</li>
+     *     <li>That endpoint is NOT used by {@code minecraftPid} (active or non-expired render session).</li>
+     * </ol>
+     */
+    public static IsolationDecision evaluateIsolation(
+            Set<Integer> targetPids,
+            long minecraftPid,
+            List<RenderEndpoint> endpoints,
+            List<RenderSession> sessions,
+            boolean voiceMeeterRunning
+    ) {
+        Map<String, RenderEndpoint> byId = new HashMap<>();
+        for (RenderEndpoint ep : endpoints) {
+            byId.put(ep.id().toLowerCase(Locale.ROOT), ep);
+        }
+
+        Set<String> minecraftOutputIds = new HashSet<>();
+        for (RenderSession s : sessions) {
+            if ((long) s.pid() == minecraftPid && !s.expired()) {
+                minecraftOutputIds.add(s.endpointId().toLowerCase(Locale.ROOT));
+            }
+        }
+
+        RenderEndpoint suggestedSink = chooseAvailableSilentCable(endpoints, minecraftOutputIds, voiceMeeterRunning);
+        boolean sinkAvailable = suggestedSink != null;
+        String suggestedName = suggestedSink != null ? suggestedSink.name() : "";
+
+        if (targetPids.isEmpty()) {
+            return new IsolationDecision(false, IsolationStatus.NO_TARGET_PROCESS, "", "", sinkAvailable, suggestedName);
+        }
+
+        Set<String> activeTargetEndpoints = new HashSet<>();
+        for (RenderSession s : sessions) {
+            if (s.active() && targetPids.contains(s.pid())) {
+                activeTargetEndpoints.add(s.endpointId().toLowerCase(Locale.ROOT));
+            }
+        }
+
+        if (activeTargetEndpoints.isEmpty()) {
+            return new IsolationDecision(
+                    false,
+                    sinkAvailable ? IsolationStatus.NO_ACTIVE_AUDIO_SESSION : IsolationStatus.NO_SILENT_SINK_FOUND,
+                    "",
+                    "",
+                    sinkAvailable,
+                    suggestedName
+            );
+        }
+
+        if (activeTargetEndpoints.size() > 1) {
+            return new IsolationDecision(false, IsolationStatus.MIXED_ENDPOINTS, "", "", sinkAvailable, suggestedName);
+        }
+
+        String singleId = activeTargetEndpoints.iterator().next();
+        RenderEndpoint ep = byId.get(singleId);
+        if (ep == null || ep.isAnyDefault()) {
+            return new IsolationDecision(
+                    false,
+                    sinkAvailable ? IsolationStatus.NOT_ISOLATED_ON_DEFAULT : IsolationStatus.NO_SILENT_SINK_FOUND,
+                    "",
+                    "",
+                    sinkAvailable,
+                    suggestedName
+            );
+        }
+
+        if (minecraftOutputIds.contains(singleId)) {
+            return new IsolationDecision(false, IsolationStatus.SAME_AS_MINECRAFT_OUTPUT, "", "", sinkAvailable, suggestedName);
+        }
+
+        if (isVoiceMeeterEndpoint(ep.name()) && voiceMeeterRunning) {
+            return new IsolationDecision(false, IsolationStatus.MONITORED_SINK, "", "", sinkAvailable, suggestedName);
+        }
+
+        if (!isSilentVirtualCableName(ep.name(), voiceMeeterRunning)) {
+            return new IsolationDecision(
+                    false,
+                    sinkAvailable ? IsolationStatus.NOT_ISOLATED_ON_DEFAULT : IsolationStatus.NO_SILENT_SINK_FOUND,
+                    "",
+                    "",
+                    sinkAvailable,
+                    suggestedName
+            );
+        }
+
+        return new IsolationDecision(true, IsolationStatus.ISOLATED, ep.id(), ep.name(), true, ep.name());
+    }
+
+    static boolean isVoiceMeeterEndpoint(String name) {
+        return name != null && name.toLowerCase(Locale.ROOT).contains("voicemeeter");
+    }
+
+    static boolean isSilentVirtualCableName(String name, boolean voiceMeeterRunning) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.contains("voicemeeter") && voiceMeeterRunning) {
+            return false;
+        }
+        return lower.contains("vb-audio")
+                || lower.contains("cable input")
+                || lower.contains("vb-cable")
+                || lower.contains("virtual cable")
+                || lower.contains("virtual audio");
+    }
+
+    @Nullable
+    private static RenderEndpoint chooseAvailableSilentCable(
+            List<RenderEndpoint> endpoints,
+            Set<String> minecraftOutputIds,
+            boolean voiceMeeterRunning
+    ) {
+        RenderEndpoint best = null;
+        int bestScore = 0;
+        for (RenderEndpoint ep : endpoints) {
+            if (ep.isAnyDefault()) continue;
+            if (minecraftOutputIds.contains(ep.id().toLowerCase(Locale.ROOT))) continue;
+            if (!isSilentVirtualCableName(ep.name(), voiceMeeterRunning)) continue;
+            String lower = ep.name().toLowerCase(Locale.ROOT);
+            int score = lower.contains("cable input") ? 200 : 100;
+            if (score > bestScore) {
+                bestScore = score;
+                best = ep;
+            }
+        }
+        return best;
     }
 
     private static List<Integer> findAllSpotifyPids() {
@@ -261,52 +321,40 @@ public final class SpotifyAudioRouter {
                         .orElse(false));
     }
 
-    @Nullable
-    private static RenderEndpoint chooseSilentSink(List<RenderEndpoint> endpoints) {
-        boolean voiceMeeterAlive = isVoiceMeeterRunning();
-        RenderEndpoint best = null;
-        int bestScore = 0;
-        for (RenderEndpoint ep : endpoints) {
-            if (ep.isDefault()) continue;
-            String lower = ep.name().toLowerCase(Locale.ROOT);
-            int score = 0;
-            if (lower.contains("vb-audio") || lower.contains("cable input") || lower.contains("vb-cable")
-                    || lower.contains("virtual cable") || lower.contains("virtual audio")) {
-                if (lower.contains("voicemeeter") && voiceMeeterAlive) {
-                    // VoiceMeeter is actively monitoring this input -> it would play to speakers!
-                    score = 0;
-                } else {
-                    score = 100;
+    /** Captures a live read-only snapshot of active Windows render endpoints and their audio sessions. */
+    public static AudioSnapshot captureAudioSnapshot() {
+        if (!SpotifyWasapiCapture.isWindows()) {
+            return new AudioSnapshot(List.of(), List.of());
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            SymbolLookup ole32 = SymbolLookup.libraryLookup("ole32.dll", arena);
+            int hrInit = (int) LINKER.downcallHandle(ole32.find("CoInitializeEx").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+                    .invokeExact(MemorySegment.NULL, 0);
+            boolean shouldUninit = (hrInit == 0 || hrInit == 1);
+            try {
+                return enumerateEndpointsAndSessions(arena, ole32);
+            } finally {
+                if (shouldUninit) {
+                    LINKER.downcallHandle(ole32.find("CoUninitialize").orElseThrow(),
+                            FunctionDescriptor.ofVoid()).invokeExact();
                 }
-            } else if (lower.contains("digital audio") || lower.contains("s/pdif") || lower.contains("spdif")
-                    || lower.contains("optical")) {
-                score = 50;
             }
-            if (score > bestScore) {
-                bestScore = score;
-                best = ep;
-            }
+        } catch (Throwable t) {
+            LOGGER.warn("Could not inspect Windows audio sessions: {}", t.getMessage());
+            return new AudioSnapshot(List.of(), List.of());
         }
-        return best;
     }
 
-    private static String friendlyNameFor(List<RenderEndpoint> endpoints, String swdId) {
-        for (RenderEndpoint ep : endpoints) {
-            if (swdId.toLowerCase(Locale.ROOT).contains(ep.id().toLowerCase(Locale.ROOT))) {
-                return ep.name();
-            }
-        }
-        return "Alternate Output";
-    }
+    private static AudioSnapshot enumerateEndpointsAndSessions(Arena arena, SymbolLookup ole32) throws Throwable {
+        List<RenderEndpoint> endpoints = new ArrayList<>();
+        List<RenderSession> sessions = new ArrayList<>();
 
-    private static String toSwdRenderId(String mmDeviceId) {
-        return MMDEVAPI_PREFIX + mmDeviceId + RENDER_SUFFIX;
-    }
-
-    private static List<RenderEndpoint> enumerateRenderEndpoints(Arena arena, SymbolLookup ole32) throws Throwable {
-        List<RenderEndpoint> result = new ArrayList<>();
         MemorySegment clsidEnum = guid(arena, 0xBCDE0395, 0xE52F, 0x467C, 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E);
         MemorySegment iidEnum = guid(arena, 0xA95664D2, 0x9614, 0x4F35, 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6);
+        MemorySegment iidSessionMgr2 = guid(arena, 0x77AA99A0, 0x1BD6, 0x484F, 0x8B, 0xC7, 0x2C, 0x65, 0x4C, 0x9A, 0x9B, 0x6F);
+        MemorySegment iidSessionCtrl2 = guid(arena, 0xBFB7FF88, 0x7239, 0x4FC9, 0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D);
+
         MemorySegment pkeyName = arena.allocate(20, 4);
         pkeyName.copyFrom(guid(arena, 0xa45c254e, 0xdf1c, 0x4efd, 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0));
         pkeyName.set(ValueLayout.JAVA_INT, 16, 14);
@@ -318,56 +366,174 @@ public final class SpotifyAudioRouter {
                 FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
 
         MemorySegment enumOut = arena.allocate(ValueLayout.ADDRESS);
-        if ((int) coCreate.invokeExact(clsidEnum, MemorySegment.NULL, 23, iidEnum, enumOut) != 0) {
-            return result;
+        if ((int) coCreate.invokeExact(clsidEnum, MemorySegment.NULL, CLSCTX_ALL, iidEnum, enumOut) != 0) {
+            return new AudioSnapshot(endpoints, sessions);
         }
         MemorySegment enumerator = enumOut.get(ValueLayout.ADDRESS, 0);
-        MemorySegment enV = enumerator.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(64);
+        try {
+            MemorySegment enV = enumerator.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(64);
+            MethodHandle getDefaultFn = LINKER.downcallHandle(enV.get(ValueLayout.ADDRESS, 4 * 8),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
 
-        // Default multimedia render endpoint.
-        String defaultId = "";
-        MemorySegment defOut = arena.allocate(ValueLayout.ADDRESS);
-        int hrDef = (int) LINKER.downcallHandle(enV.get(ValueLayout.ADDRESS, 4 * 8),
-                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
-                .invokeExact(enumerator, E_RENDER, E_MULTIMEDIA, defOut);
-        if (hrDef == 0) {
-            MemorySegment defDev = defOut.get(ValueLayout.ADDRESS, 0);
-            defaultId = readDeviceId(arena, defDev, coTaskFree);
-            comRelease(defDev);
-        }
+            String defaultConsoleId = readDefaultEndpointId(arena, enumerator, getDefaultFn, E_CONSOLE, coTaskFree);
+            String defaultMultimediaId = readDefaultEndpointId(arena, enumerator, getDefaultFn, E_MULTIMEDIA, coTaskFree);
 
-        // EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE=1)
-        MemorySegment collOut = arena.allocate(ValueLayout.ADDRESS);
-        int hrColl = (int) LINKER.downcallHandle(enV.get(ValueLayout.ADDRESS, 3 * 8),
-                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
-                .invokeExact(enumerator, E_RENDER, 1, collOut);
-        if (hrColl == 0) {
-            MemorySegment coll = collOut.get(ValueLayout.ADDRESS, 0);
-            MemorySegment collV = coll.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(48);
-            MemorySegment cntOut = arena.allocate(ValueLayout.JAVA_INT);
-            int hrCnt = (int) LINKER.downcallHandle(collV.get(ValueLayout.ADDRESS, 3 * 8),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
-                    .invokeExact(coll, cntOut);
-            if (hrCnt == 0) {
-                int count = cntOut.get(ValueLayout.JAVA_INT, 0);
-                MethodHandle itemFn = LINKER.downcallHandle(collV.get(ValueLayout.ADDRESS, 4 * 8),
-                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-                for (int i = 0; i < count; i++) {
-                    MemorySegment devOut = arena.allocate(ValueLayout.ADDRESS);
-                    if ((int) itemFn.invokeExact(coll, i, devOut) != 0) continue;
-                    MemorySegment dev = devOut.get(ValueLayout.ADDRESS, 0);
-                    String id = readDeviceId(arena, dev, coTaskFree);
-                    String name = readFriendlyName(arena, dev, pkeyName, coTaskFree);
-                    comRelease(dev);
-                    if (!id.isEmpty()) {
-                        result.add(new RenderEndpoint(id, name, id.equalsIgnoreCase(defaultId)));
+            MemorySegment collOut = arena.allocate(ValueLayout.ADDRESS);
+            int hrColl = (int) LINKER.downcallHandle(enV.get(ValueLayout.ADDRESS, 3 * 8),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
+                    .invokeExact(enumerator, E_RENDER, DEVICE_STATE_ACTIVE, collOut);
+            if (hrColl == 0) {
+                MemorySegment coll = collOut.get(ValueLayout.ADDRESS, 0);
+                try {
+                    MemorySegment collV = coll.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(48);
+                    MemorySegment cntOut = arena.allocate(ValueLayout.JAVA_INT);
+                    int hrCnt = (int) LINKER.downcallHandle(collV.get(ValueLayout.ADDRESS, 3 * 8),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                            .invokeExact(coll, cntOut);
+                    if (hrCnt == 0) {
+                        int count = cntOut.get(ValueLayout.JAVA_INT, 0);
+                        MethodHandle itemFn = LINKER.downcallHandle(collV.get(ValueLayout.ADDRESS, 4 * 8),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+                        for (int i = 0; i < count; i++) {
+                            MemorySegment devOut = arena.allocate(ValueLayout.ADDRESS);
+                            if ((int) itemFn.invokeExact(coll, i, devOut) != 0) continue;
+                            MemorySegment dev = devOut.get(ValueLayout.ADDRESS, 0);
+                            try {
+                                String id = readDeviceId(arena, dev, coTaskFree);
+                                String name = readFriendlyName(arena, dev, pkeyName, coTaskFree);
+                                if (!id.isEmpty()) {
+                                    endpoints.add(new RenderEndpoint(
+                                            id,
+                                            name,
+                                            id.equalsIgnoreCase(defaultConsoleId),
+                                            id.equalsIgnoreCase(defaultMultimediaId)
+                                    ));
+                                    collectEndpointSessions(arena, dev, id, iidSessionMgr2, iidSessionCtrl2, sessions);
+                                }
+                            } finally {
+                                comRelease(dev);
+                            }
+                        }
                     }
+                } finally {
+                    comRelease(coll);
                 }
             }
-            comRelease(coll);
+        } finally {
+            comRelease(enumerator);
         }
-        comRelease(enumerator);
-        return result;
+        return new AudioSnapshot(endpoints, sessions);
+    }
+
+    private static String readDefaultEndpointId(
+            Arena arena,
+            MemorySegment enumerator,
+            MethodHandle getDefaultFn,
+            int role,
+            MethodHandle coTaskFree
+    ) throws Throwable {
+        MemorySegment defOut = arena.allocate(ValueLayout.ADDRESS);
+        int hrDef = (int) getDefaultFn.invokeExact(enumerator, E_RENDER, role, defOut);
+        if (hrDef != 0) return "";
+        MemorySegment defDev = defOut.get(ValueLayout.ADDRESS, 0);
+        try {
+            return readDeviceId(arena, defDev, coTaskFree);
+        } finally {
+            comRelease(defDev);
+        }
+    }
+
+    private static void collectEndpointSessions(
+            Arena arena,
+            MemorySegment dev,
+            String endpointId,
+            MemorySegment iidSessionMgr2,
+            MemorySegment iidSessionCtrl2,
+            List<RenderSession> out
+    ) throws Throwable {
+        MemorySegment dV = dev.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(64);
+        MemorySegment mgrOut = arena.allocate(ValueLayout.ADDRESS);
+        int hrAct = (int) LINKER.downcallHandle(dV.get(ValueLayout.ADDRESS, 3 * 8),
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                        ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                .invokeExact(dev, iidSessionMgr2, CLSCTX_ALL, MemorySegment.NULL, mgrOut);
+        if (hrAct != 0) return;
+
+        MemorySegment mgr = mgrOut.get(ValueLayout.ADDRESS, 0);
+        if (mgr.equals(MemorySegment.NULL)) return;
+        try {
+            MemorySegment mgrV = mgr.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(64);
+            MemorySegment enumOut = arena.allocate(ValueLayout.ADDRESS);
+            int hrEnum = (int) LINKER.downcallHandle(mgrV.get(ValueLayout.ADDRESS, 5 * 8),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                    .invokeExact(mgr, enumOut);
+            if (hrEnum != 0) return;
+
+            MemorySegment sessionEnum = enumOut.get(ValueLayout.ADDRESS, 0);
+            if (sessionEnum.equals(MemorySegment.NULL)) return;
+            try {
+                MemorySegment seV = sessionEnum.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(48);
+                MemorySegment cntOut = arena.allocate(ValueLayout.JAVA_INT);
+                int hrCnt = (int) LINKER.downcallHandle(seV.get(ValueLayout.ADDRESS, 3 * 8),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                        .invokeExact(sessionEnum, cntOut);
+                if (hrCnt != 0) return;
+
+                int count = cntOut.get(ValueLayout.JAVA_INT, 0);
+                MethodHandle getSessFn = LINKER.downcallHandle(seV.get(ValueLayout.ADDRESS, 4 * 8),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+                MemorySegment sessOut = arena.allocate(ValueLayout.ADDRESS);
+                MemorySegment stateOut = arena.allocate(ValueLayout.JAVA_INT);
+                MemorySegment ctrl2Out = arena.allocate(ValueLayout.ADDRESS);
+                MemorySegment pidOut = arena.allocate(ValueLayout.JAVA_INT);
+
+                for (int i = 0; i < count; i++) {
+                    if ((int) getSessFn.invokeExact(sessionEnum, i, sessOut) != 0) continue;
+                    MemorySegment ctrl = sessOut.get(ValueLayout.ADDRESS, 0);
+                    if (ctrl.equals(MemorySegment.NULL)) continue;
+                    try {
+                        MemorySegment cV = ctrl.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(96);
+                        int hrState = (int) LINKER.downcallHandle(cV.get(ValueLayout.ADDRESS, 3 * 8),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                                .invokeExact(ctrl, stateOut);
+                        if (hrState != 0) continue;
+                        int state = stateOut.get(ValueLayout.JAVA_INT, 0);
+
+                        int hrQi = (int) LINKER.downcallHandle(cV.get(ValueLayout.ADDRESS, 0),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                                .invokeExact(ctrl, iidSessionCtrl2, ctrl2Out);
+                        if (hrQi != 0) continue;
+                        MemorySegment ctrl2 = ctrl2Out.get(ValueLayout.ADDRESS, 0);
+                        if (ctrl2.equals(MemorySegment.NULL)) continue;
+                        try {
+                            MemorySegment c2V = ctrl2.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(144);
+                            int hrPid = (int) LINKER.downcallHandle(c2V.get(ValueLayout.ADDRESS, 14 * 8),
+                                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                                    .invokeExact(ctrl2, pidOut);
+                            if (hrPid == 0) {
+                                int pid = pidOut.get(ValueLayout.JAVA_INT, 0);
+                                if (pid != 0) {
+                                    out.add(new RenderSession(
+                                            endpointId,
+                                            pid,
+                                            state == AUDIO_SESSION_STATE_ACTIVE,
+                                            state == AUDIO_SESSION_STATE_EXPIRED
+                                    ));
+                                }
+                            }
+                        } finally {
+                            comRelease(ctrl2);
+                        }
+                    } finally {
+                        comRelease(ctrl);
+                    }
+                }
+            } finally {
+                comRelease(sessionEnum);
+            }
+        } finally {
+            comRelease(mgr);
+        }
     }
 
     private static String readDeviceId(Arena arena, MemorySegment dev, MethodHandle coTaskFree) throws Throwable {
@@ -406,101 +572,6 @@ public final class SpotifyAudioRouter {
             comRelease(store);
         }
         return name;
-    }
-
-    private static final class PolicyApi {
-        final MemorySegment factory;
-        final MethodHandle createStr;
-        final MethodHandle deleteStr;
-        final MethodHandle getRaw;
-        final MethodHandle setPersistedFn;
-        final MethodHandle getPersistedFn;
-
-        PolicyApi(MemorySegment factory, MethodHandle createStr, MethodHandle deleteStr, MethodHandle getRaw,
-                  MethodHandle setPersistedFn, MethodHandle getPersistedFn) {
-            this.factory = factory;
-            this.createStr = createStr;
-            this.deleteStr = deleteStr;
-            this.getRaw = getRaw;
-            this.setPersistedFn = setPersistedFn;
-            this.getPersistedFn = getPersistedFn;
-        }
-
-        boolean setPersisted(Arena arena, int pid, @Nullable String swdId) throws Throwable {
-            MemorySegment hstr = swdId == null || swdId.isEmpty() ? MemorySegment.NULL : makeHString(arena, this.createStr, swdId);
-            try {
-                int hr0 = (int) this.setPersistedFn.invokeExact(this.factory, pid, E_RENDER, E_CONSOLE, hstr);
-                int hr1 = (int) this.setPersistedFn.invokeExact(this.factory, pid, E_RENDER, E_MULTIMEDIA, hstr);
-                return hr0 == 0 || hr1 == 0;
-            } finally {
-                if (!hstr.equals(MemorySegment.NULL)) {
-                    int ignored = (int) this.deleteStr.invokeExact(hstr);
-                }
-            }
-        }
-
-        String getPersisted(Arena arena, int pid) throws Throwable {
-            MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
-            int hr = (int) this.getPersistedFn.invokeExact(this.factory, pid, E_RENDER, E_MULTIMEDIA, out);
-            if (hr != 0) return "";
-            MemorySegment hstr = out.get(ValueLayout.ADDRESS, 0);
-            if (hstr.equals(MemorySegment.NULL)) return "";
-            try {
-                MemorySegment lenOut = arena.allocate(ValueLayout.JAVA_INT);
-                MemorySegment ptr = (MemorySegment) this.getRaw.invokeExact(hstr, lenOut);
-                int len = lenOut.get(ValueLayout.JAVA_INT, 0);
-                if (len <= 0 || ptr.equals(MemorySegment.NULL)) return "";
-                MemorySegment mem = ptr.reinterpret(len * 2L);
-                StringBuilder sb = new StringBuilder(len);
-                for (int i = 0; i < len; i++) sb.append(mem.get(ValueLayout.JAVA_CHAR, i * 2L));
-                return sb.toString();
-            } finally {
-                int ignored = (int) this.deleteStr.invokeExact(hstr);
-            }
-        }
-    }
-
-    @Nullable
-    private static PolicyApi openPolicyApi(Arena arena, SymbolLookup combase) throws Throwable {
-        MethodHandle createStr = LINKER.downcallHandle(combase.find("WindowsCreateString").orElseThrow(),
-                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-        MethodHandle deleteStr = LINKER.downcallHandle(combase.find("WindowsDeleteString").orElseThrow(),
-                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-        MethodHandle getRaw = LINKER.downcallHandle(combase.find("WindowsGetStringRawBuffer").orElseThrow(),
-                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-        MethodHandle roGetFact = LINKER.downcallHandle(combase.find("RoGetActivationFactory").orElseThrow(),
-                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-
-        MemorySegment clsH = makeHString(arena, createStr, "Windows.Media.Internal.AudioPolicyConfig");
-        try {
-            // Win10 21H2 / Win11 IID (ab3d4648-e242-459f-b02f-541c70306324): slot 25 = Set, slot 26 = Get.
-            MemorySegment iid21H2 = guid(arena, 0xab3d4648, 0xe242, 0x459f, 0xb0, 0x2f, 0x54, 0x1c, 0x70, 0x30, 0x63, 0x24);
-            MemorySegment facOut = arena.allocate(ValueLayout.ADDRESS);
-            int hr = (int) roGetFact.invokeExact(clsH, iid21H2, facOut);
-            if (hr != 0) {
-                return null;
-            }
-            MemorySegment fac = facOut.get(ValueLayout.ADDRESS, 0);
-            MemorySegment facV = fac.reinterpret(8).get(ValueLayout.ADDRESS, 0).reinterpret(30 * 8);
-            MethodHandle setFn = LINKER.downcallHandle(facV.get(ValueLayout.ADDRESS, 25 * 8L),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
-                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-            MethodHandle getFn = LINKER.downcallHandle(facV.get(ValueLayout.ADDRESS, 26 * 8L),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
-                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-            return new PolicyApi(fac, createStr, deleteStr, getRaw, setFn, getFn);
-        } finally {
-            int ignored = (int) deleteStr.invokeExact(clsH);
-        }
-    }
-
-    private static MemorySegment makeHString(Arena arena, MethodHandle createStr, String s) throws Throwable {
-        byte[] u16 = (s + "\0").getBytes(StandardCharsets.UTF_16LE);
-        MemorySegment buf = arena.allocate(u16.length, 2);
-        buf.copyFrom(MemorySegment.ofArray(u16));
-        MemorySegment out = arena.allocate(ValueLayout.ADDRESS);
-        int hr = (int) createStr.invokeExact(buf, s.length(), out);
-        return hr == 0 ? out.get(ValueLayout.ADDRESS, 0) : MemorySegment.NULL;
     }
 
     private static String readWideStr(MemorySegment ptr) {

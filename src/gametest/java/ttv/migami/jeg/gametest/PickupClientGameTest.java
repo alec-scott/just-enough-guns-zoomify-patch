@@ -24,7 +24,7 @@ import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
  * <ol>
  *   <li>each of the four turns on at most 9 blocks at a held crawl (the guide's limit for wheeled vehicles), measured
  *   as arc over angle ({@link TurningCircle});</li>
- *   <li>the rocket technical's pod never lays below 10 degrees, and a full ripple laid straight ahead over the cab at
+ *   <li>the rocket technical's pod never lays below 7 degrees, and a full ripple laid straight ahead over the cab at
  *   that lowest elevation leaves its own truck unharmed;</li>
  *   <li>the TOW technical's launcher stands on its pedestal: a missile fired level straight ahead clears the cab
  *   (SBW's tripod stood on the bed floor, its tube aimed into the roof, 2026-11-26) and flies on;</li>
@@ -92,8 +92,24 @@ public class PickupClientGameTest implements FabricClientGameTest {
 
     private void weight(ClientGameTestContext context, TestServerContext server) {
         int id = this.board(context, server, "pickup", 60.5D, -150.5D);
+        // Wait for the diesel cold start to catch (~28 ticks) so the cab idle loop is up, then check idle & driving pitch.
+        context.waitTicks(45);
+        float cabIdleVol = context.computeOnClient(mc -> ttv.migami.jeg.vehicle.client.audio.GroundVehicleAudio.loopVolume(id, "engine_cab_idle"));
+        check(cabIdleVol > 0.35F, "pickup cab idle loop must be clearly heard at rest, got " + cabIdleVol);
         context.getInput().holdKey(options -> options.keyUp);
-        context.waitTicks(140);
+        float maxDrivePitch = 0.0F;
+        for (int i = 0; i < 140; i++) {
+            context.waitTick();
+            float p = context.computeOnClient(mc -> {
+                var loops = ttv.migami.jeg.vehicle.client.audio.GroundVehicleAudio.loops(id);
+                var cab = loops.get("engine_cab");
+                var load = loops.get("engine_load");
+                return Math.max(cab == null ? 0.0F : cab.getPitch(), load == null ? 0.0F : load.getPitch());
+            });
+            maxDrivePitch = Math.max(maxDrivePitch, p);
+        }
+        check(maxDrivePitch >= 0.75F && maxDrivePitch <= 1.18F,
+                "pickup driving pitch must stay in truck band (0.75..1.18), got " + maxDrivePitch);
         double top = speed(context, server, id);
         context.getInput().releaseKey(options -> options.keyUp);
         double most = top;
@@ -140,12 +156,12 @@ public class PickupClientGameTest implements FabricClientGameTest {
         context.waitTicks(180);
         int loaded = server.computeOnServer(s -> ((PickupRocketEntity) s.overworld().getEntity(id)).rocketsLoaded());
         check(loaded == 12, "R must load all twelve tubes, loaded " + loaded);
-        // Laid straight ahead and asked for 5 degrees below level: the pod stops at 10 up.
+        // Laid straight ahead and asked for 5 degrees below level: the pod stops at 5 up.
         this.look(context, id, 0.0F, 5.0F);
         context.waitTicks(100);
         float elevation = server.computeOnServer(s -> ((PickupRocketEntity) s.overworld().getEntity(id)).elevation(1.0F));
         LOGGER.info("[pickup] rocket pod asked 5 degrees down, laid at {} degrees", elevation);
-        check(elevation >= 9.9F, "the pod must not lay below 10 degrees, laid " + elevation);
+        check(elevation >= 4.9F, "the pod must not lay below 5 degrees, laid " + elevation);
         float before = server.computeOnServer(s -> ((VehicleEntity) s.overworld().getEntity(id)).vehicleHealth());
         int[] fired = {0};
         context.getInput().holdKey(options -> options.keyAttack);

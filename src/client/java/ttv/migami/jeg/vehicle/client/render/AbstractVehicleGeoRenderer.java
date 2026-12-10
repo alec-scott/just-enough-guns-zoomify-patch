@@ -333,12 +333,12 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         if (vehicle.vehicleDataId().getPath().startsWith("pickup")) {
             // The cab doors swing out on their front hinges while someone boards or leaves (design/pickup/rig.json).
             // Each door for its own side's riders: the driver's (left, +X) for the driver, the right for the passenger.
-            float left = VehicleDoors.open(vehicle, 1, vehicle.cabOccupants(1), partialTick) * 65.0F * Mth.DEG_TO_RAD;
-            float right = VehicleDoors.open(vehicle, -1, vehicle.cabOccupants(-1), partialTick) * 65.0F * Mth.DEG_TO_RAD;
+            float left = vehicle.doorOpen(1, partialTick) * 65.0F * Mth.DEG_TO_RAD;
+            float right = vehicle.doorOpen(-1, partialTick) * 65.0F * Mth.DEG_TO_RAD;
             // Each swings out: the left door (+X) by a negative turn in GeckoLib's mirrored frame (positive swung it into
             // the cab, the user's review, 2026-11-26).
-            swingAboutHinge(snapshots, "door_left", -left, PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
-            swingAboutHinge(snapshots, "door_right", right, -PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, -PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
+            swingAboutHinge(snapshots, "door_left", -left, -PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, -PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
+            swingAboutHinge(snapshots, "door_right", right, PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
         }
         switch (vehicle.vehicleDataId().getPath()) {
             case "ah6" -> updateHelicopterRotors(vehicle, partialTick, snapshots);
@@ -353,7 +353,7 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 hideIf(snapshots, "cannon_flash", firing != 0 && firing != 2 || !flicker);
                 hideIf(snapshots, "coax_flash", firing != 1 || !flicker);
                 // The squad's rear doors swing open on their outer hinges while someone boards or leaves.
-                float doors = VehicleDoors.open(vehicle, vehicle.getPassengers().size(), partialTick) * 100.0F * Mth.DEG_TO_RAD;
+                float doors = vehicle.doorOpen(1, partialTick) * 100.0F * Mth.DEG_TO_RAD;
                 swingAboutHinge(snapshots, "rear_door_left", -doors, -13.30012F, 46.66886F, -16.5F, 50.5F);
                 swingAboutHinge(snapshots, "rear_door_right", doors, 13.30012F, 46.66886F, 16.5F, 50.5F);
             }
@@ -371,19 +371,19 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             case "lav25" -> {
                 updateTurret(vehicle, partialTick, snapshots, -8.0F, 60.0F);
                 // The rear clamshell doors swing open on their outer hinges while someone boards or leaves (the pivots and
-                // hinges are model px of design/lav25/rig.json: the door bones' pivot sits on the hull's centre line).
-                float doors = VehicleDoors.open(vehicle, vehicle.getPassengers().size(), partialTick) * 100.0F * Mth.DEG_TO_RAD;
-                swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.8F, -16.3F, 45.6F);
-                swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.8F, 16.3F, 45.6F);
+                // hinges are model px of lav25.geo.json: door bones' pivot is at [0, 42.80], outer hinges at [±10.9, 45.8]).
+                float doors = vehicle.doorOpen(1, partialTick) * 100.0F * Mth.DEG_TO_RAD;
+                swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.80416F, -10.9F, 45.8F);
+                swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.80416F, 10.9F, 45.8F);
             }
             case "lavad" -> {
                 // The LAV-25's hull and doors (the same cubes) under the Blazer turret: the gun and both Stinger pods ride
                 // one elevating head ("barrel"); the GAU-12's five barrels spin while it runs.
                 updateTurret(vehicle, partialTick, snapshots, -8.0F, 60.0F);
                 snapshots.ifPresent("gatling_barrels", snapshot -> snapshot.setRotZ(vehicle.rotaryGunAngle(partialTick) * Mth.DEG_TO_RAD));
-                float doors = VehicleDoors.open(vehicle, vehicle.getPassengers().size(), partialTick) * 100.0F * Mth.DEG_TO_RAD;
-                swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.8F, -16.3F, 45.6F);
-                swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.8F, 16.3F, 45.6F);
+                float doors = vehicle.doorOpen(1, partialTick) * 100.0F * Mth.DEG_TO_RAD;
+                swingAboutHinge(snapshots, "rear_door_left", -doors, 0.0F, 42.80416F, -10.9F, 45.8F);
+                swingAboutHinge(snapshots, "rear_door_right", doors, 0.0F, 42.80416F, 10.9F, 45.8F);
             }
             case "mi28" -> {
                 updateTurret(vehicle, partialTick, snapshots, -70.0F, 30.0F);
@@ -608,6 +608,13 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             "pickup_hmg", new String[]{"body"},
             "pickup_rocket", new String[]{"body"},
             "pickup_tow", new String[]{"body"});
+
+    /** The primary sprung hull bone for vehicles whose suspension moves the hull independently of the running gear. */
+    @org.jetbrains.annotations.Nullable
+    static String sprungHullBone(VehicleEntity vehicle) {
+        String[] bones = SPRUNG.get(vehicle.vehicleDataId().getPath());
+        return bones != null && bones.length > 0 ? bones[0] : null;
+    }
     /** The sprung bones' pivots (file pixels), where a second bone must turn about the hull's. */
     private static final java.util.Map<String, org.joml.Vector3f> SPRUNG_PIVOTS = java.util.Map.of(
             "bmp2/hull", new org.joml.Vector3f(0.0F, 11.64998F, 8.2125F),
@@ -856,14 +863,20 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
     private static void swingAboutHinge(com.geckolib.renderer.base.BoneSnapshots snapshots, String bone, float angle,
                                         float pivotX, float pivotZ, float hingeX, float hingeZ) {
         if (angle == 0.0F) {
+            snapshots.ifPresent(bone, snapshot -> {
+                snapshot.setRotY(0.0F);
+                snapshot.setTranslateX(0.0F);
+                snapshot.setTranslateZ(0.0F);
+            });
             return;
         }
         float dx = hingeX - pivotX, dz = hingeZ - pivotZ;
         float cos = Mth.cos(angle), sin = Mth.sin(angle);
         float rx = dx * cos + dz * sin, rz = -dx * sin + dz * cos;
+        // BoneSnapshot.translate negates translateX (-translateX / 16), so pass rx - dx for +(dx - rx) in pose space.
         snapshots.ifPresent(bone, snapshot -> {
             snapshot.setRotY(angle);
-            snapshot.setTranslateX(dx - rx);
+            snapshot.setTranslateX(rx - dx);
             snapshot.setTranslateZ(dz - rz);
         });
     }
@@ -872,6 +885,11 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
     private static void swingAboutHingeZ(com.geckolib.renderer.base.BoneSnapshots snapshots, String bone, float angle,
                                          float pivotX, float pivotY, float hingeX, float hingeY) {
         if (angle == 0.0F) {
+            snapshots.ifPresent(bone, snapshot -> {
+                snapshot.setRotZ(0.0F);
+                snapshot.setTranslateX(0.0F);
+                snapshot.setTranslateY(0.0F);
+            });
             return;
         }
         float dx = hingeX - pivotX, dy = hingeY - pivotY;
@@ -879,7 +897,7 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         float rx = dx * cos - dy * sin, ry = dx * sin + dy * cos;
         snapshots.ifPresent(bone, snapshot -> {
             snapshot.setRotZ(angle);
-            snapshot.setTranslateX(dx - rx);
+            snapshot.setTranslateX(rx - dx);
             snapshot.setTranslateY(dy - ry);
         });
     }
@@ -903,40 +921,9 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         }
     }
 
-    /**
-     * Doors that open while someone boards or leaves (client side, from the count of those the doors let in: the BMP-2's
-     * whole squad, the pickup's cab): open over half a second, held two seconds, closed over three quarters of one. 0
-     * shut, 1 open.
-     */
-    static final class VehicleDoors {
-        private static final java.util.Map<Integer, int[]> STATE = new java.util.HashMap<>();
-        private static final int OPEN = 10, HOLD = 40, CLOSE = 15;
-
-        static float open(VehicleEntity vehicle, int count, float partialTick) {
-            return open(vehicle, 0, count, partialTick);
-        }
-
-        /** One of several door sets on a hull ({@code which}: the pickup's left door 1, right -1). */
-        static float open(VehicleEntity vehicle, int which, int count, float partialTick) {
-            int key = vehicle.getId() * 4 + which + 1;
-            int[] s = STATE.computeIfAbsent(key, id -> new int[]{count, Integer.MIN_VALUE / 2});
-            if (count != s[0]) {
-                // Already open: keep them open rather than swinging them shut and open again.
-                float now = shape(vehicle.tickCount - s[1]);
-                s[0] = count;
-                s[1] = vehicle.tickCount - (now > 0.0F ? Math.round(now * OPEN) : 0);
-            }
-            if (STATE.size() > 256) {
-                STATE.clear();
-            }
-            return shape(vehicle.tickCount - s[1] + partialTick);
-        }
-
-        private static float shape(float t) {
-            if (t < 0.0F || t > OPEN + HOLD + CLOSE) return 0.0F;
-            float x = t < OPEN ? t / OPEN : t < OPEN + HOLD ? 1.0F : 1.0F - (t - OPEN - HOLD) / CLOSE;
-            return x * x * (3.0F - 2.0F * x);
-        }
+    /** Client: current animated pickup cab door open fraction (0 shut .. 1 open) for the given side (+1 left, -1 right). */
+    public static float pickupDoorOpenAmount(VehicleEntity vehicle, int side) {
+        return vehicle.doorOpen(side, 1.0F);
     }
 
     private static void hideIf(com.geckolib.renderer.base.BoneSnapshots snapshots, String bone, boolean hide) {

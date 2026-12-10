@@ -34,6 +34,7 @@ final class Ch47SlingLayer extends GeoRenderLayer<ChinookEntity, Void, VehicleRe
 
     Ch47SlingLayer(GeoRenderer<ChinookEntity, Void, VehicleRenderState> renderer) {
         super(renderer);
+        ChinookSling.setClientLiftPointsResolver(VehicleSlingPoints::forVehicle);
     }
 
     private record Segment(Vector3f a, Vector3f b, float half, int tint) {}
@@ -66,7 +67,12 @@ final class Ch47SlingLayer extends GeoRenderLayer<ChinookEntity, Void, VehicleRe
             List<SlingRope> legs = sling.legRopes();
             for (int i = 0; i < points.size() && i < legs.size(); i++) {
                 if (legs.get(i).started()) {
-                    rope(segments, legs.get(i), partial, ring, points.get(i), LEG, camera);
+                    SlingRope leg = legs.get(i);
+                    Vec3 tip = points.get(i);
+                    rope(segments, leg, partial, ring, tip, LEG, camera);
+                    Vec3 up = leg.node(leg.size() - 2, partial).subtract(tip);
+                    Vec3 dir = up.lengthSqr() < 1.0E-6D ? new Vec3(0.0D, 1.0D, 0.0D) : up.normalize();
+                    segments.add(new Segment(rel(tip.subtract(dir.scale(0.03D)), camera), rel(tip.add(dir.scale(0.14D)), camera), HOOK * 0.85F, RING_TINT));
                 }
             }
             ring(segments, ring, camera);

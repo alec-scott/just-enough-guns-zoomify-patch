@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import ttv.migami.jeg.client.render.DualMinigunPose;
 import ttv.migami.jeg.gun.MinigunSpin;
+import ttv.migami.jeg.vehicle.client.TechnicalGunnerPose;
 
 /**
  * A minigun in each hand: each arm holds its own gun (see DualMinigunPose). Applied right after vanilla poses the arms and
@@ -16,6 +17,15 @@ import ttv.migami.jeg.gun.MinigunSpin;
  */
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelDualMinigunMixin {
+    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
+    private void jeg$technicalGunnerPose(HumanoidRenderState state, CallbackInfo ci) {
+        var vehicle = TechnicalGunnerPose.station(state);
+        if (vehicle != null) {
+            var model = (HumanoidModel<?>) (Object) this;
+            TechnicalGunnerPose.apply(vehicle, model.body, model.rightLeg, model.leftLeg, model.rightArm, model.leftArm);
+        }
+    }
+
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/HumanoidModel;setupAttackAnimation(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V"))
     private void jeg$dualMinigunPose(HumanoidRenderState state, CallbackInfo ci) {

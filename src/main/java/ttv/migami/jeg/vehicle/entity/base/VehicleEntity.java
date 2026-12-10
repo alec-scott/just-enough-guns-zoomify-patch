@@ -59,6 +59,7 @@ import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -154,6 +155,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final EntityDataAccessor<Integer> DATA_RIFLE_AMMO = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_SELECTED_WEAPON = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> DATA_SELECTED_WEAPONS_BY_SEAT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
+    /** The game tick the left (or only) door set last started opening, for every side to pose and collide alike. */
+    private static final EntityDataAccessor<Integer> DATA_DOORS_LEFT_AT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
+    /** As {@link #DATA_DOORS_LEFT_AT}, for the right cab door of the pickups. */
+    private static final EntityDataAccessor<Integer> DATA_DOORS_RIGHT_AT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> DATA_WEAPON_AMMO_BY_SLOT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_WEAPON_RESERVE_AMMO_BY_SLOT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> DATA_SELECTED_WEAPON_AMMO = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
@@ -187,6 +192,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final EntityDataAccessor<Integer> DATA_DECOY_COOLDOWN = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_MISSILE_LOCKED = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_MISSILE_LOCK_TARGET = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<org.joml.Vector3fc> DATA_SCOPE_SEEK_POINT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.VECTOR3);
     /** The seek lock's long-range contact (EnemyContacts), -1 for none: a lock on a vehicle the server has not loaded. */
     private static final EntityDataAccessor<Integer> DATA_MISSILE_LOCK_CONTACT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     /** The Mavericks' hold-fire lock: ticks built so far, the entity it is on (-1: a point), and that point (y below -1e8: none). */
@@ -204,6 +210,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final EntityDataAccessor<Boolean> DATA_DRIVER_BRAKING = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
     /** A ground vehicle's engine is running (synced: a client may not be sent the crew of a vehicle it can still hear). */
     private static final EntityDataAccessor<Boolean> DATA_GROUND_ENGINE = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_GROUND_STARTUP = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_TURRET_YAW = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_TURRET_PITCH = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_PROPELLER_ROT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.FLOAT);
@@ -541,6 +548,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     public static final int ROTARY_GUN_STOP_TICKS = 45;
     private int seekControllerId = -1;
     private boolean seekInput;
+    private boolean groundSeekPressed;
+    private Vec3 groundSeekPoint;
+    private VehicleWeaponInfo groundSeekWeapon;
     private int pendingFlareBurstTicks = -1;
     /** Shots fired by twin (mirrored) guns, to alternate barrels; and whether the shot being fired uses the mirror one. */
     private int twinGunShots;
@@ -904,6 +914,30 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.vehicleData().defaults().obb().boxes();
     }
 
+    /** The fitted boxes in the model's interpolated pose, with corners ordered by X, Y and Z bits. */
+    public boolean drawFittedHitboxes(float partialTick, java.util.function.Consumer<Vec3[]> drawBox) {
+        var boxes = this.obbBoxes();
+        if (boxes.isEmpty() || boxes.equals(OBBInfo.DEFAULT.boxes())) {
+            return false;
+        }
+        Matrix4d pose = this.localToWorld(partialTick);
+        float yaw = this.turretYaw(partialTick);
+        float pitch = this.turretPitch(partialTick);
+        for (OBBInfo.Box box : boxes) {
+            Vec3[] corners = new Vec3[8];
+            for (int corner = 0; corner < corners.length; corner++) {
+                Vec3 local = this.fromBoxRestFrame(box, new Vec3(
+                        box.x() + ((corner & 1) == 0 ? -box.halfWidth() : box.halfWidth()),
+                        box.y() + ((corner & 2) == 0 ? -box.halfHeight() : box.halfHeight()),
+                        box.z() + ((corner & 4) == 0 ? -box.halfDepth() : box.halfDepth())), yaw, pitch);
+                Vector4d world = pose.transform(new Vector4d(local.x, local.y, local.z, 1.0D));
+                corners[corner] = new Vec3(world.x, world.y, world.z);
+            }
+            drawBox.accept(corners);
+        }
+        return true;
+    }
+
     /** Boxes whose rotated envelope is the entity's block-collision, picking and culling box. */
     protected java.util.List<OBBInfo.Box> envelopeBoxes() {
         return this.obbBoxes();
@@ -920,7 +954,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     private boolean usesCustomObbEntityCollision() {
         return switch (this.vehicleDataId().getPath()) {
-            case "lav150", "lav25", "lavad", "bmp2", "speedboat", "ah6", "mi28", "ch47", "truck", "bulldozer",
+            case "lav150", "lav25", "lavad", "bmp2", "speedboat", "ah6", "mi28", "ch47", "a10", "truck", "bulldozer",
                  "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow" -> true;
             default -> false;
         };
@@ -944,6 +978,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         builder.define(DATA_RIFLE_AMMO, 0);
         builder.define(DATA_SELECTED_WEAPON, 0);
         builder.define(DATA_SELECTED_WEAPONS_BY_SEAT, "");
+        builder.define(DATA_DOORS_LEFT_AT, DOORS_NEVER);
+        builder.define(DATA_DOORS_RIGHT_AT, DOORS_NEVER);
         builder.define(DATA_WEAPON_AMMO_BY_SLOT, "");
         builder.define(DATA_WEAPON_RESERVE_AMMO_BY_SLOT, "");
         builder.define(DATA_SELECTED_WEAPON_AMMO, 0);
@@ -957,6 +993,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         builder.define(DATA_DECOY_COOLDOWN, 0);
         builder.define(DATA_MISSILE_LOCKED, false);
         builder.define(DATA_MISSILE_LOCK_TARGET, -1);
+        builder.define(DATA_SCOPE_SEEK_POINT, new org.joml.Vector3f(0.0F, NO_HOLD_POINT_Y, 0.0F));
         builder.define(DATA_MISSILE_LOCK_CONTACT, -1);
         builder.define(DATA_HOLD_LOCK_PROGRESS, 0);
         builder.define(DATA_HOLD_LOCK_TARGET, -1);
@@ -970,6 +1007,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         builder.define(DATA_TURRET_DAMAGED, false);
         builder.define(DATA_DRIVER_BRAKING, false);
         builder.define(DATA_GROUND_ENGINE, false);
+        builder.define(DATA_GROUND_STARTUP, 0);
         builder.define(DATA_TURRET_YAW, 0.0F);
         builder.define(DATA_TURRET_PITCH, 0.0F);
         builder.define(DATA_PROPELLER_ROT, 0.0F);
@@ -1360,6 +1398,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** The entity id the missile lock is on, -1 for none. */
     public int missileLockTargetId() {
         return this.entityData.get(DATA_MISSILE_LOCK_TARGET);
+    }
+
+    @Nullable
+    public Vec3 scopeSeekPoint() {
+        org.joml.Vector3fc point = this.entityData.get(DATA_SCOPE_SEEK_POINT);
+        return point.y() < NO_HOLD_POINT_Y * 0.5F ? null : new Vec3(point.x(), point.y(), point.z());
     }
 
     /** The long-range contact the seek lock is on (EnemyContacts' id), -1 for none. */
@@ -1812,10 +1856,15 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return "mi28".equals(this.vehicleDataId().getPath()) ? 360 : 240;
     }
 
+    /**
+     * The looping fire sound the client plays while this vehicle's gun is held, or null. A gun with its own report
+     * (VehicleGunReports) or a shell gun (its report comes with each shell) has none: the BL-132's 4-tick fire rate
+     * qualified it for the loop, which fell back to the crossbow (a click on every shot, 2026-12-09).
+     */
     @Nullable
     public SoundEvent activeVehicleFireSound() {
         VehicleWeaponInfo weapon = this.activeFireWeapon();
-        if (weapon == null || this.reportFor(weapon) != null) {
+        if (weapon == null || this.reportFor(weapon) != null || this.firesShell(weapon)) {
             return null;
         }
         GunStats stats = VehicleWeaponStats.get(weapon.weaponId());
@@ -1826,7 +1875,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     public SoundEvent activeVehicleFireSound(Entity passenger) {
         VehicleWeaponInfo weapon = this.selectedWeapon(passenger);
         Identifier weaponId = weapon == null ? null : weapon.weaponId();
-        if (weapon == null || weaponId == null || this.reportFor(weapon) != null) {
+        if (weapon == null || weaponId == null || this.reportFor(weapon) != null || this.firesShell(weapon)) {
             return null;
         }
         GunStats stats = VehicleWeaponStats.get(weaponId);
@@ -1923,6 +1972,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return "mi28".equals(this.vehicleDataId().getPath());
     }
 
+    public boolean isA10Vehicle() {
+        return "a10".equals(this.vehicleDataId().getPath());
+    }
+
     public double collisionCenterOffsetZ() {
         if (this.vehicleData().defaults().vehicleType() == VehicleType.BOAT) {
             return this.vehicleData().boat().collisionForwardShift();
@@ -1994,6 +2047,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         // Only armed seats drive the vehicle trigger; a free-hand passenger firing their own gun must not take it over.
         boolean armedSeat = this.hasWeaponUsableBySeat(this.seatIndexForPassenger(player, this.getPassengers().indexOf(player)));
         if (armedSeat && input.seekTarget()) {
+            if (this.isA10Vehicle() && (!this.seekInput || this.seekControllerId != player.getId())) {
+                if (this.seekControllerId != player.getId()) {
+                    this.groundSeekPoint = null;
+                }
+                this.groundSeekPressed = true;
+            }
             this.seekControllerId = player.getId();
             this.seekInput = true;
         } else if (this.seekControllerId == player.getId()) {
@@ -2149,12 +2208,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.turretAimTargetPitch = this.clampTurretPitch(yaw, this.turretAimTargetPitch);
         float yawStep = Mth.wrapDegrees(this.turretAimTargetYaw - yaw);
         float pitchStep = this.turretAimTargetPitch - pitch;
+        float spinUp = this.turretSpinUpTicks();
         if (turret.traverseRate() > 0.0F) {
-            this.turretYawSpeed = slewSpeed(this.turretYawSpeed, yawStep, turret.traverseRate());
+            this.turretYawSpeed = slewSpeed(this.turretYawSpeed, yawStep, turret.traverseRate(), spinUp);
             yawStep = Math.abs(yawStep) <= Math.abs(this.turretYawSpeed) ? yawStep : this.turretYawSpeed;
         }
         if (turret.elevationRate() > 0.0F) {
-            this.turretPitchSpeed = slewSpeed(this.turretPitchSpeed, pitchStep, turret.elevationRate());
+            this.turretPitchSpeed = slewSpeed(this.turretPitchSpeed, pitchStep, turret.elevationRate(), spinUp);
             pitchStep = Math.abs(pitchStep) <= Math.abs(this.turretPitchSpeed) ? pitchStep : this.turretPitchSpeed;
         }
         if (yawStep != 0.0F) {
@@ -2170,6 +2230,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private float turretPitchSpeed;
     /** A turret's drive reaches its full rate in this many ticks, and brakes as hard. */
     public static final float TURRET_SPIN_UP_TICKS = 10.0F;
+    /** Hand-traversed pedestal mount on the TOW Technical spins up and settles more crisply than a heavy tank turret. */
+    public static final float PICKUP_TOW_SPIN_UP_TICKS = 4.0F;
+
+    public float turretSpinUpTicks() {
+        return "pickup_tow".equals(this.vehicleDataId().getPath()) ? PICKUP_TOW_SPIN_UP_TICKS : TURRET_SPIN_UP_TICKS;
+    }
 
     /**
      * A heavy drive's speed toward an aim {@code error} degrees away: it speeds up by a tenth of its {@code rate} a tick,
@@ -2177,7 +2243,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * settles like a mass being driven, not at the mouse's speed (the user's review, 2026-11-18).
      */
     static float slewSpeed(float speed, float error, float rate) {
-        float accel = rate / TURRET_SPIN_UP_TICKS;
+        return slewSpeed(speed, error, rate, TURRET_SPIN_UP_TICKS);
+    }
+
+    static float slewSpeed(float speed, float error, float rate, float spinUpTicks) {
+        float accel = rate / spinUpTicks;
         float wanted = Math.signum(error) * Math.min(rate, (float) Math.sqrt(2.0F * accel * Math.abs(error)));
         return speed + Mth.clamp(wanted - speed, -accel, accel);
     }
@@ -2440,6 +2510,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     @Override
     public void tick() {
         ttv.migami.jeg.vehicle.util.LargeVehicles.track(this);
+        ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.track(this);
+        this.tickDoors();
         this.rotaryGunAngleO = this.rotaryGunAngle;
         this.rotaryGunAngle += this.rotaryGunSpin() * this.rotaryGunSpin() * 54.0F;
         if (this.rotaryGunAngle >= 360.0F) {
@@ -2473,13 +2545,24 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.tickTurretSlew();
         this.followTurretWithEntityBox();
         if (this.level().isClientSide()) {
+            this.updateClientCabDoorEvents();
             this.tickDamageEffects();
             this.tickTrackTravel();
             if (this.vehicleData().amphibious().swims()) {
                 this.tickAmphibiousWave();
             }
-        } else if (this.groundSounds() != null && this.entityData.get(DATA_GROUND_ENGINE) != this.groundEngineRunning()) {
-            this.entityData.set(DATA_GROUND_ENGINE, this.groundEngineRunning());
+        } else if (this.groundSounds() != null) {
+            boolean running = this.groundEngineRunning();
+            if (this.entityData.get(DATA_GROUND_ENGINE) != running) {
+                this.entityData.set(DATA_GROUND_ENGINE, running);
+            }
+            int hold = this.groundSounds().driveStartTicks();
+            if (hold > 0) {
+                int elapsed = running ? Math.min(hold, this.entityData.get(DATA_GROUND_STARTUP) + 1) : 0;
+                if (this.entityData.get(DATA_GROUND_STARTUP) != elapsed) {
+                    this.entityData.set(DATA_GROUND_STARTUP, elapsed);
+                }
+            }
         }
         if (this.isWrecked()) {
             // A wreck only falls, burns and breaks apart: no controls, weapons, repairs or recharging.
@@ -3233,6 +3316,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.seekInput = false;
         this.weaponControllerId = -1;
         this.seekControllerId = -1;
+        this.groundSeekPressed = false;
+        this.groundSeekPoint = null;
+        this.groundSeekWeapon = null;
         this.entityData.set(DATA_WEAPON_FIRING, false);
         this.entityData.set(DATA_ACTIVE_FIRE_WEAPON, -1);
         this.enginePower = 0.0D;
@@ -3920,12 +4006,25 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(), sound, SoundSource.PLAYERS, 7.5F, 1.0F);
     }
 
+    private long lastReloadSoundTick = Long.MIN_VALUE;
+    @Nullable
+    private net.minecraft.resources.Identifier lastReloadSoundId;
+
     private void playWeaponReloadSound(VehicleWeaponInfo weapon, @Nullable GunStats stats, boolean start) {
         if (stats == null) {
             return;
         }
         var sound = start ? stats.reloadStartSoundEvent() : stats.reloadEndSoundEvent().or(() -> stats.reloadLoadSoundEvent());
-        sound.ifPresent(value -> this.level().playSound(null, this.getX(), this.getY(), this.getZ(), value, SoundSource.PLAYERS, 2.0F, 1.0F));
+        sound.ifPresent(value -> {
+            long tick = this.level().getGameTime();
+            net.minecraft.resources.Identifier id = value.location();
+            if (tick == this.lastReloadSoundTick && id.equals(this.lastReloadSoundId)) {
+                return;
+            }
+            this.lastReloadSoundTick = tick;
+            this.lastReloadSoundId = id;
+            this.level().playSound(null, this.getX(), this.getY(), this.getZ(), value, SoundSource.PLAYERS, 2.0F, 1.0F);
+        });
     }
 
     private boolean isRotaryGun(@Nullable VehicleWeaponInfo weapon) {
@@ -4152,6 +4251,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private java.util.UUID holdLockContact;
     /** A hold-fire lock has launched its missile: nothing builds again until fire has been let go (one missile per trigger pull). */
     private boolean holdLockSpent;
+    @Nullable
+    private Vec3 scopeHoldAnchor;
+    @Nullable
+    private HitResult scopeSeekHit;
 
     /** The hold-fire lock's server state as text, for tests. */
     public String holdLockDebug() {
@@ -4177,9 +4280,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (needed <= 0) {
             return true;
         }
-        if (seekInput) {
+        if (this.groundSeekPoint != null && this.seekControllerId == shooter.getId()) {
             this.clearHoldLock();
             return true;
+        }
+        if (seekInput) {
+            this.clearHoldLock();
+            return !this.isA10Vehicle() || this.freshAimPoint(shooter) == null || this.scopeSeekHit != null;
         }
         this.holdLockTouched = true;
         if (this.holdLockSpent) {
@@ -4190,8 +4297,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         // Zoomed in, the lock builds on what the targeting pod's crosshair is on, as from the cockpit on the mark (the user,
         // 2026-12-02: "I should be able to lock inside the right click view"; before, the pod fired at once).
         Vec3 podPoint = this.freshAimPoint(shooter);
-        Vec3 view = podPoint != null ? podPoint.subtract(shooter.getEyePosition()) : shooter.getViewVector(1.0F);
-        this.tickHoldLockTarget(shooter, profile, view);
+        if (this.isA10Vehicle() && podPoint != null) {
+            this.tickScopeHoldLock(shooter, profile, podPoint);
+        } else {
+            this.scopeHoldAnchor = null;
+            Vec3 view = podPoint != null ? podPoint.subtract(shooter.getEyePosition()) : shooter.getViewVector(1.0F);
+            this.tickHoldLockTarget(shooter, profile, view);
+        }
         if (this.holdLockEntityId < 0 && this.holdLockPoint == null) {
             return false;
         }
@@ -4199,6 +4311,75 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             this.setHoldLock(this.holdLockEntityId, this.holdLockPoint, this.holdLockProgress + 1);
         }
         return this.holdLockProgress >= needed;
+    }
+
+    private void tickScopeHoldLock(LivingEntity shooter, VehicleMissileProfile profile, Vec3 aim) {
+        HitResult hit = this.scopeLockHit(shooter, profile, aim, true);
+        if (hit instanceof EntityHitResult entityHit) {
+            int id = entityHit.getEntity().getId();
+            this.setHoldLock(id, null, id == this.holdLockEntityId ? this.holdLockProgress : 0);
+            this.scopeHoldAnchor = null;
+        } else if (hit != null) {
+            Vec3 point = hit.getLocation();
+            boolean held = this.scopeHoldAnchor != null && point.distanceToSqr(this.scopeHoldAnchor) <= 4.0D;
+            if (!held) {
+                this.scopeHoldAnchor = point;
+            }
+            this.setHoldLock(-1, point, held ? this.holdLockProgress : 0);
+        } else {
+            this.clearHoldLock();
+        }
+    }
+
+    @Nullable
+    private HitResult scopeLockHit(LivingEntity shooter, VehicleMissileProfile profile, Vec3 aim, boolean assistVehicles) {
+        SeatInfo seat = this.seatForPassenger(shooter, this.getPassengers().indexOf(shooter));
+        Vec3 eye = this.fixedSeatCameraPosition(seat.zoomCamera(), 1.0F);
+        Vec3 delta = aim.subtract(eye);
+        double lengthSqr = delta.lengthSqr();
+        if (!Double.isFinite(lengthSqr) || lengthSqr < 1.0E-8D) {
+            return null;
+        }
+        Vec3 end = eye.add(delta.scale(this.seekRange() / Math.sqrt(lengthSqr)));
+        HitResult block = this.level().clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        Vec3 stop = block.getType() == HitResult.Type.BLOCK ? block.getLocation() : end;
+        double distanceSqr = eye.distanceToSqr(stop);
+        EntityHitResult closest = null;
+        EntityHitResult assisted = null;
+        double assistedAngle = Double.POSITIVE_INFINITY;
+        for (Entity candidate : this.level().getEntities(this, new AABB(eye, stop).inflate(1.0D),
+                entity -> entity.isAlive() && (entity instanceof VehicleDecoyEntity || profile.canLock(entity, shooter, this)))) {
+            if (!(candidate instanceof VehicleDecoyEntity) && VehicleDecoyEntity.isSmokeBlockingTarget(candidate)) {
+                continue;
+            }
+            AABB box = candidate.getBoundingBox();
+            Vec3 hit = box.clip(eye, stop).orElse(null);
+            if (hit != null && eye.distanceToSqr(hit) < distanceSqr) {
+                distanceSqr = eye.distanceToSqr(hit);
+                closest = new EntityHitResult(candidate, hit);
+            }
+            if (closest == null && assistVehicles && candidate instanceof VehicleEntity) {
+                Vec3 near = box.inflate(1.0D).clip(eye, stop).orElse(null);
+                if (near == null) {
+                    continue;
+                }
+                Vec3 hull = new Vec3(Mth.clamp(near.x, box.minX, box.maxX), Mth.clamp(near.y, box.minY, box.maxY),
+                        Mth.clamp(near.z, box.minZ, box.maxZ));
+                double offset = near.distanceToSqr(hull) / Math.max(1.0D, eye.distanceToSqr(near));
+                if (offset < assistedAngle && this.level().clip(new ClipContext(eye, hull, ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS) {
+                    assistedAngle = offset;
+                    assisted = new EntityHitResult(candidate, hull);
+                }
+            }
+        }
+        if (closest != null) {
+            return closest;
+        }
+        if (assisted != null) {
+            return assisted;
+        }
+        return block.getType() == HitResult.Type.BLOCK && distanceSqr >= HOLD_POINT_MIN_RANGE * HOLD_POINT_MIN_RANGE ? block : null;
     }
 
     /** {@code look}: the way the mark points from the pilot's eye (the view, or toward the pod's crosshair point). */
@@ -4264,7 +4445,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** The point of the ground the mark meets within the lock range (a block in line of sight), a little inside the surface. */
     @Nullable
     private Vec3 groundPointUnderMark(LivingEntity shooter, Vec3 view) {
-        Vec3 eye = shooter.getEyePosition();
+        return this.groundPointUnderMark(shooter.getEyePosition(), view);
+    }
+
+    @Nullable
+    private Vec3 groundPointUnderMark(Vec3 eye, Vec3 view) {
         HitResult hit = this.level().clip(new ClipContext(eye, eye.add(view.scale(this.seekRange())), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(eye) < HOLD_POINT_MIN_RANGE) {
             return null;
@@ -4313,6 +4498,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     private void clearHoldLock() {
+        this.scopeHoldAnchor = null;
         if (this.holdLockProgress != 0 || this.holdLockEntityId >= 0 || this.holdLockPoint != null) {
             this.setHoldLock(-1, null, 0);
         }
@@ -4326,14 +4512,33 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             return;
         }
         Entity target = null;
+        this.scopeSeekHit = null;
         ttv.migami.jeg.vehicle.ai.EnemyContacts.Contact contact = null;
-        LivingEntity shooter = this.seekInput ? this.seekController() : null;
+        boolean designate = this.groundSeekPressed;
+        this.groundSeekPressed = false;
+        LivingEntity shooter = this.seekInput || designate || this.groundSeekPoint != null ? this.seekController() : null;
         VehicleWeaponInfo weapon = shooter == null ? null : this.selectedWeapon(shooter);
-        if (shooter != null && weapon != null && weapon.guided() && VehicleMissileProfile.get(weapon.weaponId()).usesLockOn()) {
+        boolean cancel = designate && this.groundSeekPoint != null;
+        if (cancel || weapon != this.groundSeekWeapon
+                || this.groundSeekPoint != null && this.position().distanceTo(this.groundSeekPoint) > this.seekRange()) {
+            this.groundSeekPoint = null;
+            this.groundSeekWeapon = null;
+        }
+        if (!cancel && this.groundSeekPoint == null && (this.seekInput || designate)
+                && shooter != null && weapon != null && weapon.guided() && VehicleMissileProfile.get(weapon.weaponId()).usesLockOn()) {
+            VehicleMissileProfile profile = VehicleMissileProfile.get(weapon.weaponId());
+            Vec3 scopeAim = this.isA10Vehicle() ? this.freshAimPoint(shooter) : null;
             Vec3 direction = shooter.getViewVector(1.0F).normalize();
-            if (direction.lengthSqr() >= 1.0E-4D) {
-                VehicleMissileProfile profile = VehicleMissileProfile.get(weapon.weaponId());
-                boolean searched = this.tickCount >= this.nextLockQueryTick;
+            if (scopeAim != null) {
+                HitResult hit = this.scopeLockHit(shooter, profile, scopeAim, false);
+                if (this.seekInput && hit instanceof EntityHitResult entityHit) {
+                    this.scopeSeekHit = entityHit;
+                    target = entityHit.getEntity();
+                } else if (designate && hit != null && hit.getType() == HitResult.Type.BLOCK) {
+                    this.groundSeekPoint = hit.getLocation();
+                }
+            } else if (direction.lengthSqr() >= 1.0E-4D) {
+                boolean searched = designate || this.tickCount >= this.nextLockQueryTick;
                 if (searched) {
                     // The search is a box over the whole lock range: made every few ticks, the result held between.
                     this.nextLockQueryTick = this.tickCount + LOCK_QUERY_INTERVAL_TICKS;
@@ -4349,10 +4554,27 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                                     c -> profile.canLockContact(c.air()))
                             : ttv.migami.jeg.vehicle.ai.EnemyContacts.held(serverLevel, this.seekContact, eye, direction, this.seekRange(), this.seekMinDot());
                 }
+                if (designate && target == null && contact == null) {
+                    Vec3 angles = this.poseAngles(1.0F);
+                    Vec3 bore = Vec3.directionFromRotation((float) angles.y, (float) angles.x);
+                    this.groundSeekPoint = this.groundPointUnderMark(this.cameraPositionFor(shooter, 1.0F), bore);
+                }
+            }
+            if (this.groundSeekPoint != null) {
+                this.groundSeekWeapon = weapon;
+            }
+            if (!this.seekInput && this.groundSeekPoint == null) {
+                target = null;
+                contact = null;
             }
         }
         this.seekContact = contact == null ? null : contact.uuid;
-        this.entityData.set(DATA_MISSILE_LOCKED, target != null || contact != null);
+        this.entityData.set(DATA_MISSILE_LOCKED, target != null || contact != null || this.groundSeekPoint != null);
+        if (this.isA10Vehicle()) {
+            Vec3 point = this.scopeSeekHit == null ? this.groundSeekPoint : this.scopeSeekHit.getLocation();
+            this.entityData.set(DATA_SCOPE_SEEK_POINT, point == null ? new org.joml.Vector3f(0.0F, NO_HOLD_POINT_Y, 0.0F)
+                    : new org.joml.Vector3f((float) point.x, (float) point.y, (float) point.z));
+        }
         this.entityData.set(DATA_MISSILE_LOCK_TARGET, target == null ? -1 : target.getId());
         this.entityData.set(DATA_MISSILE_LOCK_CONTACT, contact == null ? -1 : contact.id);
         if (this.shouldWarnSeekTarget() && target != null && this.tickCount % VEHICLE_WARNING_SOUND_INTERVAL_TICKS == 0) {
@@ -4497,12 +4719,14 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         // to what the pilot looks at, or fly straight down the nose. A Maverick (hold-fire lock) goes to its lock instead,
         // whether it was built from the cockpit or through the pod.
         Vec3 designated = this.isJet() ? this.freshAimPoint(shooter) : null;
+        Vec3 groundLock = this.seekControllerId == shooter.getId() ? this.groundSeekPoint : null;
+        boolean fromScopeSeek = groundLock != null || seekInput && this.isA10Vehicle() && designated != null;
         Vec3 seekDirection = this.isJet() ? shooter.getViewVector(1.0F).normalize() : direction;
         Entity target = null;
         // A Maverick whose hold-fire lock is complete (neither the seek key nor the pod on it) goes to that lock.
         // From the cockpit or the pod alike: the pod's crosshair only aims the lock now, and the missile goes to the lock.
-        boolean fromHoldLock = !seekInput && profile.locksByHoldingFire() && this.holdLockProgress >= profile.holdLockTicks();
-        if (fromHoldLock) {
+        boolean fromHoldLock = !fromScopeSeek && !seekInput && profile.locksByHoldingFire() && this.holdLockProgress >= profile.holdLockTicks();
+        if (fromHoldLock || fromScopeSeek) {
             designated = null;
         }
         Vec3 holdPoint = null;
@@ -4512,6 +4736,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             target = this.holdLockEntityId >= 0 ? this.level().getEntity(this.holdLockEntityId) : null;
             holdPoint = target == null ? this.holdLockPoint : null;
             contact = target == null ? this.holdLockContact : null;
+        } else if (fromScopeSeek) {
+            target = this.scopeSeekHit instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
+            holdPoint = groundLock;
         } else if (profile.usesLockOn()) {
             target = designated != null
                     ? this.findDesignatedTarget(shooter, designated, profile)
@@ -4539,10 +4766,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 missile.setTargetPoint(designated);
             }
         }
-        if (fromHoldLock) {
+        if (fromHoldLock || fromScopeSeek) {
             // Fire and forget: it flies to this lock whatever the pilot does from now on.
             missile.setFireAndForget();
-            this.holdLockSpent = true;
+            this.holdLockSpent = fromHoldLock;
             if (holdPoint != null) {
                 missile.setTargetPoint(holdPoint);
             }
@@ -4583,6 +4810,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     /** Remembers what this crew member's crosshair is on. */
     public void setPassengerAimPoint(Entity passenger, Vec3 point) {
+        if (this.isA10Vehicle() && point.equals(Vec3.ZERO)) {
+            this.passengerAimPoints.remove(passenger.getUUID());
+            return;
+        }
         this.passengerAimPoints.put(passenger.getUUID(), new AimPoint(point, this.tickCount));
     }
 
@@ -5024,14 +5255,17 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     private void tickObbEntityCollisionSupport() {
-        if (!this.usesCustomObbEntityCollision()
-                || this.noPhysics
-                || this.isRemoved()) {
+        if (this.noPhysics || this.isRemoved()) {
+            return;
+        }
+        this.tickOnFootPushOut();
+        if (!this.usesCustomObbEntityCollision()) {
             return;
         }
         Entity localPlayer = this.level().isClientSide() ? localClientPlayer() : null;
         for (Entity entity : this.level().getEntities(this, this.partBounds().inflate(0.35D), this::canSupportWithObbCollision)) {
-            if (this.level().isClientSide() && entity != localPlayer) {
+            if (this.level().isClientSide() && entity != localPlayer
+                    || ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.handles(entity)) {
                 continue;
             }
             ObbCollisionCorrection correction = this.obbCollisionCorrection(entity.getBoundingBox());
@@ -5047,6 +5281,261 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 entity.setDeltaMovement(entity.getDeltaMovement().multiply(0.2D, 0.2D, 0.2D));
             }
             entity.needsSync = true;
+        }
+    }
+
+    /**
+     * A part that has moved into someone on foot (the turret turning, the ramp closing, the hull settling or climbing)
+     * pushes them out: up onto it when that is a step or less, else the shortest way clear.
+     */
+    private void tickOnFootPushOut() {
+        if (!this.level().isClientSide() || !this.hasFittedBoxes() || this.vehicleData().defaults().collisionLevel() == CollisionLevel.NONE) {
+            return;
+        }
+        Entity localPlayer = localClientPlayer();
+        for (Entity entity : this.level().getEntities(this, this.partBounds().inflate(0.35D),
+                candidate -> ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.handles(candidate) && this.collidesOnFoot(candidate))) {
+            if (entity != localPlayer) {
+                // Each player's own client moves them; the server would only fight it.
+                continue;
+            }
+            Vec3 push = ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.pushOut(this, entity.getBoundingBox(), entity.maxUpStep());
+            if (push == null) {
+                continue;
+            }
+            entity.setPos(entity.position().add(push));
+            if (push.y > 0.0D) {
+                entity.setDeltaMovement(entity.getDeltaMovement().x, Math.max(entity.getDeltaMovement().y, 0.0D), entity.getDeltaMovement().z);
+                entity.setOnGround(true);
+                entity.fallDistance = 0.0F;
+            } else {
+                entity.setDeltaMovement(entity.getDeltaMovement().multiply(0.2D, 1.0D, 0.2D));
+            }
+            entity.needsSync = true;
+        }
+    }
+
+    private static final int DOORS_NEVER = Integer.MIN_VALUE / 2;
+    private static final int DOORS_OPEN = 10, DOORS_HOLD = 40, DOORS_CLOSE = 15;
+    private final java.util.Map<java.util.UUID, Integer> doorRiderSides = new java.util.HashMap<>();
+    private boolean doorRidersKnown;
+
+    /**
+     * Doors that open while someone boards or leaves (the pickup's cab doors, each for its own side's riders; the LAV and
+     * BMP-2 rear doors for anyone): open over half a second, held two seconds, closed over three quarters of one. The
+     * server starts each cycle and syncs when, so every client draws, and every side collides with, the same pose.
+     */
+    private void tickDoors() {
+        if (this.level().isClientSide()) {
+            return;
+        }
+        String kind = this.vehicleDataId().getPath();
+        if (ttv.migami.jeg.vehicle.collision.VehicleDoorLeaves.leaves(kind).isEmpty()) {
+            return;
+        }
+        boolean perSide = ttv.migami.jeg.vehicle.collision.VehicleDoorLeaves.perSide(kind);
+        java.util.Map<java.util.UUID, Integer> current = new java.util.HashMap<>();
+        for (int index = 0; index < this.getPassengers().size(); index++) {
+            Entity passenger = this.getPassengers().get(index);
+            int side = ttv.migami.jeg.vehicle.collision.VehicleDoorLeaves.BOTH;
+            if (perSide) {
+                SeatInfo seat = this.seatForPassenger(passenger, index);
+                side = seat.enclosed() ? (seat.x() >= 0.0D ? 1 : -1) : 2;
+            }
+            current.put(passenger.getUUID(), side);
+        }
+        if (!this.doorRidersKnown) {
+            // Riders already aboard when the vehicle loads came in before: no doors.
+            this.doorRidersKnown = true;
+            this.doorRiderSides.putAll(current);
+            return;
+        }
+        boolean left = false, right = false;
+        for (var entry : current.entrySet()) {
+            if (!this.doorRiderSides.containsKey(entry.getKey())) {
+                left |= entry.getValue() == 1 || entry.getValue() == 0;
+                right |= entry.getValue() == -1;
+            }
+        }
+        for (var entry : this.doorRiderSides.entrySet()) {
+            if (!current.containsKey(entry.getKey())) {
+                left |= entry.getValue() == 1 || entry.getValue() == 0;
+                right |= entry.getValue() == -1;
+            }
+        }
+        this.doorRiderSides.clear();
+        this.doorRiderSides.putAll(current);
+        if (left) {
+            this.startDoors(DATA_DOORS_LEFT_AT);
+        }
+        if (right) {
+            this.startDoors(DATA_DOORS_RIGHT_AT);
+        }
+    }
+
+    private void startDoors(EntityDataAccessor<Integer> at) {
+        int now = (int) this.level().getGameTime();
+        // Already open: keep them open rather than swinging them shut and open again.
+        float open = doorShape(now - this.entityData.get(at));
+        this.entityData.set(at, now - (open > 0.0F ? Math.round(open * DOORS_OPEN) : 0));
+    }
+
+    private static float doorShape(float t) {
+        if (t < 0.0F || t > DOORS_OPEN + DOORS_HOLD + DOORS_CLOSE) {
+            return 0.0F;
+        }
+        float x = t < DOORS_OPEN ? t / DOORS_OPEN : t < DOORS_OPEN + DOORS_HOLD ? 1.0F : 1.0F - (t - DOORS_OPEN - DOORS_HOLD) / DOORS_CLOSE;
+        return x * x * (3.0F - 2.0F * x);
+    }
+
+    /**
+     * How far a door set stands open, 0 shut .. 1 open, at {@code partialTick} after this tick: {@code set} 1 the pickup's
+     * left (driver's) cab door or a hull's only set, -1 the pickup's right door. The renderer swings the doors by it and
+     * on-foot collision places their leaves by it ({@link ttv.migami.jeg.vehicle.collision.VehicleDoorLeaves}).
+     */
+    public float doorOpen(int set, float partialTick) {
+        int at = this.entityData.get(set < 0 ? DATA_DOORS_RIGHT_AT : DATA_DOORS_LEFT_AT);
+        if (at == DOORS_NEVER) {
+            return 0.0F;
+        }
+        return doorShape((int) this.level().getGameTime() - at + Math.min(partialTick, 1.0F) - 1.0F);
+    }
+
+    /** Whether this vehicle's parts are fitted boxes (not the placeholder), so people collide with them on foot. */
+    public boolean hasFittedBoxes() {
+        var boxes = this.vehicleData().defaults().obb().boxes();
+        return !boxes.isEmpty() && !boxes.equals(OBBInfo.DEFAULT.boxes());
+    }
+
+    /**
+     * Whether {@code mover} collides with this vehicle's fitted parts on foot: not its riders, nor people standing in
+     * its walk-in cabin (the cabin's own collision walks them), nor anything it keeps clear of (a slung load).
+     */
+    public boolean collidesOnFoot(Entity mover) {
+        return this.hasFittedBoxes()
+                && !this.isRemoved()
+                && this.vehicleData().defaults().collisionLevel() != CollisionLevel.NONE
+                && mover.getVehicle() == null
+                && !this.hasPassenger(mover)
+                && !this.carriesAboard(mover)
+                && !this.keepsClear(mover);
+    }
+
+    /**
+     * The boxes people on foot collide with, in hull coordinates at rest (turret and barrel boxes are written at rest
+     * and posed by {@link #onFootCollisionBoxes}). By default what pushes entities; a vehicle with a moving part it
+     * models itself (the CH-47's ramp) gives it here at its present pose.
+     */
+    protected java.util.List<OBBInfo.Box> onFootHullBoxes() {
+        java.util.List<OBBInfo.Box> boxes = this.entityPushBoxes();
+        double roof = onFootTurretRoof(this.vehicleDataId().getPath());
+        if (Double.isNaN(roof)) {
+            return boxes;
+        }
+        // The shot box reaches the antenna tips; people stand on the turret roof, and walk through the whips.
+        java.util.List<OBBInfo.Box> out = new java.util.ArrayList<>(boxes.size());
+        for (OBBInfo.Box box : boxes) {
+            double bottom = box.y() - box.halfHeight();
+            if (box.follows() == OBBInfo.Follows.TURRET && box.y() + box.halfHeight() > roof && bottom < roof) {
+                box = new OBBInfo.Box(box.part(), box.x(), (bottom + roof) / 2.0D, box.z(), box.halfWidth(),
+                        (roof - bottom) / 2.0D, box.halfDepth(), box.follows());
+            }
+            out.add(box);
+        }
+        return out;
+    }
+
+    /** The top of the turret's roof (hull frame, blocks) for kinds whose fitted turret box also wraps thin antennas. */
+    private static double onFootTurretRoof(String kind) {
+        return switch (kind) {
+            // lav25.geo.json turret_upper: roof plates and periscopes to 2.69; the two antennas 2.77..3.79.
+            case "lav25" -> 2.69D;
+            default -> Double.NaN;
+        };
+    }
+
+    private java.util.List<ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.Obb> cachedOnFootBoxes;
+    private long cachedOnFootTime = Long.MIN_VALUE;
+    private double cachedOnFootX = Double.NaN;
+    private double cachedOnFootY = Double.NaN;
+    private double cachedOnFootZ = Double.NaN;
+    private float cachedOnFootYaw = Float.NaN;
+    private float cachedOnFootPitch = Float.NaN;
+    private float cachedOnFootTurretYaw = Float.NaN;
+    private float cachedOnFootTurretPitch = Float.NaN;
+    private float cachedOnFootDoors = Float.NaN;
+
+    /**
+     * The authoritative on-foot collision shape: the vehicle's solid parts as oriented boxes in the world, in its pose at
+     * {@code partialTick} (1 = now, what movement collides with; the debug overlay should draw the same boxes). Turret and
+     * barrel boxes follow the aim; moving parts follow their pose ({@link #onFootHullBoxes}).
+     */
+    public java.util.List<ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.Obb> onFootCollisionBoxes(float partialTick) {
+        boolean now = partialTick >= 1.0F;
+        long time = this.level().getGameTime();
+        if (now && this.cachedOnFootBoxes != null && this.cachedOnFootTime == time && this.cachedOnFootX == this.getX()
+                && this.cachedOnFootY == this.getY() && this.cachedOnFootZ == this.getZ()
+                && this.cachedOnFootYaw == this.getYRot() && this.cachedOnFootPitch == this.getXRot()
+                && this.cachedOnFootTurretYaw == this.turretYaw() && this.cachedOnFootTurretPitch == this.turretPitch()
+                && this.cachedOnFootDoors == this.doorPoseKey()) {
+            return this.cachedOnFootBoxes;
+        }
+        java.util.List<ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.Obb> out = new java.util.ArrayList<>();
+        if (this.hasFittedBoxes()) {
+            Matrix4d pose = this.localToWorld(partialTick);
+            float yaw = this.turretYaw(partialTick);
+            float pitch = this.turretPitch(partialTick);
+            for (OBBInfo.Box box : this.onFootHullBoxes()) {
+                Vec3[] corners = new Vec3[8];
+                for (int corner = 0; corner < 8; corner++) {
+                    Vec3 local = this.fromBoxRestFrame(box, new Vec3(
+                            box.x() + ((corner & 1) == 0 ? -box.halfWidth() : box.halfWidth()),
+                            box.y() + ((corner & 2) == 0 ? -box.halfHeight() : box.halfHeight()),
+                            box.z() + ((corner & 4) == 0 ? -box.halfDepth() : box.halfDepth())), yaw, pitch);
+                    Vector4d world = pose.transform(new Vector4d(local.x, local.y, local.z, 1.0D));
+                    corners[corner] = new Vec3(world.x, world.y, world.z);
+                }
+                out.add(ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.Obb.fromCorners(corners));
+            }
+            // Door leaves standing open (shut, they lie within the hull's boxes).
+            for (var leaf : ttv.migami.jeg.vehicle.collision.VehicleDoorLeaves.leaves(this.vehicleDataId().getPath())) {
+                float open = this.doorOpen(leaf.set() < 0 ? -1 : 1, partialTick);
+                if (open < 0.02F) {
+                    continue;
+                }
+                Vec3[] corners = leaf.corners(open);
+                for (int corner = 0; corner < 8; corner++) {
+                    Vector4d world = pose.transform(new Vector4d(corners[corner].x, corners[corner].y, corners[corner].z, 1.0D));
+                    corners[corner] = new Vec3(world.x, world.y, world.z);
+                }
+                out.add(ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.Obb.fromCorners(corners));
+            }
+        }
+        out = java.util.List.copyOf(out);
+        if (now) {
+            this.cachedOnFootBoxes = out;
+            this.cachedOnFootTime = time;
+            this.cachedOnFootX = this.getX();
+            this.cachedOnFootY = this.getY();
+            this.cachedOnFootZ = this.getZ();
+            this.cachedOnFootYaw = this.getYRot();
+            this.cachedOnFootPitch = this.getXRot();
+            this.cachedOnFootTurretYaw = this.turretYaw();
+            this.cachedOnFootTurretPitch = this.turretPitch();
+            this.cachedOnFootDoors = this.doorPoseKey();
+        }
+        return out;
+    }
+
+    private float doorPoseKey() {
+        return ttv.migami.jeg.vehicle.collision.VehicleDoorLeaves.leaves(this.vehicleDataId().getPath()).isEmpty() ? 0.0F
+                : this.doorOpen(1, 1.0F) + 2.0F * this.doorOpen(-1, 1.0F);
+    }
+
+    /** {@link #onFootCollisionBoxes} as corner arrays ordered by X, Y and Z bits, for drawing. */
+    public void forEachOnFootCollisionBox(float partialTick, java.util.function.Consumer<Vec3[]> drawBox) {
+        for (var box : this.onFootCollisionBoxes(partialTick)) {
+            drawBox.accept(box.corners());
         }
     }
 
@@ -6002,8 +6491,25 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.articulatedBarrelPosition(x, y, z, partialTick);
     }
 
+    /**
+     * Whether this passenger's first-person aiming view is rate-matched directly to the actual slew-limited turret
+     * (currently the TOW Technical's rear turret seat).
+     */
+    public boolean locksFirstPersonViewToTurret(Entity passenger, SeatInfo seat) {
+        return "pickup_tow".equals(this.vehicleDataId().getPath())
+                && this.vehicleData().defaults().turret().slewLimited()
+                && seat.index() == this.turretSeat()
+                && this.hasPassenger(passenger);
+    }
+
     public Vec3 cameraRotationFor(Entity passenger, float partialTick) {
         if (this.isJetPodView(passenger)) {
+            Vec3 point = this.isA10Vehicle() && !this.onGround() && !this.verticalCollisionBelow
+                    && this.missileLockTargetId() < 0 ? this.scopeSeekPoint() : null;
+            if (point != null) {
+                Vec3 direction = point.subtract(this.cameraPositionFor(passenger, partialTick));
+                return new Vec3(this.yRotFromVector(direction), this.xRotFromVector(direction), 0.0D);
+            }
             return new Vec3(passenger.getViewYRot(partialTick), passenger.getViewXRot(partialTick), 0.0D);
         }
         int fallbackIndex = this.getPassengers().indexOf(passenger);
@@ -6012,6 +6518,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             Vec3 helicopterZoomRotation = this.helicopterZoomCameraRotation(passenger, partialTick);
             if (helicopterZoomRotation != null) {
                 return helicopterZoomRotation;
+            }
+            if (this.locksFirstPersonViewToTurret(passenger, seat) && !clientFreeLookDown()) {
+                float hullYaw = Mth.rotLerp(partialTick, this.yRotO, this.getYRot());
+                float yaw = hullYaw - this.turretYaw(partialTick);
+                float pitch = Mth.clamp(this.turretPitch(partialTick), seat.minPitch(), seat.maxPitch());
+                return new Vec3(yaw, pitch, 0.0D);
             }
             if (this.usesArticulatedSeatTransform(seat) && this.vehicleData().defaults().turret().slewLimited()) {
                 return new Vec3(passenger.getViewYRot(partialTick), this.seatBoundViewPitch(passenger, seat, partialTick), 0.0D);
@@ -6109,6 +6621,15 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             return this.entityData.get(DATA_GROUND_ENGINE);
         }
         return !this.isWrecked() && this.getControllingPassenger() != null;
+    }
+
+    /** True while a ground vehicle with a startup rev gate (pickup/technicals) is still finishing its cold start. */
+    public boolean groundStartupHolding() {
+        var ground = this.groundSounds();
+        if (ground == null || ground.driveStartTicks() <= 0) {
+            return false;
+        }
+        return !this.groundEngineRunning() || this.entityData.get(DATA_GROUND_STARTUP) < ground.driveStartTicks();
     }
 
     /** The far tracks' second sound: a jet's gun firing, or another vehicle's loudest signal (a horn). */
@@ -6618,6 +7139,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             this.setDeltaMovement(Vec3.ZERO);
             return;
         }
+        if (this.releasedFromSling) {
+            Vec3 velocity = this.getDeltaMovement().add(0.0D, -GRAVITY, 0.0D);
+            this.moveGroundVehicle(new Vec3(velocity.x, Math.max(velocity.y, -3.92D), velocity.z));
+            this.releasedFromSling = !this.onGround() && !this.verticalCollisionBelow;
+            return;
+        }
         double fall = Math.max(Math.min(0.0D, this.getDeltaMovement().y) - GRAVITY, -3.92D);
         this.moveGroundVehicle(new Vec3(0.0D, fall, 0.0D));
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
@@ -7000,9 +7527,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         double horizontalSpeed = horizontal.length();
         // The speed along the hull as the tick starts, before the drive pushes: what "brake" and "coast" cap the loss from.
         double alongStart = velocity.x * forward.x + velocity.z * forward.z;
-        if (forwardAxis > 0) {
+        boolean startupHold = this.groundStartupHolding();
+        int driveAxis = startupHold ? 0 : forwardAxis;
+        if (startupHold) {
+            this.enginePower = 0.0D;
+        } else if (driveAxis > 0) {
             this.enginePower = Math.min(this.enginePower + (this.enginePower < 0.0D ? acceleration * 2.0D : acceleration), 1.0D);
-        } else if (forwardAxis < 0) {
+        } else if (driveAxis < 0) {
             this.enginePower = Math.max(this.enginePower - (this.enginePower > 0.0D ? acceleration * 2.0D : acceleration), -1.0D);
         } else {
             this.enginePower *= 0.97D;
@@ -7015,7 +7546,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
         if (engineSound) {
             double along = velocity.x * forward.x + velocity.z * forward.z;
-            boolean braking = horizontalSpeed > 0.08D && (this.input.brake() || forwardAxis != 0 && Math.signum(forwardAxis) != Math.signum(along));
+            boolean braking = this.getControllingPassenger() != null
+                    && (this.input.brake() || (horizontalSpeed > 0.08D && forwardAxis != 0 && Math.signum(forwardAxis) != Math.signum(along)));
             if (this.entityData.get(DATA_DRIVER_BRAKING) != braking) {
                 this.entityData.set(DATA_DRIVER_BRAKING, braking);
             }
@@ -7065,16 +7597,16 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         double groundFriction = 1.0D - (1.0D - engine.friction()) * inertia;
         double thrust = afloat ? 0.15D : 0.15D * inertia * engine.friction() / groundFriction;
         boolean tyres = this.vehicleData().handling().tyres() && engine.type() == EngineType.WHEEL;
-        if (tyres && !afloat && !Double.isNaN(this.vehicleData().handling().coast()) && forwardAxis != 0
-                && Math.signum(forwardAxis) == Math.signum(alongStart)) {
+        if (tyres && !afloat && !Double.isNaN(this.vehicleData().handling().coast()) && driveAxis != 0
+                && Math.signum(driveAxis) == Math.signum(alongStart)) {
             // Back on the throttle while still rolling ("coast" lets a truck run on with the power off): the engine takes
             // the truck up at the speed it carries instead of winding up from nothing under it. The speed the drive holds
             // is linear in the power: power x 0.15 x inertia x f x top / (1 - f').
-            double top = (forwardAxis > 0 ? forwardTop : reverseTop) * mobility;
+            double top = (driveAxis > 0 ? forwardTop : reverseTop) * mobility;
             double perPower = 0.15D * inertia * engine.friction() * top / Math.max(1.0E-4D, 1.0D - groundFriction);
             double hold = Math.min(1.0D, Math.abs(alongStart) / Math.max(1.0E-4D, perPower));
             if (Math.abs(this.enginePower) < hold) {
-                this.enginePower = Math.signum(forwardAxis) * hold;
+                this.enginePower = Math.signum(driveAxis) * hold;
                 targetSpeed = top;
             }
         }
@@ -7502,6 +8034,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 && (!this.onGround() || up);
         double verticalRate = this.helicopterVerticalRateScale();
         double targetVerticalSpeed = up ? HELICOPTER_CLIMB_SPEED * verticalRate : down ? -HELICOPTER_COMMANDED_DESCENT_SPEED * verticalRate : 0.0D;
+        if (up && playerVerticalControl) {
+            targetVerticalSpeed /= Math.sqrt(this.flightWeightScale());
+        }
         if (down && !up && altitude < HELICOPTER_LANDING_ASSIST_ALTITUDE) {
             double landingFactor = Mth.clamp(altitude / HELICOPTER_LANDING_ASSIST_ALTITUDE, 0.0D, 1.0D);
             targetVerticalSpeed = -Mth.lerp(landingFactor, HELICOPTER_TOUCHDOWN_SPEED, HELICOPTER_COMMANDED_DESCENT_SPEED * verticalRate);
@@ -7766,9 +8301,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         Vec3 target = forwardDirection.scale(forward * forwardSpeed).add(leftDirection.scale(strafe * strafeSpeed));
         Vec3 horizontal = new Vec3(current.x, 0.0D, current.z);
         double response = (forward == 0 && strafe == 0 ? HELICOPTER_BRAKING_RESPONSE : HELICOPTER_ACCELERATION_RESPONSE) * Mth.clamp(engine.playerAcceleration(), 0.05D, 4.0D);
-        horizontal = horizontal.add(target.subtract(horizontal).scale(response));
-        // Steered from the speed before any outside pull (a slung load), so a load doesn't make the hover sink.
-        double vertical = Mth.lerp(HELICOPTER_VERTICAL_RESPONSE, current.y - Math.min(0.0D, this.heliExternalPull.y), targetVerticalSpeed);
+        double weightScale = this.flightWeightScale();
+        horizontal = horizontal.add(target.subtract(horizontal).scale(response / weightScale));
+        double pullDown = Math.max(0.0D, -this.heliExternalPull.y);
+        this.heliDirectPullTrim = Mth.lerp(0.18D, this.heliDirectPullTrim, pullDown);
+        double vertical = Mth.lerp(HELICOPTER_VERTICAL_RESPONSE / weightScale, current.y + this.heliDirectPullTrim, targetVerticalSpeed);
         return new Vec3(horizontal.x, vertical, horizontal.z);
     }
 
@@ -7813,6 +8350,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     /** This tick's {@link #externalAcceleration()}, which the hover hold carries. */
     private Vec3 heliExternalPull = Vec3.ZERO;
+    private double heliDirectPullTrim;
 
     /** How much heavier the helicopter flies than its data says just now (a load on its sling). */
     protected double flightWeightScale() {
@@ -7822,12 +8360,29 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     // ---- Slung under a helicopter (the Chinook's cargo hook, ChinookSling) ----
 
     private long slungUntil = Long.MIN_VALUE;
+    private boolean releasedFromSling;
     @Nullable private AABB slingBody;
 
     /** Called each tick by the helicopter carrying this vehicle on its sling (server): its own movement is off. */
     public void markSlung() {
         this.slungUntil = this.level().getGameTime() + 2L;
+        this.releasedFromSling = false;
         this.resetAirborneImpactTracking();
+    }
+
+    public double slingGravity() {
+        return GRAVITY;
+    }
+
+    public void releaseFromSling(Vec3 velocity) {
+        // Aircraft and cargo can tick in either order. Normal movement resumes on the next world tick.
+        this.slungUntil = this.level().getGameTime();
+        this.releasedFromSling = this.vehicleData().defaults().vehicleType() == VehicleType.ARTILLERY
+                && !this.onGround() && !this.verticalCollisionBelow;
+        this.resetAirborneImpactTracking();
+        this.resetFallDistance();
+        this.setDeltaMovement(velocity);
+        this.hurtMarked = true;
     }
 
     /** Whether a helicopter's sling holds this vehicle now (server). */
@@ -7857,6 +8412,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
             this.slingBody = found != null ? found : new AABB(-half, 0.0D, -half, half, this.getBbHeight(), half);
         }
         return this.slingBody;
+    }
+
+    /** The extent of its body boxes in data coordinates, for clamping model-seated sling lift points. */
+    public AABB slingBodyBounds() {
+        return this.slingBody();
     }
 
     /** How high above its origin a sling's legs take hold: the top of its body. */
@@ -9734,6 +10294,55 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
      * door in the pickup), -1 the right, 0 both. Each cab door opens only for its own side's riders (the user's review,
      * 2026-12-03: both doors swung open for the driver).
      */
+    private final java.util.Map<Integer, Integer> clientCabPassengerSides = new java.util.HashMap<>();
+    private boolean clientCabTrackingInitialized;
+    private int clientLeftCabDoorEvents;
+    private int clientRightCabDoorEvents;
+
+    private void updateClientCabDoorEvents() {
+        if (!this.vehicleDataId().getPath().startsWith("pickup")) {
+            return;
+        }
+        java.util.Map<Integer, Integer> current = new java.util.HashMap<>();
+        for (int index = 0; index < this.getPassengers().size(); index++) {
+            Entity passenger = this.getPassengers().get(index);
+            SeatInfo seat = this.seatForPassenger(passenger, index);
+            int side = seat.enclosed() ? (seat.x() >= 0.0D ? 1 : -1) : 0;
+            current.put(passenger.getId(), side);
+        }
+        if (!this.clientCabTrackingInitialized) {
+            this.clientCabPassengerSides.putAll(current);
+            this.clientCabTrackingInitialized = true;
+            return;
+        }
+        for (var entry : current.entrySet()) {
+            if (!this.clientCabPassengerSides.containsKey(entry.getKey())) {
+                int side = entry.getValue();
+                if (side > 0) this.clientLeftCabDoorEvents++;
+                else if (side < 0) this.clientRightCabDoorEvents++;
+            }
+        }
+        for (var entry : this.clientCabPassengerSides.entrySet()) {
+            if (!current.containsKey(entry.getKey())) {
+                int side = entry.getValue();
+                if (side > 0) this.clientLeftCabDoorEvents++;
+                else if (side < 0) this.clientRightCabDoorEvents++;
+            }
+        }
+        this.clientCabPassengerSides.clear();
+        this.clientCabPassengerSides.putAll(current);
+    }
+
+    /**
+     * Client: monotonic count of board/dismount events for a pickup cab door side (+1 left, -1 right, 0 both).
+     * Internal seat changes keep the rider in {@code getPassengers()}, so doors never open when sliding seats.
+     */
+    public int cabDoorEvents(int side) {
+        if (side > 0) return this.clientLeftCabDoorEvents;
+        if (side < 0) return this.clientRightCabDoorEvents;
+        return this.clientLeftCabDoorEvents + this.clientRightCabDoorEvents;
+    }
+
     public int cabOccupants(int side) {
         int count = 0;
         for (int index = 0; index < this.getPassengers().size(); index++) {
@@ -9880,6 +10489,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     /** A point of a box's rest frame carried to where the turret and barrel hold it now, in hull-local coordinates. */
     private Vec3 fromBoxRestFrame(OBBInfo.Box box, Vec3 rest) {
+        return this.fromBoxRestFrame(box, rest, this.turretYaw(), this.turretPitch());
+    }
+
+    private Vec3 fromBoxRestFrame(OBBInfo.Box box, Vec3 rest, float turretYaw, float turretPitch) {
         if (box.followsHull()) {
             return rest;
         }
@@ -9888,14 +10501,14 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         Vec3 turretLocal = rest.subtract(origin);
         if (box.follows() == OBBInfo.Follows.BARREL) {
             Vec3 pivot = new Vec3(turret.barrelX(), turret.barrelY(), turret.barrelZ());
-            double pitch = Math.toRadians(this.turretPitch());
+            double pitch = Math.toRadians(turretPitch);
             double cos = Math.cos(pitch);
             double sin = Math.sin(pitch);
             double y = turretLocal.y - pivot.y;
             double z = turretLocal.z - pivot.z;
             turretLocal = new Vec3(turretLocal.x, pivot.y + y * cos - z * sin, pivot.z + y * sin + z * cos);
         }
-        return origin.add(this.rotateLocalOffsetByYaw(turretLocal.x, turretLocal.y, turretLocal.z, -this.turretYaw()));
+        return origin.add(this.rotateLocalOffsetByYaw(turretLocal.x, turretLocal.y, turretLocal.z, -turretYaw));
     }
 
     /**
@@ -10579,9 +11192,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     @Override
     public boolean canBeCollidedWith(@Nullable Entity other) {
+        // People and creatures on foot collide with the fitted parts (VehicleBodyCollision), not this box.
         return !this.isRemoved()
                 && this.vehicleData().defaults().collisionLevel() != CollisionLevel.NONE
-                && !this.usesCustomObbEntityCollision();
+                && !this.usesCustomObbEntityCollision()
+                && !(this.hasFittedBoxes() && ttv.migami.jeg.vehicle.collision.VehicleBodyCollision.handles(other));
     }
 
     @Override

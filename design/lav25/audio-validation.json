@@ -19,12 +19,12 @@
     "engine_distant": 16.0
   },
   "gun_seconds": {
-    "25mm/fire": 0.78,
-    "25mm/fire_interior": 0.78,
-    "25mm/fire_distant": 1.68,
-    "m240/fire": 0.38,
-    "m240/fire_interior": 0.38,
-    "m240/fire_distant": 1.08
+    "25mm/fire": 0.66,
+    "25mm/fire_interior": 0.46,
+    "25mm/fire_distant": 1.46,
+    "25mm_he/fire": 1.12,
+    "25mm_he/fire_interior": 1.05,
+    "25mm_he/fire_distant": 2.17
   },
   "levels": {
     "engine_start": {
@@ -73,34 +73,49 @@
       "sub60": -25.9
     },
     "25mm/fire": {
-      "rms": -18.5,
-      "loudest_100ms": -9.7,
-      "sub60": -27.9
+      "rms": -16.1,
+      "loudest_100ms": -9.1,
+      "sub60": -14.5
     },
     "25mm/fire_interior": {
-      "rms": -17.2,
-      "loudest_100ms": -9.5,
-      "sub60": -28.5
+      "rms": -15.5,
+      "loudest_100ms": -9.4,
+      "sub60": -14.9
     },
     "25mm/fire_distant": {
-      "rms": -20.9,
-      "loudest_100ms": -10.3,
-      "sub60": -29.2
+      "rms": -17.5,
+      "loudest_100ms": -9.8,
+      "sub60": -15.6
     },
     "m240/fire": {
-      "rms": -17.8,
-      "loudest_100ms": -13.1,
-      "sub60": -35.7
+      "rms": -17.2,
+      "loudest_100ms": -13.4,
+      "sub60": -35.4
     },
     "m240/fire_interior": {
-      "rms": -16.9,
-      "loudest_100ms": -12.6,
-      "sub60": -32.9
+      "rms": -17.1,
+      "loudest_100ms": -14.1,
+      "sub60": -30.8
     },
     "m240/fire_distant": {
-      "rms": -22.0,
-      "loudest_100ms": -13.3,
-      "sub60": -27.4
+      "rms": -18.8,
+      "loudest_100ms": -13.6,
+      "sub60": -51.2
+    },
+    "25mm_he/fire": {
+      "rms": -16.8,
+      "loudest_100ms": -8.5,
+      "sub60": -10.4
+    },
+    "25mm_he/fire_interior": {
+      "rms": -16.7,
+      "loudest_100ms": -9.1,
+      "sub60": -11.0
+    },
+    "25mm_he/fire_distant": {
+      "rms": -17.9,
+      "loudest_100ms": -9.7,
+      "sub60": -9.4
     }
   }
 }

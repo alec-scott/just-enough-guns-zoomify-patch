@@ -89,6 +89,13 @@ public final class VehiclePassengerRenderHandler {
         if (vehicle.vehicleData().standingSeats().contains(seat)) {
             humanoid.isPassenger = false;
         }
+        if (TechnicalGunnerPose.station(entity) != null) {
+            float partialTick = TechnicalGunnerPose.partialTick();
+            float headYaw = humanoid.bodyRot + humanoid.yRot;
+            humanoid.bodyRot = net.minecraft.util.Mth.rotLerp(partialTick, vehicle.yRotO, vehicle.getYRot())
+                    - vehicle.turretYaw(partialTick);
+            humanoid.yRot = net.minecraft.util.Mth.wrapDegrees(headYaw - humanoid.bodyRot);
+        }
         if (vehicle.vehicleData().gripSeats().contains(seat)) {
             // Both hands forward on the weapon's grips, as a gunner sighting a launcher (the TOW's gunner sat with his
             // arms at his sides in third person: the user's review, 2026-11-18).

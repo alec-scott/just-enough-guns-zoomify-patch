@@ -150,22 +150,12 @@ def main():
     shutil.copyfile(src / f"textures/entity/{SBW_ID}.png", assets / f"textures/entity/vehicle/{ID}.png")
     copies = []
     for i in (1, 2, 3):
-        copies += [(f"sounds/bl_132/bl_132_fire_3p_0{i}.ogg", f"sounds/vehicle/bl132/fire_{i}.ogg"),
-                   (f"sounds/bl_132/bl_132_fire_1p_0{i}.ogg", f"sounds/vehicle/bl132/fire_interior_{i}.ogg"),
-                   (f"sounds/bl_132/bl_132_reload_0{i}.ogg", f"sounds/vehicle/bl132/load_{i}.ogg")]
+        # The firing reports are the Mk42's made heavier by design/bl132/prepare_audio.py, not SBW's BL-132 takes.
+        copies += [(f"sounds/bl_132/bl_132_reload_0{i}.ogg", f"sounds/vehicle/bl132/load_{i}.ogg")]
     copies.append((f"textures/vehicle_icon/{SBW_ID}_icon.png", f"textures/vehicle_icon/{ID}_icon.png"))  # the creator's icon
     for source, target in copies:
         (assets / target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src / source, assets / target)
-    (assets / "sounds/vehicle/bl132/CREDITS.md").write_text(
-        "# BL-132 sounds\n\n"
-        "By the Superb Warfare development team, used with their permission\n"
-        "(`design/superbwarfare-port/PERMISSION.md`). Copied unchanged by `design/bl132/refit.py`:\n\n"
-        "| File | SBW source |\n| --- | --- |\n"
-        "| `fire_1.ogg` .. `fire_3.ogg` | `bl_132/bl_132_fire_3p_01` .. `03` |\n"
-        "| `fire_interior_1.ogg` .. `fire_interior_3.ogg` | `bl_132/bl_132_fire_1p_01` .. `03` |\n"
-        "| `load_1.ogg` .. `load_3.ogg` | `bl_132/bl_132_reload_01` .. `03` |\n\n"
-        "The distant report is the Mk42's (`vehicle/mk42/fire_distant`), as in SBW.\n", encoding="utf-8")
     L.write_json(HERE / "rig.json", rig)
 
     data_path = L.ROOT / f"src/main/resources/data/jeg/vehicles/{ID}.json"

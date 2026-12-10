@@ -107,9 +107,9 @@ public final class VehicleDecoyEntity extends Entity {
         double y = this.getY() + 0.17D;
         double z = this.getZ();
         if (this.tickCount <= 2) {
-            for (int i = 0; i < 14; i++) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.FIREWORK, true, x, y, z,
-                        this.random.nextGaussian() * 0.22D, this.random.nextGaussian() * 0.18D + 0.05D, this.random.nextGaussian() * 0.22D);
+            for (int i = 0; i < 10; i++) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.SMALL_FLAME, true, x, y, z,
+                        this.random.nextGaussian() * 0.14D, this.random.nextGaussian() * 0.10D + 0.03D, this.random.nextGaussian() * 0.14D);
             }
         }
         if (burn <= 0.05F) {
@@ -129,8 +129,8 @@ public final class VehicleDecoyEntity extends Entity {
         }
         int sparks = burn > 0.5F ? 2 : 1;
         for (int i = 0; i < sparks; i++) {
-            this.level().addAlwaysVisibleParticle(ParticleTypes.FIREWORK, true, x, y, z,
-                    this.random.nextGaussian() * 0.06D, -0.04D + this.random.nextGaussian() * 0.03D, this.random.nextGaussian() * 0.06D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.SMALL_FLAME, true, x, y, z,
+                    this.random.nextGaussian() * 0.05D, -0.04D + this.random.nextGaussian() * 0.025D, this.random.nextGaussian() * 0.05D);
         }
         if (this.random.nextFloat() < 0.6F) {
             ttv.migami.jeg.vehicle.effect.SmokeFx.emit(this.level(), new Vec3(x, y, z),

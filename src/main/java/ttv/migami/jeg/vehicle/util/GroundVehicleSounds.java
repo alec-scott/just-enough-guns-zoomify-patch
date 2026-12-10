@@ -21,17 +21,22 @@ import org.jetbrains.annotations.Nullable;
  * @param shiftTicks   how long a gear change takes, ticks (a manual box's clutch, an automatic's shorter slur)
  */
 public record GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks,
-                                  int gears, int shiftTicks) {
+                                  int gears, int shiftTicks, int driveStartTicks) {
     public GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks) {
-        this(idleLoudness, workLoudness, tracked, cab, startCatchTicks, 0, 0);
+        this(idleLoudness, workLoudness, tracked, cab, startCatchTicks, 0, 0, 0);
+    }
+
+    public GroundVehicleSounds(float idleLoudness, float workLoudness, boolean tracked, boolean cab, int startCatchTicks,
+                               int gears, int shiftTicks) {
+        this(idleLoudness, workLoudness, tracked, cab, startCatchTicks, gears, shiftTicks, 0);
     }
 
     /**
      * The pickup's diesel, shared by the pickup and its technicals (design/pickup/prepare_audio.py): a five-speed manual,
      * a clutch's pause at each change (the user's review, 2026-12-03: "sound needs be dramatically improved and be
-     * realistic for the vehicle").
+     * realistic for the vehicle"). The exterior and cab startup recordings both run for 3.3 seconds.
      */
-    private static final GroundVehicleSounds PICKUP = new GroundVehicleSounds(0.7F, 1.4F, false, true, 28, 5, 7);
+    private static final GroundVehicleSounds PICKUP = new GroundVehicleSounds(0.7F, 1.4F, false, true, 28, 5, 7, 66);
     /**
      * The LAV-25's and the LAV-AD's engine, one 6V53T (design/lav25/prepare_audio.py): the catch is 2.0 s into the start;
      * its Allison automatic changes through five gears without a clutch's pause.

@@ -409,7 +409,9 @@ def create_model():
     for x in (-10.0, -6.0, 6.0, 10.0):                                                       # cable and hydraulic runs
         gx = grow_x(x)
         box(c, (gx - .5, top - 1.4, CABIN_FRONT + 2.0), (gx + .5, top - .4, CABIN_REAR - 2.0), "cable", raw=True)
-    for k in (1, 4, 7):                                                                      # dome lights
+    # One dome light, the cabin's one lamp (AircraftLights CH47 CABIN): the two unlit ones fore and aft were taken out
+    # (the user, 2026-12-09: "Remove the other lights in the cabin if there is only going to be 1 light source").
+    for k in (4,):                                                                           # dome light
         z = CABIN_FRONT + (k + .5) * (CABIN_REAR - CABIN_FRONT) / CELLS_Z
         box(c, (-1.5, top - 1.2, z - 1.5), (1.5, top - .4, z + 1.5), "lamp_dome", raw=True)
     for x, mat in ((-4.0, "lamp_red"), (4.0, "lamp_green")):                                # jump lights over the ramp

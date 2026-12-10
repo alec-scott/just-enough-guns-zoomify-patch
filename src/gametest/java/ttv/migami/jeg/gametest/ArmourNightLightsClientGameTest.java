@@ -104,6 +104,86 @@ public class ArmourNightLightsClientGameTest implements FabricClientGameTest {
                 if (i >= 2 && !has[1]) failures.append(names[i]).append(": no reversing lamps\n");
             }
 
+            // YX-100 and all four pickup variants carry fitted headlamp, brake and reversing lenses, and pickup's
+            // brake lens sits below its middle white reversing strip.
+            int[] variantIds = server.computeOnServer(s -> {
+                var level = s.overworld();
+                @SuppressWarnings("unchecked")
+                EntityType<? extends VehicleEntity>[] types = new EntityType[]{
+                        ModEntities.PICKUP.get(), ModEntities.PICKUP_HMG.get(),
+                        ModEntities.PICKUP_ROCKET.get(), ModEntities.PICKUP_TOW.get()};
+                int[] out = new int[types.length];
+                for (int i = 0; i < types.length; i++) {
+                    VehicleEntity v = types[i].create(level, EntitySpawnReason.COMMAND);
+                    v.snapTo(-21.5D - i * 6.0D, G, 6.5D, 180.0F, 0.0F);
+                    v.addEnergy(v.maxVehicleEnergy());
+                    level.addFreshEntity(v);
+                    var driver = EntityType.HUSK.create(level, EntitySpawnReason.COMMAND);
+                    driver.setNoAi(true);
+                    driver.setSilent(true);
+                    driver.snapTo(v.getX(), v.getY(), v.getZ(), 0, 0);
+                    level.addFreshEntity(driver);
+                    driver.addTag(ttv.migami.jeg.vehicle.ai.EnemyVehicleController.ENEMY_VEHICLE_CREW_TAG);
+                    driver.startRiding(v, true, true);
+                    out[i] = v.getId();
+                }
+                return out;
+            });
+            context.waitTicks(30);
+            String[] pickupNames = {"pickup", "pickup_hmg", "pickup_rocket", "pickup_tow"};
+            for (int i = 0; i < variantIds.length; i++) {
+                int vid = variantIds[i];
+                String err = context.computeOnClient(mc -> checkFittedLenses((VehicleEntity) mc.level.getEntity(vid), true));
+                if (err != null) failures.append(pickupNames[i]).append(": ").append(err).append('\n');
+            }
+            String yxErr = context.computeOnClient(mc -> checkFittedLenses((VehicleEntity) mc.level.getEntity(ids[2]), false));
+            if (yxErr != null) failures.append("YX-100: ").append(yxErr).append('\n');
+
+            // Close-up front and rear (idle, braking, reversing) shots of YX-100, base pickup, and LAV-25 (angled rear).
+            int[] focusIds = {ids[2], variantIds[0]};
+            String[] focusNames = {"yx100", "pickup"};
+            double[] focusX = {2.5D, -21.5D};
+            double[] focusRearDist = {6.5D, 5.2D};
+            double[] focusFrontDist = {6.5D, 5.2D};
+            for (int f = 0; f < focusIds.length; f++) {
+                int fid = focusIds[f];
+                String fname = focusNames[f];
+                double fx = focusX[f];
+                for (String time : new String[]{"midnight", "noon"}) {
+                    String tag = time.equals("midnight") ? "night" : "noon";
+                    server.runCommand("time set " + time);
+                    server.runCommand(String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f 0 4", fx, G + 0.6D, 6.5D - focusFrontDist[f]));
+                    context.waitTicks(20);
+                    context.takeScreenshot("armour_lights_" + fname + "_front_" + tag);
+                    server.runCommand(String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f 180 4", fx, G + 0.6D, 6.5D + focusRearDist[f]));
+                    context.waitTicks(20);
+                    context.takeScreenshot("armour_lights_" + fname + "_rear_idle_" + tag);
+                    boolean braked = this.driveAndShoot(context, server, fid, fx, "armour_lights_" + fname + "_rear_brake_" + tag, true);
+                    boolean reversed = this.driveAndShoot(context, server, fid, fx, "armour_lights_" + fname + "_rear_reverse_" + tag, false);
+                    LOGGER.info("[armour-lights] {} {}: brake={}, reverse={}", fname, tag, braked, reversed);
+                    if (!braked) failures.append(fname).append(' ').append(tag).append(": slowing never lit brake lamps\n");
+                    if (!reversed) failures.append(fname).append(' ').append(tag).append(": backing never registered reversing\n");
+                }
+            }
+            // Angled rear quarter shots of LAV-25 (matching the user's report angle) at night: idle, brake, reverse.
+            server.runCommand("time set midnight");
+            server.runCommand(String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f 145 18", 18.5D + 3.2D, G + 2.4D, 6.5D + 5.2D));
+            context.waitTicks(20);
+            context.takeScreenshot("armour_lights_lav25_rear_angled_idle_night");
+            boolean lavBraked = this.driveAndShoot(context, server, ids[4], 18.5D, "armour_lights_lav25_rear_angled_brake_night", true);
+            boolean lavRev = this.driveAndShoot(context, server, ids[4], 18.5D, "armour_lights_lav25_rear_angled_reverse_night", false);
+            if (!lavBraked) failures.append("LAV-25: slowing never lit brake lamps\n");
+            if (!lavRev) failures.append("LAV-25: backing never registered reversing\n");
+            server.runOnServer(s -> {
+                for (int vid : variantIds) {
+                    var v = s.overworld().getEntity(vid);
+                    if (v != null) {
+                        v.getPassengers().forEach(p -> p.discard());
+                        v.discard();
+                    }
+                }
+            });
+
             // Brake and reversing lamps follow the hull's motion: slowing, then backing.
             server.runCommand("time set midnight");
             boolean[] braking = {false, false};
@@ -147,6 +227,51 @@ public class ArmourNightLightsClientGameTest implements FabricClientGameTest {
             throw new AssertionError(failures.toString());
         }
         LOGGER.info("[armour-lights] COMPLETE");
+    }
+
+    private static String checkFittedLenses(VehicleEntity vehicle, boolean brakeBelowReverse) {
+        if (vehicle == null) return "entity missing";
+        var set = AircraftLights.forVehicle(vehicle);
+        if (set == null || set.searchlight() == null) return "missing LightSet or searchlight";
+        int head = 0, brake = 0, reverse = 0;
+        float brakeY = Float.NaN, reverseY = Float.NaN;
+        for (var light : set.lights()) {
+            if (light.lens() == null) return "light " + light.kind() + " missing fitted lens";
+            if (light.kind() == AircraftLights.Kind.POSITION) head++;
+            if (light.kind() == AircraftLights.Kind.BRAKE) {
+                brake++;
+                brakeY = light.y();
+            }
+            if (light.kind() == AircraftLights.Kind.REVERSE) {
+                reverse++;
+                reverseY = light.y();
+            }
+        }
+        if (head < 2 || brake < 2 || reverse < 2) return "incomplete lamp counts " + head + "/" + brake + "/" + reverse;
+        if (brakeBelowReverse && !(brakeY < reverseY)) return "brake Y " + brakeY + " not below reverse Y " + reverseY;
+        return null;
+    }
+
+    private boolean driveAndShoot(ClientGameTestContext context, TestServerContext server, int id, double homeX, String shot, boolean brake) {
+        boolean flagged = false;
+        for (int tick = 0; tick < 24 && !flagged; tick++) {
+            double speed = brake ? (tick < 10 ? 0.14D : Math.max(0.0D, 0.14D - (tick - 10) * 0.025D)) : -0.10D;
+            server.runOnServer(s -> {
+                var v = s.overworld().getEntity(id);
+                v.snapTo(v.getX(), G, v.getZ() - speed, 180.0F, 0.0F);
+            });
+            context.waitTick();
+            if (tick > (brake ? 11 : 3)) {
+                flagged = context.computeOnClient(mc -> {
+                    VehicleEntity v = (VehicleEntity) mc.level.getEntity(id);
+                    return brake ? (v.driverBraking() || v.clientBraking()) : v.clientReversing();
+                });
+            }
+        }
+        if (flagged) context.takeScreenshot(shot);
+        server.runOnServer(s -> s.overworld().getEntity(id).snapTo(homeX, G, 6.5D, 180.0F, 0.0F));
+        context.waitTicks(20);
+        return flagged;
     }
 
     /** {powered 1/0, beam level} for each vehicle, read on the client. */

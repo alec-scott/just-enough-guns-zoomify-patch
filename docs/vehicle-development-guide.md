@@ -105,7 +105,7 @@ tracker is `design/READINESS.md` ("The user's fleet review"); "how" names the sh
 | Camera | **No seat looks out from outside the hull.** A troop seat with no real view of its own has no first person | BMP-2, LAV-150 | `"no_first_person_seats"` in the data; F5 cycles the chase and hull cameras there |
 | Camera | **The pilot sees the panel in first person.** The pinned view looks down at a seated pilot's eye line, with the eye about 0.7 m from the panel; the helmet display's speed and altitude boxes follow the aircraft's line ahead, and the status card moves off the displays | CH-47 (eye 2.5 m up and 0.44 m from the panel: only windscreen showed) | `VehicleEntity.cockpitViewDown` (12 on the CH-47), the seat's `zoom_camera`, `HelicopterHmd`, `VehicleHudOverlay` |
 | Camera | **The pilot's eye stays in the seat when the hull banks.** In a helicopter only the view's own roll stays level through sway; the eye is placed with the hull's whole pose | CH-47 (eye 2.5 m over the roll pivot: swaying put the camera through the posts and out of the airframe) | `VehicleEntity.seatEyeOffsetWithPose` |
-| Camera | **The last F5 view is an action camera on the vehicle** (helicopters: tail boom; A-10: wing; land vehicles and boats: rear corner of the hull's side, looking forward along it) | BMP-2, LAV-150 | `VehicleEntity.tailCameraPosition`/`hasHullCamera` |
+| Camera | **The last F5 view is an action camera on the vehicle** (helicopters: tail boom; A-10: wing; land vehicles and boats: rear corner of the hull's side, looking forward along it). The Chinook has a front chase camera. | CH-47, BMP-2, LAV-150 | `VehicleCameraHandler.isTailCameraActive`, `VehicleEntity.tailCameraPosition`/`hasHullCamera` |
 | Model | **Textured like a real machine, not flat colour**: panel lines, weathering, decals, colour variation | BMP-2, LAV-150, HPJ-11 | `design/ground-vehicles/detail_texture.py <id>`: enlarges the texture and weathers each texel by where it sits on the model (seams, worn edges, bolts, mottling, streaks, dust, mud); the untouched texture kept as `design/<id>/texture_base.png`, a before/after in `review-texture.png`. Add a vehicle to its `VEHICLES` table |
 | Model | **The occupant never clips the vehicle**: head clear of walls and roofs, feet on the floor, and a seated pilot stays in the seat as the airframe banks or slips | FSV-6, AH-6 | walls and floors stop short of the block cells real blocks sit in (`design/support/generate.py`); `VehiclePassengerRenderHandler.tiltWithAircraft` |
 | Model | **Cab controls and the first-person view are steady**: a gear stick or lever moves only when its control does; no camera jitter | BD-40 gear stick, FSV-6 first person | drive levers from whole-tick motion, eased per frame (never from in-tick progress); crew cameras interpolate from `xOld` as the renderer does (`interpolatedVehiclePosition`) |
@@ -182,6 +182,24 @@ clears, and grows the entity box at every angle that isn't square on.
   vehicle returns `preciseHitbox() == true`. Then both test the fitted parts (`VehicleEntity.clipHitbox`). Turn it
   on once the parts are fitted.
 - **Entities.** Entity pushing uses the parts only for vehicles listed in `usesCustomObbEntityCollision`.
+- **Players on foot (2026-12-10).** Every vehicle with fitted boxes is walked against its posed parts, not its entity
+  box (`VehicleBodyCollision`, hooked into `Entity.collide` with a wrap of the whole method, because the pack's Lithium
+  replaces vanilla's entity-collision path). A player passes through the empty corner beside a turned hull and under a
+  wing or tailplane with headroom, is stopped by the metal, stands on the roof and steps up its edges. Mobs keep the
+  entity box or the push-out above. Rules:
+  - The shape is `VehicleEntity#onFootCollisionBoxes(partialTick)`: world-space oriented boxes, with turret and barrel
+    boxes posed by the aim. Debug drawing uses the same call (`forEachOnFootCollisionBox`). Shots still use
+    `obbBoxes()` through `clipHitbox`.
+  - A part that moves in game state (a ramp, a door) overrides `onFootHullBoxes()` and returns it at its present
+    pose. The CH-47 gives its ramp steps and open crew-door step there, so a lowered ramp is walked up from the ground.
+    A part that moves only on the client (a cosmetic door swing) can't move collision, because the server replays
+    the player's movement with the same shapes.
+  - Rotated boxes are cut into world-grid columns 1/16 block wide, so client and server build identical shapes. An
+    edge can be undercut by up to about 0.03 block. Boxes square to the world are exact.
+  - A part that turns into a player pushes them out on that player's client: up onto it if that is a step or less,
+    otherwise the shortest way clear.
+  - Test: `VehicleOnFootCollisionClientGameTest` walks the corner, side, roof, turret and wing/engine of a LAV-25 and
+    an A-10 at 45°, plus the CH-47's closed ramp, and checks that client and server agree.
 - **Damage.** The part a shot damages is the part containing the projectile (`estimateHitPart`).
 
 **Rules:**
@@ -218,6 +236,11 @@ clears, and grows the entity box at every angle that isn't square on.
   shot at the far ends of a long vehicle, with its origin near a section's edge.
 - **Clearances.** Keep the top under 3 blocks if it should pass under tree canopies. Keep the bottom at ground level
   so steps work with `up_step`.
+- **Read the F3+B vehicle overlay.** Amber wireframes show the oriented on-foot collision boxes, including any
+  shapes shared with fitted hits. Cyan shows fitted hit boxes with no identical on-foot box. Vehicles that use
+  their entity bounds keep the vanilla white outline. The overlay interpolates the vehicle pose for display.
+  On-foot movement uses tick poses and approximates rotated box surfaces with 1/16-block columns. The deployed
+  support truck's walkable room uses ordinary shell blocks, which the vehicle overlay does not draw.
 - **Verify with pictures and a test, not by eye in JSON:**
   - Screenshot the vehicle with hitboxes shown (F3+B, or render the OBBs) from the front, the side and above, at
     yaw 0° and 45°. Check every box against the model.
@@ -463,6 +486,26 @@ cells, or a ceiling whose corners are all as far from the lamp would be lit even
 the hull's outside stays dark. Blocks aboard take it too (`CabinBlockEffects.light`, the FSV-6's fittings), and the lamp
 itself is drawn at full light. A new walk-in vehicle: add its box to `cabinBox` and its lamp to `interiorLamp`; don't
 draw a wash.
+
+**Cabin fixtures are lit lenses, and every fixture works (2026-12-09).** In the CH-47, a glow sprite at the dome lamp and
+at each jump light read as a ball floating under the fixture. The jump lights also coloured almost nothing round them.
+Two of the three dome fixtures never lit (the user: "Remove the other lights in the cabin if there is only going to be 1
+light source").
+- **Lit lenses, no glow:** a `CABIN`, `JUMP_RED` or `JUMP_GREEN` light with a `Lens` gets no glow. `VehicleLightsLayer`
+  lights a flat quad on the fixture's face instead. For a downward face, use `pitchDeg` 90 (the dome's underside).
+- **No jump-light spill (2026-12-09):** the jump lights' red and green wash on the side walls read as coloured
+  reflections; the user asked for it gone. The boxes sit half a block from the wall, so no reach keeps it off: a jump
+  light is its lit face only (`VehicleLightsLayer` adds no spill for `JUMP_*`).
+- **Remove dead fixtures:** don't model a fixture that never lights; take it out of the generator and the geo.
+- **Small exterior lamps get a lens too (2026-12-09):** the CH-47's white tail light was a point glow 0.2 px behind its
+  unlit 2 x 2 px lens. From behind, on the dark aft fairing, it read as a tiny spot with a streak (the user's report).
+  Give any lamp whose lens is modelled a `Lens` at the lens face, so the face itself lights. The glow stays as its halo.
+- **Check the lens and the surface it lights.** At midnight with Photon, cycle the CH-47 ramp closed → level → down →
+  closed with the pilot's X key or ramp panel. From inside, look at the cabin-facing lens, and that the wall beside it stays uncoloured.
+  Red alternates on and off during travel, green is steady at level and down, and both are dark when shut. Check the single
+  dome separately with the cabin occupied or the aircraft powered. Look for light on the model and cabin surfaces and for
+  floating sprites from an oblique view. Repeat with shaders off to check the unscaled spill. The ramp test checks the light
+  states. The lens shape and surface wash need frames from the running pack.
 
 **Draw only what can be seen (2026-11-26).** Measured in the pack client with the ArmourTest fleet in view on an RTX
 3080 at 1440p: 161 fps with no vehicles near, 52 with about twenty in view under Photon (13 ms a frame; Photon's entity
@@ -997,6 +1040,15 @@ break blocks: the `tnt_explodes` rule (the HE shells' explosions follow it), spa
 range covers the fire's circle (`Warhead.reach`). Test the burst height and the fire with `IncendiaryShell`, watched
 from beside the target with the player standing near it (the client draws nothing past its view distance).
 
+### The white condensation dome (2026-12-08)
+
+The white mist riding the shock front (`BlastDistortion`, strength from `MissileBlastRenderer`) is only for heavy blasts:
+blast power `MIST_MIN_POWER` (8) and up, so howitzer HE, mortar, Kh-39 and AGM-65G. Naval and tank shells, rocket
+pods, RPGs, Mavericks, small missiles and wrecks (at most 7.5) keep the clear bend, flash, dust, boom and shake without
+it (the player: "not every explosion should have it"). A new weapon picks its look from its power, so set the power
+for the blast it should be, not to get or avoid the dome. The cream wall round a Kh-39 is its dust and smoke, not the
+mist; check with `/jegblast distort 0`, which turns off both the bend and the mist.
+
 ### Glows inside a part, under shaders
 
 Draw a glow the model holds (a jet's nozzles) the way every vehicle light is drawn under a shader pack:
@@ -1031,10 +1083,24 @@ captures, such as `finish_blade_tilt`), scaled from where it rests, driven clien
 to frame. Drive it from what the player sees happening (the dozer is cutting) rather than a figure that measures
 something else (the dozer's synced load is the hold's credit and stays near 0.15 while cutting a bank).
 
-A load hanging under a helicopter (the Chinook's sling) pulls on the airframe through `externalAcceleration`. The hover
-hold carries that pull (the user, 2026-11-21: hands off, a loaded Chinook hovers as an empty one does). Take the hold's
-error on the speed *before* the pull, and add the pull back as lift. With only the error term it sank 2 m/s; with the
-error on the pulled speed it settled climbing at the pull's own rate.
+A load hanging under a helicopter (the Chinook's sling) pulls on the airframe through `externalAcceleration`. Solve
+cargo gravity and the rope's maximum length on the server, then sweep the cargo against the world once per tick. Use the
+collision-resolved cargo position for the rope endpoint. Sum the rope's constraint impulses to feed the next flight
+tick and let ground support take the vertical load. Sync the reaction, supported mass and endpoint for pilot prediction
+and drawing. Use the endpoint for both the ropes and the carried mesh.
+
+Loaded hover trim compensates for a steady downward pull while leaving the short take-up transient and swing in the
+controls. Supported mass slows the response and commanded climb. Clear the reaction on release, transfer the cargo's
+velocity and restart impact tracking for its free fall. `Ch47LoadedHoverClientGameTest` compares equal control inputs
+with an empty hook, pickup and PLZ-05. `Ch47SetDownLoadClientGameTest` checks collision clearance on set-down, and
+`Ch47SlingCarryClientGameTest` checks both damage-free set-down and damaging free fall.
+
+Use matching inputs with the hook empty, a pickup and a PLZ-05. Compare unloaded and loaded climb and forward travel,
+then release the controls and check that cargo trails during acceleration and swings forward during braking. Lower a load
+onto level ground, check that the lines go slack without pulling the helicopter down, and release it gently. Repeat with
+an airborne release high enough to exercise free-fall damage. Check the pose and rope endpoints from the pilot's view and
+from a second client, including when the second client starts tracking an already loaded Chinook. The flight tests measure
+the handling and set-down in one client and its integrated server. Use a second client for observer sync and jitter.
 
 Draw a rope with weight, not as a straight tube (the user, 2026-11-21: "the rope should have gravity attached to it so
 it naturally slings around"). `SlingRope` is a client-side Verlet chain under real gravity with air drag. Its links only
@@ -1098,7 +1164,9 @@ In an aircraft's F5 view the camera sits behind the airframe and follows its hea
 mouse is the stick. A gunner aims with the mouse, and the aim point is taken from the camera, so the Mi-28's copilot
 could neither see where the gun pointed nor hit it: every round went where the nose pointed. Now every seat that isn't
 the pilot's and has a weapon orbits the chase camera with the player's view, as free look does
-(`VehicleCameraHandler.isGunnerChaseCamera`). The reversed F5 view is still the tail camera. A new aircraft with a gunner
+(`VehicleCameraHandler.isGunnerChaseCamera`). The reversed F5 view normally uses the tail camera. The Chinook's
+locked view sits in front of the nose and looks back at the hull, while its gunners can still orbit with their aim.
+A new aircraft with a gunner
 needs nothing extra; check its gunner in F5 (`Mi28GunnerAimClientGameTest` third-person pass).
 
 ### Light from lamps on long faces
@@ -1142,6 +1210,13 @@ SBW's door bones pivot mid-door, not on their hinges. Don't move pivots by hand 
 overwrites it); turn the bone in the renderer about the real hinge with `swingAboutHinge` (rotate about the pivot, then
 translate by (I - R)(H - P), in GeckoLib's X-mirrored frame). The BMP-2's rear doors open while someone boards or leaves
 (`VehicleDoors`, from the count of those the doors let in). Check the swing in a screenshot from behind at mid-travel.
+
+The LAV-25's clamshell uses the model's actual hinge line on each side. Check the sign of the horizontal correction
+against GeckoLib's mirrored X and clear both translation and rotation at the closed stop. In the pack with Photon, board
+and let the doors shut, then open and close again. Use a fixed rear exterior view and the driver's rear camera. Record
+the open, partway closed and fully shut poses, and compare the final centre seam and both outside edges with the parked
+shut pose. `Lav25RearDoorClientGameTest` captures those views for inspection. A successful capture still needs a visual
+comparison of the seam and edges.
 
 The same applies to hinged parts of our own models. A part modelled reaching aft (model +Z), such as the Chinook's
 ramp, lifts its far edge with a **negative** X turn in GeckoLib. The generator's review renders use the opposite sense,
@@ -1316,6 +1391,11 @@ the server or the client. Its crew still sees and locks it, without any chunk be
   share one supply, and a reload takes up to a whole magazine: the Chinook's first door gun to reload took all 128
   rounds, leaving the other empty. Its door guns each have a 9-slot can, opened by that gunner's hold key
   (`openHoldFor`).
+- **Shared ammunition is named for every mount that uses it.** Mk42, BL-132, YX-100 and PLZ-05 use the same four
+  `jeg:shell_5in_*` items. Keep the registry IDs and recipes stable. The Creative inventory calls them `Artillery Shell`
+  with the HE, AP, Cluster and Incendiary variants, the tooltip lists all four mounts and the Crafting Table, and the
+  weapon labels use `Artillery HE`, `Artillery AP`, `Artillery CM` and `Artillery INC`. Check the inventory, tooltip,
+  recipes and real loading on each mount with `ArtilleryAmmoCraftingClientGameTest`.
 - **A rifle-calibre gun with the gunner's eye just behind it** (a seat gun, `seatGunMuzzle`) gets the small muzzle
   flash; the medium one still filled the Chinook door gunner's view.
 - **A key the vehicle reuses for something of its own** (the Chinook's ramp on X): count presses with
@@ -1329,7 +1409,16 @@ the server or the client. Its crew still sees and locks it, without any chunk be
   hit, block power, optional proximity fuze), and the gunner's HUD predicts it with the same ballistics (`ShellAim`).
   A vehicle gun opts in with `firesShell`/`fireShell`; the shared gun path still handles ammo, drum, reload, cooldown
   and flash. The report is `GunReportPayload`/`GunReportAudio` (`<sound>.fire`, `.fire_distant`, and
-  `.fire_interior` for the crew).
+  `.fire_interior` for the crew). A shell gun has no held-trigger fire loop (`activeVehicleFireSound` returns null
+  for it): any gun firing every 4 ticks or faster qualifies for the loop, and without a sound of its own the loop
+  falls back to the crossbow, which the BL-132's crew heard as a click on every shot (2026-12-09). Each crew report
+  ducks the same gun's earlier ones by 9 dB per newer shot. Set fast-firing crew takes' gain for that ducked salvo
+  (`design/bl132/prepare_audio.py`). This gave the BL-132's crew about 5 dB more level on a single shot.
+  For the BL-132, tap fire, hold through the four rounds, and fire again after recovery. Count only the expected
+  `vehicle.bl132.fire_interior` reports while seated and check the mix for a click at the first and recovery attacks.
+  Repeat from outside at about 17 and 300 blocks with the muzzle clear. Expect `vehicle.bl132.fire` near and a delayed
+  `vehicle.bl132.fire_distant` far. Use the Mk42 as a control for its own firing report. Compare like-for-like recordings
+  and note which perspectives actually played. An event resolving its assets alone cannot verify distance routing.
 - **Gun mounts are `ShellGunEntity`s** (Mk42, BL-132): a subclass lists its shells (one vehicle weapon each, with a
   warhead), muzzles in firing order and recoiling bones; the base fires the next barrel, recoils it from the synced
   shot count, sends the report, and gets the fire-control panel, predictor and bone driver for free. Shell warheads
@@ -1390,6 +1479,17 @@ the server or the client. Its crew still sees and locks it, without any chunk be
   loudness, instead of a looping or one-shot hand-gun sound with linear fall-off, and its rounds go on the long-range
   path (`setLongRangeRound`). A new vehicle gun goes in that table with a report set; where SBW has no far take, the
   script derives one (low-passed, ground-echo tail). `VehicleGunReachClientGameTest` fires each one at range.
+- **Check every slot's report source and a real reload.** On the LAV-25, exercise the 25 mm AP from seat 0 and the
+  25 mm HE-I and M240 coax from seat 1. The AP and HE-I have distinct 25 mm reports and use the A-10 gun's mechanical
+  reload cues. Keep both cannon crew takes full-band so the attack stays clear. The coax uses the sentry and CH-47
+  door gun recordings (`jeg:vehicle/gun/door_gun/`) with the combat rifle's magazine-out and magazine-in cues.
+  Resolve the near, distant and crew events to the intended recordings. Set both `reloadStartSound` and
+  `reloadEndSound` in `VehicleWeaponStats` for magazine-fed mounts. Press reload on a partly loaded or empty weapon
+  with matching reserve ammo. Check that ammo transfers and the start and end cues each play once. Check separately
+  with a full magazine and with an empty reserve. Both cases should be silent. Empty the two cannon feeds with enough
+  reserve to let both start reloading on the same tick, then check for one copy of their shared cue. Hold fire on each
+  slot through several shots to hear the overlap. The focused test checks the crew events and individual reloads.
+  Listen in the pack for the sound's character, clarity and clipping, including near and distant observers.
 - **`setUseConsistentSettings(false)` gives a normal world, not the flat one.** A test needs it to keep its own render
   and simulation distance, but then y −60 is underground: the gun-reach test's vehicles first fired into stone. Build a
   platform high up (y 300), force-loading the area first: a normal world's spawn may be far from it.
@@ -1535,14 +1635,29 @@ loudness. Prepare every asset through `design/ground-vehicles/presence.py`:
 Older assets across the fleet are likely to share the fault (sub-heavy, peak-normalised); measure one with
 `presence.check` before touching it.
 
+The exterior loops (`engine_idle`, `engine_load`, `engine_distant`) are what the crew hears in third person and what
+bystanders hear. Never cut them from a recording made inside a cab. The pickup's `engine_load` came from an in-cab take
+(92% of its energy under 150 Hz, 2-6 kHz at -24 dB), and in the chase camera it sounded "quiet and muffled, like a
+tunnel" (2026-12-08). It was also a different voice from the exterior idle, so the sound went dark as the throttle
+crossfaded. Measure the spectral centroid and the 2-6 kHz share against another vehicle's exterior loop (the LAV-25's:
+about 600 Hz and -12 dB). Then record the chase camera with `ProcRecorder` and compare before and after;
+`/jegreload` swaps files in a running dev client.
+
 ### Behind the listener: check the device, not only the sound (2026-12-03)
 
 The user on yftm: a vehicle radio was "much quieter" when they faced away from it. Every dev run measured level, but
 the user's own client was running OpenAL in **7.1 surround on stereo headphones** with HRTF refused (status 5,
 "unsupported format"). That happened at every launch and engine restart, while the same OpenAL build opened the same
 device as stereo HRTF outside the game. Sounds behind went to the rear channels and came out 12 dB down.
-`StereoHrtfLibraryMixin` now asks for stereo HRTF output whenever Directional Audio is on (guarded by
-`StereoHrtfClientGameTest`); with it, the user's client measured level facing toward and away.
+A `.32` mixin that asked OpenAL for stereo HRTF changed vanilla's device setup for every sound and was removed
+(2026-12-08): JEG leaves output negotiation to vanilla and only reads the result (`AudioOutputLayout`, from
+`VehicleAudioLibraryMixin`; `VanillaAudioNegotiationClientGameTest` checks the device opens as vanilla's). Instead the
+radio adapts its own panning: on a quad to 7.1 output without HRTF, `VehicleRadioAudio.foldIntoFront` moves each radio
+into the front speakers' arc (bearing `30 * sin(azimuth)`, same side, distance and height, relative to the camera), so
+facing away no longer fades it. Other sounds keep their real positions. OpenAL can't tell headphones from real
+speakers, so players with real surround speakers lose the radio's rear placement by default; the client option
+`vehicleRadioSurroundFrontFold = false` restores it. Stereo and HRTF outputs are untouched. Guarded by
+`RadioSurroundFoldClientGameTest`; force a layout for testing with an `ALSOFT_CONF` (`channels = surround71`, `hrtf = false`).
 - **Dev runs hid it:** the play scripts forced `stereo-mode = headphones` in `alsoft.ini`. Test the player's own client
   when a sound fault won't reproduce.
 - **Read the player's real state:** a temporary client mod (`design/playtest/jegdebug/`)
@@ -1909,6 +2024,17 @@ Set `-Djeg.gametest.stallSeconds=<seconds>` and `-Djeg.gametest.classSeconds=<se
 to override the six-minute stall window and the separate 25-minute class cap. Startup gets at least six minutes.
 Use `GameTestWatchdog.withStallTimeout` around a known slow phase that needs a longer stall window.
 The whole-class cap still applies during that phase.
+
+For focused vehicle regressions, substitute one of the following `-PgameTests` values in the packed command above.
+
+| `-PgameTests` value | What the check covers |
+| --- | --- |
+| `Lav25WeaponAudio` | [Actual reloads, negative reload cases and crew reports for all three slots](../src/gametest/java/ttv/migami/jeg/gametest/Lav25WeaponAudioClientGameTest.java). |
+| `Lav25RearDoor` | [Rear-view frame capture during travel and after closing](../src/gametest/java/ttv/migami/jeg/gametest/Lav25RearDoorClientGameTest.java). Inspect the frames. |
+| `ArtilleryAmmoCrafting` | [Shared shell labels, Crafting Table recipes and loading across four mounts](../src/gametest/java/ttv/migami/jeg/gametest/ArtilleryAmmoCraftingClientGameTest.java). |
+| `Ch47RampDoor` | [Ramp and jump-light state](../src/gametest/java/ttv/migami/jeg/gametest/Ch47RampDoorClientGameTest.java). Check the lit lens and surface spill in the pack. |
+| `Ch47LoadedHover,Ch47SetDownLoad,Ch47SlingCarry,Ch47SlingRope` | [Matched handling and hover](../src/gametest/java/ttv/migami/jeg/gametest/Ch47LoadedHoverClientGameTest.java), [set-down clearance](../src/gametest/java/ttv/migami/jeg/gametest/Ch47SetDownLoadClientGameTest.java), [carry and release](../src/gametest/java/ttv/migami/jeg/gametest/Ch47SlingCarryClientGameTest.java), and [rope behavior](../src/gametest/java/ttv/migami/jeg/gametest/Ch47SlingRopeClientGameTest.java). |
+| `Bl132GunSound` | [Registered reports, crew tap/salvo/recovery, and Mk42 control](../src/gametest/java/ttv/migami/jeg/gametest/Bl132GunSoundClientGameTest.java). Repeat the exterior distance checks when report routing changes. |
 
 Select `-PgameTests=WatchdogStall` explicitly to exercise the watchdog. With `-Djeg.gametest.stallSeconds=4`,
 the bare client should emit `STALLED` during `waitFor` and Gradle should report the nonzero client exit.

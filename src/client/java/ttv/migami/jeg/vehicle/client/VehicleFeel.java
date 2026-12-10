@@ -168,9 +168,11 @@ public final class VehicleFeel {
             s.phase += Math.min(MAX_RUMBLE_STEP, Math.abs(along) * Math.PI * 2.0D / (v.vehicleData().tracks() != null ? 1.3D : 2.1D));
             // Brakes on a hard stop from speed; a splash driving into water.
             if (s.brakeCooldown > 0) s.brakeCooldown--;
-            // The brakes, when the driver brakes from speed (synced, so every client hears them).
+            // Heavy armoured/truck hulls play hydraulic/air brake hiss; light pickups use quiet disc brakes and let
+            // hard stops from speed speak through tyreSlide (skid / skid_loose).
             boolean braking = v.driverBraking();
-            if (braking && !s.wasBraking && s.lastSpeed > 0.15D && s.brakeCooldown <= 0) {
+            if (braking && !s.wasBraking && s.lastSpeed > 0.15D && s.brakeCooldown <= 0
+                    && !v.vehicleDataId().getPath().startsWith("pickup")) {
                 oneShot(mc, v, v.vehicleData().tracks() != null ? "brake_heavy" : "brake", 0.9F, 1.0F);
                 s.brakeCooldown = 40;
             }

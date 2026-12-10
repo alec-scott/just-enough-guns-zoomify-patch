@@ -113,6 +113,8 @@ public final class VehicleInputHandler {
             jetCruise = -1.0F;
             ignorePlayerInventoryUntilRelease = false;
             ignoreVehicleInventoryUntilRelease = false;
+            turretLockedVehicleId = -1;
+            turretLockedSeat = -1;
             vehicleInventoryWasDown = false;
             vehicleInventoryInputBlockTicks = 0;
             if (wasRidingVehicle && player != null && !minecraft.options.getCameraType().isFirstPerson()) {
@@ -156,7 +158,8 @@ public final class VehicleInputHandler {
             VehicleClientState.setMousePosition(mouseX, mouseY);
         }
         boolean freeLook = KeyBindings.vehicleFreeLookDown();
-        boolean seek = KeyBindings.VEHICLE_SEEK.isDown();
+        boolean seekPressed = KeyBindings.VEHICLE_SEEK.consumeClick();
+        boolean seek = KeyBindings.VEHICLE_SEEK.isDown() || vehicle.isA10Vehicle() && seekPressed;
         boolean aircraftControls = isAircraftDriver(player, vehicle);
         // Zoomed in a jet the mouse turns the targeting pod's view, not the jet.
         boolean podView = vehicle.isJet() && minecraft.options.keyUse.isDown() && vehicle.canPassengerUseSelectedVehicleWeapon(player);
@@ -189,7 +192,18 @@ public final class VehicleInputHandler {
             }
         }
         boolean vehicleZoom = minecraft.options.keyUse.isDown() && vehicle.canPassengerUseSelectedVehicleWeapon(player);
+        boolean wasInA10Scope = vehicle.isA10Vehicle() && vehicle.isJetPodView(player);
         VehicleClientState.update(vehicle, freeLook, vehicleZoom, seek);
+        int currentSeatIndex = vehicle.getSeatIndex(player);
+        if (currentSeatIndex >= 0 && currentSeatIndex < vehicle.vehicleData().defaults().seats().size()) {
+            var currentSeat = vehicle.vehicleData().defaults().seats().get(currentSeatIndex);
+            if (vehicle.locksFirstPersonViewToTurret(player, currentSeat)) {
+                clampSeatView(player, vehicle, currentSeat);
+            } else {
+                turretLockedVehicleId = -1;
+                turretLockedSeat = -1;
+            }
+        }
         boolean towPressed = false;
         while (KeyBindings.VEHICLE_TOW.consumeClick()) towPressed = true;
         if (towPressed && vehicle.hasTowKeyAction() && vehicle.takesTowKeyFrom(player)) {
@@ -301,6 +315,8 @@ public final class VehicleInputHandler {
         // where it designates the missiles' target.
         if (vehicle.usesVehiclePoseTransform() && !freeLook && (!vehicle.isJet() || podView)) {
             sendCrosshairPoint(minecraft, player, vehicle);
+        } else if (wasInA10Scope) {
+            ClientNetworkHandler.sendVehicleAim(vehicle.getId(), Vec3.ZERO);
         }
         // The server can fire as soon as it receives this input, so send the matching aim point first.
         ClientNetworkHandler.sendVehicleInput(vehicle.getId(), input);
@@ -312,7 +328,8 @@ public final class VehicleInputHandler {
         Vec3 from = camera.position();
         Vec3 look = Vec3.directionFromRotation(camera.xRot(), camera.yRot());
         // Skip what is between a chase camera and the aircraft: the crosshair is not meant to aim at that.
-        double skip = minecraft.options.getCameraType().isFirstPerson() ? 0.0D : from.distanceTo(vehicle.position());
+        double skip = minecraft.options.getCameraType().isFirstPerson() || vehicle.isA10Vehicle() && vehicle.isJetPodView(player)
+                ? 0.0D : from.distanceTo(vehicle.position());
         Vec3 start = from.add(look.scale(skip));
         // A jet's targeting pod looks a long way down from altitude.
         Vec3 end = from.add(look.scale(vehicle.isJet() ? POD_CROSSHAIR_RANGE : CROSSHAIR_RANGE));
@@ -398,6 +415,8 @@ public final class VehicleInputHandler {
     /** The land vehicle whose turning the rider's view follows, and its yaw as last drawn. */
     private static int followedVehicleId = -1;
     private static float followedVehicleYaw;
+    private static int turretLockedVehicleId = -1;
+    private static int turretLockedSeat = -1;
 
     private static void clampSeatView(LocalPlayer player, VehicleEntity vehicle, ttv.migami.jeg.vehicle.data.subdata.SeatInfo seat) {
         // A land vehicle's rider turns with it, as in a boat, by the vehicle's yaw as drawn this frame. Before, the view
@@ -418,6 +437,33 @@ public final class VehicleInputHandler {
         }
         float targetYaw = aircraftBoundYaw(player, vehicle, seat, referenceYaw);
         float targetPitch = aircraftBoundPitch(player, vehicle, seat);
+        boolean turretLocked = vehicle.locksFirstPersonViewToTurret(player, seat)
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson()
+                && !VehicleCameraHandler.isFreeLookActive(vehicle);
+        if (turretLocked) {
+            float turretWorldYaw = vehicle.getYRot() - vehicle.turretYaw();
+            float turretPitch = Mth.clamp(vehicle.turretPitch(), seat.minPitch(), seat.maxPitch());
+            if (turretLockedVehicleId != vehicle.getId() || turretLockedSeat != seat.index()) {
+                targetYaw = turretWorldYaw;
+                targetPitch = turretPitch;
+                turretLockedVehicleId = vehicle.getId();
+                turretLockedSeat = seat.index();
+            } else {
+                var turretInfo = vehicle.vehicleData().defaults().turret();
+                float yawRate = Math.max(0.5F, turretInfo.traverseRate());
+                float pitchRate = Math.max(0.5F, turretInfo.elevationRate());
+                float spinUp = vehicle.turretSpinUpTicks();
+                float maxLeadYaw = yawRate * spinUp * 0.5F + yawRate;
+                float maxLeadPitch = pitchRate * spinUp * 0.5F + pitchRate;
+                float yawLead = Mth.clamp(Mth.wrapDegrees(targetYaw - turretWorldYaw), -maxLeadYaw, maxLeadYaw);
+                targetYaw = turretWorldYaw + yawLead;
+                float pitchLead = Mth.clamp(targetPitch - turretPitch, -maxLeadPitch, maxLeadPitch);
+                targetPitch = Mth.clamp(turretPitch + pitchLead, seat.minPitch(), seat.maxPitch());
+            }
+        } else {
+            turretLockedVehicleId = -1;
+            turretLockedSeat = -1;
+        }
         float previousYaw = targetYaw;
         float previousPitch = targetPitch;
         if (isViewLockedToAircraft(player, vehicle, seat)) {

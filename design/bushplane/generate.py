@@ -32,7 +32,7 @@ VEHICLE_JSON = ROOT / f"src/main/resources/data/jeg/vehicles/{ID}.json"
 MATERIALS = {
     "yellow": (226, 186, 46, 255), "yellow_dark": (196, 158, 34, 255), "black": (32, 32, 32, 255),
     "white": (226, 226, 220, 255), "steel": (120, 122, 124, 255), "rubber": (30, 30, 30, 255),
-    "glass": (120, 160, 178, 140), "interior": (70, 70, 66, 255), "prop": (44, 44, 44, 255),
+    "glass": (0, 0, 0, 0), "interior": (70, 70, 66, 255), "prop": (44, 44, 44, 255),
     "prop_tip": (232, 196, 40, 255), "lamp_red": (230, 40, 34, 255), "lamp_green": (40, 220, 80, 255),
     "lamp_white": (240, 240, 230, 255), "hub": (180, 182, 184, 255), "seat": (52, 48, 42, 255),
 }
@@ -309,7 +309,7 @@ def paint_tile(name, rgba, rng):
             n = 0 if name.startswith("lamp") or name in ("glass", "prop_tip") else rng.choice((-3, -1, 0, 0, 1, 3))
             c = [max(0, min(255, v + n)) for v in rgba[:3]]
             px[xx, yy] = (*c, rgba[3])
-    if name == "glass":
+    if name == "glass" and rgba[3] > 0:
         for yy in range(TILE):
             for xx in range(TILE):
                 if 5 <= xx + yy // 2 <= 7:

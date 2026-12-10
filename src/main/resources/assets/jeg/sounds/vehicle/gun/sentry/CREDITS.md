@@ -1,5 +1,9 @@
 # Sentry gun report
 
+`vehicle.gun.sentry.{fire,fire_distant,fire_interior}` in `sounds.json` currently routes to the CH-47 side-gun report
+assets (`vehicle/gun/door_gun/{fire,fire_distant,fire_interior}.ogg`; see `../door_gun/CREDITS.md`).
+
+Archived Negev/M2 HB sentry files in this directory:
 From "IWI Negev NG-7" by areniporgen, https://freesound.org/people/areniporgen/sounds/725798/ (CC0 1.0), a 7.62x51
 machine gun in full auto recorded close outdoors: the burst's last round with its ring-out
 (`design/sentry/prepare_audio.py`).

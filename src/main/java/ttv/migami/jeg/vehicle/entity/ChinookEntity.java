@@ -78,8 +78,10 @@ public final class ChinookEntity extends VehicleEntity implements CabinVehicle {
             net.minecraft.network.syncher.SynchedEntityData.defineId(ChinookEntity.class, net.minecraft.network.syncher.EntityDataSerializers.FLOAT);
     static final net.minecraft.network.syncher.EntityDataAccessor<org.joml.Vector3fc> SLING_OFFSET =
             net.minecraft.network.syncher.SynchedEntityData.defineId(ChinookEntity.class, net.minecraft.network.syncher.EntityDataSerializers.VECTOR3);
-    static final net.minecraft.network.syncher.EntityDataAccessor<org.joml.Vector3fc> SLING_VELOCITY =
+    static final net.minecraft.network.syncher.EntityDataAccessor<org.joml.Vector3fc> SLING_PULL =
             net.minecraft.network.syncher.SynchedEntityData.defineId(ChinookEntity.class, net.minecraft.network.syncher.EntityDataSerializers.VECTOR3);
+    static final net.minecraft.network.syncher.EntityDataAccessor<Float> SLING_SUPPORTED_MASS =
+            net.minecraft.network.syncher.SynchedEntityData.defineId(ChinookEntity.class, net.minecraft.network.syncher.EntityDataSerializers.FLOAT);
     /** The vehicle the hanging hook would take now (ChinookSling#candidate), or -1: the pilot's HUD says it is in reach. */
     static final net.minecraft.network.syncher.EntityDataAccessor<Integer> SLING_CANDIDATE =
             net.minecraft.network.syncher.SynchedEntityData.defineId(ChinookEntity.class, net.minecraft.network.syncher.EntityDataSerializers.INT);
@@ -204,7 +206,8 @@ public final class ChinookEntity extends VehicleEntity implements CabinVehicle {
         builder.define(SLING_LOAD, -1);
         builder.define(SLING_LENGTH, 0.0F);
         builder.define(SLING_OFFSET, new org.joml.Vector3f());
-        builder.define(SLING_VELOCITY, new org.joml.Vector3f());
+        builder.define(SLING_PULL, new org.joml.Vector3f());
+        builder.define(SLING_SUPPORTED_MASS, 0.0F);
         builder.define(SLING_CANDIDATE, -1);
         builder.define(CABIN_CREW, false);
     }
@@ -843,7 +846,12 @@ public final class ChinookEntity extends VehicleEntity implements CabinVehicle {
             // The door's lower half folded out at the sill (Ch47Renderer): a step to land on, level with the floor.
             shell.add(new AABB(-HALF_OUT - DOOR_STEP_OUT, FLOOR_Y - 0.1D, DOOR_Z0, -HALF_OUT, FLOOR_Y, DOOR_Z1));
         }
-        // The ramp, as a run of thin steps along its length at its present angle (walked up when it is down).
+        this.addRampShell(shell);
+        return shell;
+    }
+
+    /** The ramp, as a run of thin steps along its length at its present angle (walked up when it is down). */
+    private void addRampShell(List<AABB> shell) {
         double angle = Math.toRadians(this.rampAngle(1.0F));
         double cos = Math.cos(angle), sin = Math.sin(angle);
         int steps = 8;
@@ -859,7 +867,34 @@ public final class ChinookEntity extends VehicleEntity implements CabinVehicle {
             shell.add(new AABB(-HALF_IN, FLOOR_Y + RAMP_LENGTH * sin - 0.2D, HINGE_Z - RAMP_LENGTH * cos - 0.15D, HALF_IN, ROOF_Y,
                     HINGE_Z - RAMP_LENGTH * cos + 0.05D));
         }
-        return shell;
+    }
+
+    /**
+     * On foot outside, the hull's fitted boxes with the ramp where it stands now (the cabin's own ramp steps, so a lowered
+     * ramp is walked up from the ground and a moving one sweeps people) instead of the closed ramp's box, and the crew
+     * door's folded-out step while it is open.
+     */
+    @Override
+    protected List<ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Box> onFootHullBoxes() {
+        List<ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Box> out = new ArrayList<>();
+        boolean doorOpen = this.doorOpen(1.0F) > 0.5F;
+        for (ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Box box : this.vehicleData().defaults().obb().boxes()) {
+            if (isRampBox(box) || doorOpen && isDoorBox(box)) {
+                continue;
+            }
+            out.add(box);
+        }
+        List<AABB> pieces = new ArrayList<>();
+        this.addRampShell(pieces);
+        if (this.crewDoorOpen()) {
+            pieces.add(new AABB(-HALF_OUT - DOOR_STEP_OUT, FLOOR_Y - 0.1D, DOOR_Z0, -HALF_OUT, FLOOR_Y, DOOR_Z1));
+        }
+        for (AABB piece : pieces) {
+            Vec3 c = piece.getCenter();
+            out.add(new ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Box(ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Part.BODY,
+                    c.x, c.y, c.z, piece.getXsize() * 0.5D, piece.getYsize() * 0.5D, piece.getZsize() * 0.5D));
+        }
+        return out;
     }
 
     @Override

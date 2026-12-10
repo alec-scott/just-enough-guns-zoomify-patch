@@ -64,11 +64,26 @@ public final class AircraftLights {
     }
 
     /**
+     * A flat emissive lens fitted to the hull at a lamp's position: half-width {@code hx}, half-height {@code hy} (px),
+     * {@code dz} (px) proud of the face along Z (-Z for front, +Z for rear), and {@code pitchDeg} tilt about X for sloped
+     * faces (positive tilts the top toward -Z).
+     */
+    public record Lens(float hx, float hy, float dz, float pitchDeg) {
+        public Lens(float hx, float hy, float dz) {
+            this(hx, hy, dz, 0.0F);
+        }
+    }
+
+    /**
      * One light. {@code size} is the glow's width in blocks; it casts {@code spill} of its colour onto the airframe within
      * {@code spillRadius} blocks. {@code phase} offsets a flashing light within its cycle.
      */
     public record PointLight(Kind kind, float x, float y, float z, int colour, float size, float spillRadius,
-                             float spill, float phase) {
+                             float spill, float phase, @org.jetbrains.annotations.Nullable Lens lens) {
+        public PointLight(Kind kind, float x, float y, float z, int colour, float size, float spillRadius,
+                          float spill, float phase) {
+            this(kind, x, y, z, colour, size, spillRadius, spill, phase, null);
+        }
     }
 
     /**
@@ -155,7 +170,9 @@ public final class AircraftLights {
             new PointLight(Kind.POSITION, 8.65F, 44.9F, 20.4F, SEARCH_WHITE, .14F, .9F, .12F, 0),
             new PointLight(Kind.POSITION, -9.3F, 25.5F, 29F, RED, .1F, .7F, .1F, 0),
             new PointLight(Kind.POSITION, 9.3F, 25.5F, 29F, RED, .1F, .7F, .1F, 0),
-            new PointLight(Kind.BEACON, 7.8F, 49.3F, 14.8F, 0xFFAC35, .45F, 1.3F, .3F, 0)
+            // The dome is the geo's "beacon" bone at file X +7.8; render space negates X, so -7.8 (at +7.8 the flash and its
+            // lit-dome mask sat on the empty other side of the roof, the player's report, 2026-12-08).
+            new PointLight(Kind.BEACON, -7.8F, 49.3F, 14.8F, 0xFFAC35, .45F, 1.3F, .3F, 0)
     // A pair of headlamps: no lens glare of its own between them (a white ball floating mid-grille, the user's report,
     // 2026-11-19), as every other road vehicle's.
     ), new Searchlight(0, 26.4F, -35.6F, 16, 26, 30, SEARCH_WHITE, false, false), List.of(), null, true);
@@ -235,15 +252,20 @@ public final class AircraftLights {
             new PointLight(Kind.BRAKE, -23.4F, 22.1F, 44.1F, RED, .14F, 1.0F, .2F, 0),
             new PointLight(Kind.BRAKE, 23.4F, 22.1F, 44.1F, RED, .14F, 1.0F, .2F, 0)
     ), new Searchlight(0, 20.2F, -65.1F, 8, 24, 32, SEARCH_WHITE, false, false), List.of(), null, false);
-    /** The YX-100: SBW's amber marker lamps at the front corners of the hull and the lamps at the rear plate's corners. */
+    /**
+     * The YX-100: recessed headlamps and outer amber corner markers on the sloped front bevel (hull_fittings[0]/hull_lower,
+     * 20 deg), plus the outer red tail/brake lamps and inner reversing lamps on the rear corner housings (hull_fittings[12/13]).
+     */
     private static final LightSet YX100 = new LightSet(List.of(
-            new PointLight(Kind.POSITION, -25.9F, 16.2F, -58.8F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
-            new PointLight(Kind.POSITION, 25.9F, 16.2F, -58.8F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
-            new PointLight(Kind.BRAKE, -27.0F, 18.0F, 52.0F, RED, .14F, 1.0F, .2F, 0),
-            new PointLight(Kind.BRAKE, 27.0F, 18.0F, 52.0F, RED, .14F, 1.0F, .2F, 0),
-            new PointLight(Kind.REVERSE, -22.2F, 18.0F, 51.9F, WHITE, .14F, 1.2F, .2F, 0),
-            new PointLight(Kind.REVERSE, 22.2F, 18.0F, 51.9F, WHITE, .14F, 1.2F, .2F, 0)
-    ), new Searchlight(0, 16.2F, -59.0F, 8, 24, 32, SEARCH_WHITE, false, false), List.of(), null, false);
+            new PointLight(Kind.POSITION, -14.84F, 15.50F, -58.52F, SEARCH_WHITE, .22F, 1.2F, .18F, 0, new Lens(1.0F, 0.92F, -0.15F, 20.0F)),
+            new PointLight(Kind.POSITION, 14.84F, 15.50F, -58.52F, SEARCH_WHITE, .22F, 1.2F, .18F, 0, new Lens(1.0F, 0.92F, -0.15F, 20.0F)),
+            new PointLight(Kind.POSITION, -25.87F, 15.50F, -58.52F, 0xFFAC35, .10F, .6F, .08F, 0, new Lens(0.35F, 0.92F, -0.15F, 20.0F)),
+            new PointLight(Kind.POSITION, 25.87F, 15.50F, -58.52F, 0xFFAC35, .10F, .6F, .08F, 0, new Lens(0.35F, 0.92F, -0.15F, 20.0F)),
+            new PointLight(Kind.BRAKE, -25.53F, 18.02F, 51.62F, RED, .18F, 1.1F, .26F, 0, new Lens(1.24F, 0.62F, 0.15F)),
+            new PointLight(Kind.BRAKE, 25.53F, 18.02F, 51.62F, RED, .18F, 1.1F, .26F, 0, new Lens(1.24F, 0.62F, 0.15F)),
+            new PointLight(Kind.REVERSE, -23.04F, 18.02F, 51.62F, WHITE, .16F, 1.2F, .24F, 0, new Lens(0.62F, 0.62F, 0.15F)),
+            new PointLight(Kind.REVERSE, 23.04F, 18.02F, 51.62F, WHITE, .16F, 1.2F, .24F, 0, new Lens(0.62F, 0.62F, 0.15F))
+    ), new Searchlight(0, 15.5F, -58.8F, 8, 24, 34, SEARCH_WHITE, false, false), List.of(), null, false);
     /**
      * The speedboat's navigation lights (design/speedboat): red to port and green to starboard at the cabin's front
      * corners, white on the masthead and at the stern, and the searchlight on the cabin roof.
@@ -279,31 +301,33 @@ public final class AircraftLights {
 
     /**
      * The LAV-25 and the LAV-AD, one hull (design/lav25): the two round headlamps at the upper glacis corners with their
-     * beam, the hooded blackout drive lamp below the driver's (left) one, the tail and brake lamps on the rear plate
-     * either side of the twin doors, and a reversing lamp in each (positions: model px of design/lav25/rig.json).
+     * beam, the hooded blackout drive lamp below the driver's (left) one, and the rear corner composite lamp pods
+     * (rear_door_left[5] / rear_door_right[4], centre ±15.18, 24.38, outer face Z 47.28) with red tail/brake and white
+     * reversing lenses clear of the rear door latches.
      */
     private static final LightSet LAV_8X8 = new LightSet(List.of(
             new PointLight(Kind.POSITION, -14.1F, 24.2F, -48.0F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
             new PointLight(Kind.POSITION, 14.1F, 24.2F, -48.0F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
             new PointLight(Kind.POSITION, -8.5F, 19.8F, -49.6F, SEARCH_WHITE, .07F, .5F, .05F, 0),
-            new PointLight(Kind.BRAKE, -18.6F, 25.0F, 46.6F, RED, .13F, 1.0F, .2F, 0),
-            new PointLight(Kind.BRAKE, 18.6F, 25.0F, 46.6F, RED, .13F, 1.0F, .2F, 0),
-            new PointLight(Kind.REVERSE, -12.0F, 22.0F, 47.95F, WHITE, .14F, 1.2F, .2F, 0),
-            new PointLight(Kind.REVERSE, 12.0F, 22.0F, 47.95F, WHITE, .14F, 1.2F, .2F, 0)
+            new PointLight(Kind.BRAKE, -15.35F, 24.65F, 47.25F, RED, .14F, .85F, .18F, 0, new Lens(0.62F, 0.55F, 0.14F)),
+            new PointLight(Kind.BRAKE, 15.35F, 24.65F, 47.25F, RED, .14F, .85F, .18F, 0, new Lens(0.62F, 0.55F, 0.14F)),
+            new PointLight(Kind.REVERSE, -14.85F, 23.95F, 47.25F, WHITE, .12F, .85F, .16F, 0, new Lens(0.45F, 0.42F, 0.14F)),
+            new PointLight(Kind.REVERSE, 14.85F, 23.95F, 47.25F, WHITE, .12F, .85F, .16F, 0, new Lens(0.45F, 0.42F, 0.14F))
     ), new Searchlight(0, 24.2F, -48.5F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
 
     /**
-     * The 4x4 pickup and its technicals (design/pickup): the two square headlamps either side of the grille with their
-     * beam, the tall tail lamps at the bed's rear corners (brightening as it brakes), and a reversing lamp in each.
+     * The 4x4 pickup and its technicals (design/pickup): the two square headlamps either side of the grille (front_end[0],
+     * Z = -47.57) with their beam, and the tall rear corner clusters (bed_side_left/right[1], Z = 33.93) with lower red
+     * tail/brake lenses and middle white reversing strips.
      */
     private static final LightSet PICKUP = new LightSet(List.of(
-            new PointLight(Kind.POSITION, -12.2F, 11.2F, -48.6F, SEARCH_WHITE, .14F, 1.0F, .14F, 0),
-            new PointLight(Kind.POSITION, 12.2F, 11.2F, -48.6F, SEARCH_WHITE, .14F, 1.0F, .14F, 0),
-            new PointLight(Kind.BRAKE, -13.2F, 15.2F, 34.0F, RED, .12F, 1.0F, .2F, 0),
-            new PointLight(Kind.BRAKE, 13.2F, 15.2F, 34.0F, RED, .12F, 1.0F, .2F, 0),
-            new PointLight(Kind.REVERSE, -13.2F, 10.4F, 34.0F, WHITE, .14F, 1.2F, .2F, 0),
-            new PointLight(Kind.REVERSE, 13.2F, 10.4F, 34.0F, WHITE, .14F, 1.2F, .2F, 0)
-    ), new Searchlight(0, 11.2F, -48.7F, 8, 24, 30, SEARCH_WHITE, false, false), List.of(), null, false);
+            new PointLight(Kind.POSITION, -12.57F, 12.60F, -47.57F, SEARCH_WHITE, .20F, 1.1F, .18F, 0, new Lens(1.60F, 1.65F, -0.15F)),
+            new PointLight(Kind.POSITION, 12.57F, 12.60F, -47.57F, SEARCH_WHITE, .20F, 1.1F, .18F, 0, new Lens(1.60F, 1.65F, -0.15F)),
+            new PointLight(Kind.BRAKE, -13.21F, 11.61F, 33.93F, RED, .18F, 1.1F, .28F, 0, new Lens(1.20F, 1.85F, 0.15F)),
+            new PointLight(Kind.BRAKE, 13.21F, 11.61F, 33.93F, RED, .18F, 1.1F, .28F, 0, new Lens(1.20F, 1.85F, 0.15F)),
+            new PointLight(Kind.REVERSE, -13.21F, 14.28F, 33.93F, WHITE, .16F, 1.2F, .26F, 0, new Lens(1.20F, 0.72F, 0.15F)),
+            new PointLight(Kind.REVERSE, 13.21F, 14.28F, 33.93F, WHITE, .16F, 1.2F, .26F, 0, new Lens(1.20F, 0.72F, 0.15F))
+    ), new Searchlight(0, 12.6F, -47.8F, 8, 24, 32, SEARCH_WHITE, false, false), List.of(), null, false);
 
     private static final LightSet A10 = new LightSet(List.of(
             new PointLight(Kind.POSITION, -142.7F, 39.5F, -8.0F, RED, 0.5F, 1.8F, 0.55F, 0.0F),
@@ -356,7 +380,7 @@ public final class AircraftLights {
      * The CH-47 (design/chinook/generate.py, render space = the authored model grown: +X its right, nose to -Z). Outside:
      * red and green position lights on the sponsons, the white tail light, red anti-collision beacons on the aft pylon
      * and the belly, night formation strips along the fuselage and both pylons, the landing lights under the nose (the
-     * beam, at night) and the cockpit's instrument glow. Inside: the three dome lights at night, and the jump lights
+     * beam, at night) and the cockpit's instrument glow. Inside: the one dome light, and the jump lights
      * over the ramp, red flashing while it travels and green while it stands open (the user, 2026-11-21: "add
      * appropriate lighting inside and outside of the heli"). The lenses are dark glass in the texture; these light them.
      */
@@ -367,16 +391,26 @@ public final class AircraftLights {
     private static final LightSet CH47 = new LightSet(List.of(
             new PointLight(Kind.POSITION, -36.2F, 22.5F, -54.0F, RED, 0.4F, 1.4F, 0.45F, 0.0F),
             new PointLight(Kind.POSITION, 36.2F, 22.5F, -54.0F, GREEN, 0.4F, 1.4F, 0.45F, 0.0F),
-            new PointLight(Kind.POSITION, 0.0F, 89.0F, 115.9F, WHITE, 0.34F, 1.1F, 0.35F, 0.0F),
+            // The white tail light: its 2 x 2 px lens on the aft pylon's rear face (geo z 115.4..115.7) is lit flat; as a
+            // point glow alone it read as a tiny spot on a dark fixture (the user's report, 2026-12-09).
+            new PointLight(Kind.POSITION, 0.0F, 89.0F, 115.7F, WHITE, 0.34F, 1.1F, 0.35F, 0.0F, new Lens(1.0F, 1.0F, 0.1F)),
             new PointLight(Kind.BEACON, 0.0F, 105.4F, 99.5F, RED, 0.85F, 2.2F, 0.7F, 0.0F),
             new PointLight(Kind.BEACON, 0.0F, 8.2F, 21.5F, RED, 0.8F, 2.0F, 0.6F, 0.5F),
             new PointLight(Kind.COCKPIT, 0.0F, 33.0F, -112.0F, 0x78FF96, 0.0F, 1.2F, 0.24F, 0.0F),
             // One dome lamp, in the middle of the cabin, lighting it as a torch would (interiorLamp). Three of them each
             // threw a hard-edged pool round a bright dot (the user, 2026-12-03: "a singular source ... spread outwards
-            // like a torch"); the other two lenses stay dark.
-            new PointLight(Kind.CABIN, 0.0F, 62.5F, CH47_LAMP_Z, CABIN_WHITE, 0.16F, 0.0F, 0.0F, 0.0F),
-            new PointLight(Kind.JUMP_RED, -9.6F, 62.0F, 64.8F, RED, 0.24F, 2.2F, 0.32F, 0.0F),
-            new PointLight(Kind.JUMP_GREEN, 9.6F, 62.0F, 64.8F, GREEN, 0.24F, 2.2F, 0.3F, 0.0F)
+            // like a torch"); the two unlit fixtures were then taken out of the model (2026-12-09: "Remove the other
+            // lights in the cabin if there is only going to be 1 light source"). Its lens, the underside of the fixture
+            // (geo y 62.8), is lit flat: no glow ball under it.
+            new PointLight(Kind.CABIN, 0.0F, 62.75F, CH47_LAMP_Z, CABIN_WHITE, 0.16F, 0.0F, 0.0F, 0.0F,
+                    new Lens(1.4F, 1.4F, 0.0F, 90.0F)),
+            // The jump lights' boxes over the ramp (geo x ±8.4..10.8, y 61..63, face toward the cabin at z 65): their
+            // faces are lit flat (the user's report, 2026-12-09: they showed floating spheres), and they throw no
+            // wash on the cabin (their red and green side-wall reflections were removed the same day).
+            new PointLight(Kind.JUMP_RED, -9.6F, 62.0F, 64.8F, RED, 0.24F, 3.2F, 0.4F, 0.0F,
+                    new Lens(1.15F, 0.95F, -0.05F)),
+            new PointLight(Kind.JUMP_GREEN, 9.6F, 62.0F, 64.8F, GREEN, 0.24F, 3.2F, 0.36F, 0.0F,
+                    new Lens(1.15F, 0.95F, -0.05F))
     // The two landing lights: one beam between them and no lens glare of its own (a pair, as the road vehicles' headlamps).
     ), new Searchlight(0.0F, 8.6F, -102.0F, 16.0F, 14.0F, 70.0F, SEARCH_WHITE, false, false), List.of(
             new Strip(-27.12F, 45.0F, -60.0F, -20.0F, 1.0F, FORMATION_GREEN, true),
@@ -623,7 +657,7 @@ public final class AircraftLights {
         } else if (light.kind() == Kind.BRAKE) {
             // Only real braking brightens the tail lamps: backing up leaves them at their tail level so the reversing lamp
             // is the brightest thing at the back (it drowned in the red brake glow beside it).
-            return vehicle.clientBraking() ? 1.0F : 0.28F;
+            return vehicle.driverBraking() || (vehicle.clientBraking() && !vehicle.clientReversing()) ? 1.0F : 0.28F;
         } else if (light.kind() == Kind.REVERSE) {
             return vehicle.clientReversing() ? 1.0F : 0.0F;
         }

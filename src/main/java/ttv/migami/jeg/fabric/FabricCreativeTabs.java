@@ -16,6 +16,10 @@ public final class FabricCreativeTabs {
                 }
             });
             ModItems.AMMO.values().forEach(holder -> entries.accept(holder.get()));
+            entries.accept(ModItems.SHELL_5IN_HE.get());
+            entries.accept(ModItems.SHELL_5IN_AP.get());
+            entries.accept(ModItems.SHELL_5IN_CM.get());
+            entries.accept(ModItems.SHELL_5IN_GS.get());
             entries.accept(ModItems.PISTOL_MAGAZINE.get());
             entries.accept(ModItems.SMG_MAGAZINE.get());
             entries.accept(ModItems.SMG_EXTENDED_MAGAZINE.get());

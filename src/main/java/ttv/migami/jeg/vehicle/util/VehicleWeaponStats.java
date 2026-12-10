@@ -23,6 +23,8 @@ public final class VehicleWeaponStats {
     /** The GAU-8's reload: the ammunition drum opened, then refilled, the feed seated and the bolt home. */
     private static final Identifier A10_GUN_RELOAD_START = Reference.id("vehicle.a10.gun_reload_start");
     private static final Identifier A10_GUN_RELOAD_END = Reference.id("vehicle.a10.gun_reload_end");
+    private static final Identifier M240_RELOAD_START = Reference.id("item.combat_rifle.reload_magazine_out");
+    private static final Identifier M240_RELOAD_END = Reference.id("item.combat_rifle.reload_magazine_in");
     private static final Identifier ROCKET_RELOAD_LOAD = Reference.id("item.rocket_launcher.rocket_in");
     private static final Identifier ROCKET_RELOAD_END = Reference.id("item.rocket_launcher.lid_close");
     private static final Identifier LAV150_CANNON_FIRE = Reference.id("vehicle.lav150.cannon_fire");
@@ -136,9 +138,9 @@ public final class VehicleWeaponStats {
                         BMP2_CANNON_FIRE,
                         null,
                         BMP2_CANNON_FIRE,
+                        A10_GUN_RELOAD_START,
                         null,
-                        null,
-                        null,
+                        A10_GUN_RELOAD_END,
                         null,
                         null,
                         0.14F,
@@ -178,9 +180,15 @@ public final class VehicleWeaponStats {
                         1.5F
                 )
         );
-        // The LAV-25's coaxial M240: the coax's numbers with its own report (a real M240's).
-        stats.put(Reference.id("vehicle_m240_machine_gun"), withId(stats.get(Reference.id("vehicle_coax_machine_gun")),
-                Reference.id("vehicle_m240_machine_gun"), 9.5F, 0x66FF00));
+        // The LAV-25's coaxial M240: the coax's numbers with its own report and audible magazine reload cues.
+        GunStats coax = stats.get(Reference.id("vehicle_coax_machine_gun"));
+        stats.put(Reference.id("vehicle_m240_machine_gun"), new GunStats(
+                Reference.id("vehicle_m240_machine_gun"), coax.ammoItem(), coax.reloadType(), coax.magazineSize(),
+                coax.reloadTime(), coax.additionalReloadTime(), coax.fireDelay(), 9.5F, coax.projectileSpeed(),
+                coax.projectileLife(), coax.gravity(), coax.flameTrail(), coax.spread(), coax.projectileAmount(),
+                coax.fireSound(), coax.silencedFireSound(), coax.enchantedFireSound(),
+                M240_RELOAD_START, null, M240_RELOAD_END, null, null,
+                coax.projectileSize(), 0x66FF00, coax.trailLengthMultiplier()));
         // The A-10's GAU-8: fed from rifle ammo like the helicopter guns, but every 30 mm round bursts on impact. Spread is
         // the cone (degrees) the rounds scatter over, so a burst covers an area rather than one point.
         stats.put(
@@ -574,7 +582,7 @@ public final class VehicleWeaponStats {
         // The speedboat's bow 12.7 mm (an M2 on a pintle, design/speedboat/BRIEF.md): as the PLZ-05's roof gun.
         stats.put(Reference.id("vehicle_speedboat_hmg"), new GunStats(Reference.id("vehicle_speedboat_hmg"), RIFLE_AMMO, "jeg:magazine",
                 100, 125, 0, 2, 14.0F, 30.0F, 60, false, false, 0.6F, 1, MACHINE_GUN_FIRE, null, MACHINE_GUN_FIRE,
-                null, null, null, null, null, GunStats.STANDARD_BULLET_PROJECTILE_SIZE, 0xFFAA33, 1.5F));
+                A10_GUN_RELOAD_START, null, A10_GUN_RELOAD_END, null, null, GunStats.STANDARD_BULLET_PROJECTILE_SIZE, 0xFFAA33, 1.5F));
         // The Type-63's 107 mm rockets (design/type63/BRIEF.md): fired as ShellEntity rockets (Type63Entity), twelve in a
         // ripple 14 ticks apart (all twelve in about 8 s, the real rate), then 30 s for the crew to reload the tubes
         // from the crate in 8 s (stat 250 * 0.64; 30 s until the user's review, 2026-11-18: far too slow to play).

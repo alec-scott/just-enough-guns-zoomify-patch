@@ -41,7 +41,7 @@ VARIANTS = {
     "pickup_rocket": "sodayo_pick_up_rocket",
     "pickup_tow": "sodayo_pick_up_tow",
 }
-ELEVATION = {"pickup_hmg": (-30.0, 60.0), "pickup_rocket": (10.0, 60.0), "pickup_tow": (-20.0, 20.0)}
+ELEVATION = {"pickup_hmg": (-30.0, 60.0), "pickup_rocket": (7.0, 60.0), "pickup_tow": (-20.0, 20.0)}
 TUBES = 12
 
 DROPPED = {"senpai", "body_dogTag_9x9", "flare"}

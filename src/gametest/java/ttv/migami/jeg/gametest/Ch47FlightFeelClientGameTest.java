@@ -13,7 +13,7 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  * The CH-47 flies like the Mi-28, the bigger of the other helicopters, but slower (the user, 2026-11-21: "the helicopter
  * movement and feeling should feel closer to the bigger heli (but slower)"). Both are flown the same way from a hover: W
  * held for twelve seconds. The Chinook's top speed is 75-90% of the Mi-28's, and it takes no more than 1.4 times as long
- * to reach 90% of its own top speed, where it used to answer its controls at 60% of the Mi-28's rates.
+ * to reach 90% of its own top speed. Early forward and lateral response are checked separately.
  */
 public class Ch47FlightFeelClientGameTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("jeg-gametest");
@@ -47,6 +47,9 @@ public class Ch47FlightFeelClientGameTest implements FabricClientGameTest {
             }
             if (timeShare > 1.4D) {
                 failures.append("the CH-47 should reach its speed nearly as briskly as the Mi-28, it takes ").append(timeShare).append("x as long\n");
+            }
+            if (ch47[2] < 5.6D || ch47Side[1] < 1.45D) {
+                failures.append("CH-47 should reach 5.6 m/s forward and travel 1.45 m left in the first second of the respective inputs\n");
             }
             if (!failures.isEmpty()) {
                 throw new AssertionError("CH-47 flight feel:\n" + failures);
@@ -97,7 +100,7 @@ public class Ch47FlightFeelClientGameTest implements FabricClientGameTest {
         return new double[]{wrong, after};
     }
 
-    /** {top speed in m/s, ticks to reach 90% of it} flying {@code id} forward from a hover. */
+    /** Top speed, ticks to 90% of top speed, and speed after one second, flying forward from hover. */
     private double[] fly(ClientGameTestContext context, TestServerContext server, String id, double x) {
         server.runCommand("tp @p " + x + " -40 0.5 0 0");
         server.runCommand("summon jeg:" + id + " " + x + " -40 0.5");
@@ -105,6 +108,7 @@ public class Ch47FlightFeelClientGameTest implements FabricClientGameTest {
         server.runCommand("ride @p mount @e[type=jeg:" + id + ",limit=1,sort=nearest,x=" + x + ",y=-40,z=0.5]");
         context.waitFor(mc -> mc.player.getVehicle() instanceof VehicleEntity);
         context.waitTicks(60);
+        int correctionsBefore = context.computeOnClient(mc -> ((VehicleEntity) mc.player.getVehicle()).predictionCorrections());
         double[] speeds = new double[240];
         context.getInput().holdKey(options -> options.keyUp);
         for (int i = 0; i < speeds.length; i++) {
@@ -115,6 +119,9 @@ public class Ch47FlightFeelClientGameTest implements FabricClientGameTest {
             });
         }
         context.getInput().releaseKey(options -> options.keyUp);
+        int corrections = context.computeOnClient(mc -> ((VehicleEntity) mc.player.getVehicle()).predictionCorrections()) - correctionsBefore;
+        LOG.info("[ch47-flight-feel] {} forward speed at one second {} m/s, prediction corrections over 240 ticks {}",
+                id, speeds[19], corrections);
         double top = 0.0D;
         for (double s : speeds) top = Math.max(top, s);
         int reach = speeds.length;
@@ -128,6 +135,6 @@ public class Ch47FlightFeelClientGameTest implements FabricClientGameTest {
         context.waitTicks(20);
         server.runCommand("kill @e[type=jeg:" + id + "]");
         context.waitTicks(10);
-        return new double[]{top, reach};
+        return new double[]{top, reach, speeds[19]};
     }
 }

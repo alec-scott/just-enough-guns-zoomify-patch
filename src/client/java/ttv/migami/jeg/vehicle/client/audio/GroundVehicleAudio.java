@@ -221,7 +221,7 @@ public final class GroundVehicleAudio {
         group.lastMoved = moved;
         boolean driving = mc.player != null && vehicle.getControllingPassenger() == mc.player;
         float throttle;
-        if (!running) {
+        if (!running || vehicle.groundStartupHolding()) {
             throttle = 0.0F;
         } else if (driving) {
             boolean pressed = mc.options.keyUp.isDown() || mc.options.keyDown.isDown();
@@ -335,7 +335,7 @@ public final class GroundVehicleAudio {
      */
     private static void cabDoors(Minecraft mc, VehicleEntity vehicle) {
         for (int side : new int[]{1, -1}) {
-            int count = vehicle.cabOccupants(side);
+            int count = vehicle.cabDoorEvents(side);
             int[] state = DOORS.computeIfAbsent(vehicle.getId() * 4 + side + 1, id -> new int[]{count, Integer.MIN_VALUE});
             if (count != state[0]) {
                 // Already open (a second person within the hold): no second latch, the slam waits for the last.
@@ -474,12 +474,13 @@ public final class GroundVehicleAudio {
             float near = inside ? 1.0F : AircraftSoundRange.nearShare(distance);
             float far = inside ? 0.0F : AircraftSoundRange.distantShare(distance);
             float swing = throttle * Mth.HALF_PI;
+            boolean pickup = soundFamily(v.vehicleDataId().getPath()).equals("pickup");
             float target = switch (this.kind) {
                 case "engine_idle" -> cabView ? 0.0F : level(inside, 0.55F, loudness, distance) * Mth.cos(swing) * near;
                 case "engine_load" -> cabView ? 0.0F : level(inside, 0.65F, loudness, distance) * Mth.sin(swing) * near;
                 // In the cab: the real idle at rest, crossfading into the working engine as the hull pulls (the idle
                 // was the driving take slowed, so a hull at rest sounded on the move: the user's review, 2026-11-18).
-                case "engine_cab_idle" -> cabView ? 0.42F * Mth.cos(swing) : 0.0F;
+                case "engine_cab_idle" -> cabView ? (pickup ? 0.52F : 0.42F) * Mth.cos(swing) : 0.0F;
                 case "engine_cab" -> cabView ? (0.35F + 0.4F * throttle) * Mth.sin(swing) : 0.0F;
                 case "engine_distant" -> inside ? 0.0F : AircraftSoundRange.volume(distance, loudness) * far;
                 case "tracks" -> level(inside, cabView ? 0.18F : 0.3F, TRACK_LOUDNESS, distance) * s.track() * near;
@@ -500,12 +501,12 @@ public final class GroundVehicleAudio {
             // Winding up and down, the engine's pitch follows its power.
             float wind = 0.7F + 0.3F * s.power();
             if (geared) {
-                // Through the gears the note sweeps with the revs: idle to the governor is about an octave and a half
-                // in a real diesel, heard here over the loops' own pitch (each recorded mid-range) as 0.8 to 1.45.
+                // Keep the pickup family in a lower, torquey band (0.76..1.12) so its 5-speed box doesn't push
+                // mid-rev recordings into motorbike pitch; other geared hulls (LAV-25/LAV-AD) keep 0.8..1.45.
                 this.pitch = doppler * switch (this.kind) {
-                    case "engine_idle", "engine_cab_idle" -> wind * (0.94F + revs * 0.45F);
-                    case "engine_load", "engine_cab" -> wind * (0.8F + revs * 0.65F);
-                    case "engine_distant" -> wind * (0.85F + revs * 0.45F);
+                    case "engine_idle", "engine_cab_idle" -> wind * (pickup ? 0.92F + revs * 0.28F : 0.94F + revs * 0.45F);
+                    case "engine_load", "engine_cab" -> wind * (pickup ? 0.76F + revs * 0.36F : 0.8F + revs * 0.65F);
+                    case "engine_distant" -> wind * (pickup ? 0.82F + revs * 0.28F : 0.85F + revs * 0.45F);
                     case "tyres" -> 0.85F + s.track() * 0.3F;
                     case "hull" -> 0.8F + s.water() * 0.35F;
                     default -> 1.0F;

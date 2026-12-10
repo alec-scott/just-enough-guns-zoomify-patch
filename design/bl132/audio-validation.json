@@ -1,0 +1,94 @@
+{
+  "fire.ogg": {
+    "mk42": {
+      "seconds": 3.33,
+      "peak_db": 4.8,
+      "loudest_100ms_db": -3.1,
+      "sub60": 0.44,
+      "body_90_250": 0.28,
+      "centroid_hz": 209
+    },
+    "gain_db": -7.5,
+    "salvo_peak_db": -1.0,
+    "fire_1.ogg": {
+      "seconds": 3.74,
+      "peak_db": -8.1,
+      "loudest_100ms_db": -12.7,
+      "sub60": 0.27,
+      "body_90_250": 0.41,
+      "centroid_hz": 230
+    },
+    "fire_2.ogg": {
+      "seconds": 3.87,
+      "peak_db": -8.1,
+      "loudest_100ms_db": -13.1,
+      "sub60": 0.27,
+      "body_90_250": 0.4,
+      "centroid_hz": 233
+    },
+    "fire_3.ogg": {
+      "seconds": 3.62,
+      "peak_db": -7.6,
+      "loudest_100ms_db": -12.6,
+      "sub60": 0.26,
+      "body_90_250": 0.42,
+      "centroid_hz": 231
+    }
+  },
+  "fire_interior.ogg": {
+    "mk42": {
+      "seconds": 3.5,
+      "peak_db": -0.2,
+      "loudest_100ms_db": -10.3,
+      "sub60": 0.11,
+      "body_90_250": 0.4,
+      "centroid_hz": 361
+    },
+    "gain_db": -0.4,
+    "salvo_peak_db": -1.0,
+    "fire_interior_1.ogg": {
+      "seconds": 3.93,
+      "peak_db": -4.9,
+      "loudest_100ms_db": -10.8,
+      "sub60": 0.14,
+      "body_90_250": 0.41,
+      "centroid_hz": 306
+    },
+    "fire_interior_2.ogg": {
+      "seconds": 4.07,
+      "peak_db": -4.8,
+      "loudest_100ms_db": -11.0,
+      "sub60": 0.15,
+      "body_90_250": 0.39,
+      "centroid_hz": 309
+    },
+    "fire_interior_3.ogg": {
+      "seconds": 3.8,
+      "peak_db": -4.9,
+      "loudest_100ms_db": -10.8,
+      "sub60": 0.12,
+      "body_90_250": 0.43,
+      "centroid_hz": 312
+    }
+  },
+  "fire_distant.ogg": {
+    "mk42": {
+      "seconds": 8.25,
+      "peak_db": -9.5,
+      "loudest_100ms_db": -12.7,
+      "sub60": 0.78,
+      "body_90_250": 0.05,
+      "centroid_hz": 72
+    },
+    "gain_db": 2.0,
+    "salvo_peak_db": -1.0,
+    "fire_distant.ogg": {
+      "seconds": 9.28,
+      "peak_db": -1.0,
+      "loudest_100ms_db": -8.8,
+      "sub60": 0.64,
+      "body_90_250": 0.11,
+      "centroid_hz": 87
+    }
+  }
+}

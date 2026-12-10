@@ -61,6 +61,8 @@ public final class VehicleRadioAudio {
     /** Boost for a radio straight behind the listener (see {@link #rearCompensation}). */
     private static final double REAR_COMP_STEREO_DB = 3.4D;
     private static final double REAR_COMP_HRTF_DB = 2.0D;
+    /** Widest bearing a radio is panned to on a surround device: the front speakers' 30 degrees. */
+    private static final double SURROUND_FRONT_DEG = 30.0D;
 
     private static final Vec3[] ROOM_DIRS = {
             new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1),
@@ -304,6 +306,35 @@ public final class VehicleRadioAudio {
         }
         double fullDb = mc.options.directionalAudio().get() ? REAR_COMP_HRTF_DB : REAR_COMP_STEREO_DB;
         return (float) Math.pow(10.0D, fullDb * Math.pow(back, 1.5D) / 20.0D);
+    }
+
+    /**
+     * On a surround output without HRTF (quad to 7.1), moves a radio's apparent position into the front speakers' arc:
+     * same distance and height, bearing {@code 30 * sin(azimuth)} degrees to the same side. A player's headphone route
+     * fed 7.1 played the rear channels about 12 dB down (2026-12-03), so the radio faded whenever they turned away from
+     * it. The left/right balance follows the source's lateral offset as plain stereo panning does; only the front/back
+     * cue, which that route cannot carry, is dropped. Vanilla sounds keep their real positions.
+     * Players on real surround speakers turn it off with the client option {@code vehicleRadioSurroundFrontFold}.
+     */
+    static Vec3 foldIntoFront(Minecraft mc, Vec3 listenerPos, Vec3 speakerPos) {
+        if (!AudioOutputLayout.surround() || !Config.VEHICLE_RADIO_SURROUND_FRONT_FOLD.get()) {
+            return speakerPos;
+        }
+        var camera = mc.gameRenderer.getMainCamera();
+        Vec3 forward = Vec3.directionFromRotation(camera.xRot(), camera.yRot());
+        Vec3 up = Vec3.directionFromRotation(camera.xRot() - 90.0F, camera.yRot());
+        Vec3 right = forward.cross(up);
+        Vec3 to = speakerPos.subtract(listenerPos);
+        double lateral = to.dot(right);
+        double ahead = to.dot(forward);
+        double flat = Math.sqrt(lateral * lateral + ahead * ahead);
+        if (flat < 1.0E-4D) {
+            return speakerPos;
+        }
+        double bearing = Math.toRadians(SURROUND_FRONT_DEG) * (lateral / flat);
+        return listenerPos.add(forward.scale(flat * Math.cos(bearing)))
+                .add(right.scale(flat * Math.sin(bearing)))
+                .add(up.scale(to.dot(up)));
     }
 
     private static float chinookOpenFactor(ChinookEntity chinook) {
@@ -730,7 +761,11 @@ public final class VehicleRadioAudio {
             }
 
             if (!this.relative) {
-                targetVol *= rearCompensation(mc, listenerPos, new Vec3(this.x, this.y, this.z));
+                Vec3 heard = foldIntoFront(mc, listenerPos, new Vec3(this.x, this.y, this.z));
+                this.x = heard.x;
+                this.y = heard.y;
+                this.z = heard.z;
+                targetVol *= rearCompensation(mc, listenerPos, heard);
             }
 
             this.active.smoothedOcclusion = Mth.lerp(0.28F, this.active.smoothedOcclusion, this.active.rawOcclusion);

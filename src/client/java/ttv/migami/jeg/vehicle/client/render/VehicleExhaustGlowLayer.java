@@ -8,7 +8,11 @@ import com.geckolib.util.RenderUtil;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -16,7 +20,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import ttv.migami.jeg.client.compat.ShaderPacks;
+import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
+import ttv.migami.jeg.vehicle.util.VehicleSoundHelper;
 
 /**
  * The heat inside a jet's exhausts. Soft discs of light fill each nozzle. They are added to what is behind them, so the
@@ -34,6 +41,32 @@ final class VehicleExhaustGlowLayer<T extends VehicleEntity> extends GeoRenderLa
      * the orange on the engine more permanent").
      */
     private static final Identifier GLOW_SOFT = Identifier.fromNamespaceAndPath("jeg", "textures/effect/light_glow_soft.png");
+    private static final Identifier BEFORE_SMOKE = Identifier.fromNamespaceAndPath("jeg", "exhaust_before_smoke");
+    private static final List<GlowDraw> PENDING_GLOW = new ArrayList<>();
+
+    static {
+        // Once solid geometry has filled depth, draw the glow before smoke puffs write translucent depth.
+        LevelRenderEvents.AFTER_SOLID_FEATURES.addPhaseOrdering(BEFORE_SMOKE, Event.DEFAULT_PHASE);
+        LevelRenderEvents.AFTER_SOLID_FEATURES.register(BEFORE_SMOKE, context -> {
+            if (PENDING_GLOW.isEmpty()) {
+                return;
+            }
+            try {
+                var buffers = context.bufferSource();
+                var type = RenderTypes.entityTranslucentEmissive(GLOW_SOFT);
+                var buffer = buffers.getBuffer(type);
+                for (var draw : PENDING_GLOW) {
+                    draw.geometry().render(draw.pose(), buffer);
+                }
+                buffers.endBatch(type);
+            } finally {
+                PENDING_GLOW.clear();
+            }
+        });
+        LevelRenderEvents.END_MAIN.register(context -> PENDING_GLOW.clear());
+    }
+
+    private record GlowDraw(PoseStack.Pose pose, SubmitNodeCollector.CustomGeometryRenderer geometry) {}
     /** The A-10's nozzles: the bone at each one's mouth (its pivot is on the engine's axis). */
     private static final String[] NOZZLES = {"houwaiyuan", "houwaiyuan2"};
     /**
@@ -48,6 +81,13 @@ final class VehicleExhaustGlowLayer<T extends VehicleEntity> extends GeoRenderLa
     private static final float CORE_RADIUS = 0.40F;
     private static final float AIRBORNE_MIN_HEAT = 0.6F;
     private static final float MOUTH_RADIUS = 0.68F;
+    /** The CH-47's two T55 exhaust outlets in the airframe bone's space (design/chinook/mesh.py, grown). */
+    private static final float[] CH47_NOZZLE_X = {32.6F / 16.0F, -32.6F / 16.0F};
+    private static final float CH47_NOZZLE_Y = 72.0F / 16.0F;
+    private static final float CH47_CORE_Z = 112.4F / 16.0F;
+    private static final float CH47_MOUTH_Z = 114.15F / 16.0F;
+    private static final float CH47_CORE_RADIUS = 0.26F;
+    private static final float CH47_MOUTH_RADIUS = 0.44F;
     /**
      * The exhaust shimmers: the glow's brightness wavers by up to this share, more the hotter it runs, a little out of
      * step between the two engines.
@@ -66,75 +106,126 @@ final class VehicleExhaustGlowLayer<T extends VehicleEntity> extends GeoRenderLa
 
     @Override
     public void submitRenderTask(RenderPassInfo<VehicleRenderState> passInfo, SubmitNodeCollector collector) {
-        VehicleEntity jet = passInfo.renderState().vehicle;
-        if (jet == null || !jet.isJet() || jet.isWrecked()) {
+        VehicleEntity vehicle = passInfo.renderState().vehicle;
+        if (vehicle == null || vehicle.isWrecked() || ShaderPacks.renderingShadowPass()) {
             return;
         }
-        float spool = Mth.clamp(jet.jetSpool(), 0.0F, 1.0F);
-        if (spool <= 0.01F) {
+        boolean chinook = vehicle instanceof ChinookEntity;
+        if (!vehicle.isJet() && !chinook) {
             return;
         }
-        float airspeed = (float) Mth.clamp(jet.getDeltaMovement().length() / jet.jetTopSpeed(), 0.0D, 1.0D);
-        float heat = Mth.clamp(0.75F * spool + 0.25F * airspeed, 0.0F, 1.0F);
+        float power = chinook
+                ? Mth.clamp(vehicle.propellerSpeed() / VehicleSoundHelper.HELICOPTER_OPERATING_ROTOR_SPEED, 0.0F, 1.0F)
+                : Mth.clamp(vehicle.jetSpool(), 0.0F, 1.0F);
+        if (power <= 0.01F) {
+            return;
+        }
+        float topSpeed = chinook ? 1.5F : (float) vehicle.jetTopSpeed();
+        float airspeed = (float) Mth.clamp(vehicle.getDeltaMovement().length() / topSpeed, 0.0D, 1.0D);
+        float heat = Mth.clamp(0.75F * power + 0.25F * airspeed, 0.0F, 1.0F);
         // In the air the engines run hot whatever the throttle: throttled back the glow eases off but stays a clear
         // orange (only on the ground at idle is it a dull ember).
-        if (!jet.onGround()) {
+        if (!vehicle.onGround()) {
             heat = Math.max(heat, AIRBORNE_MIN_HEAT);
         }
         // Lights up as the engines start, rather than snapping on.
-        float lit = jet.onGround() ? Mth.clamp(spool / 0.15F, 0.0F, 1.0F) : 1.0F;
-        float partialTick = Mth.clamp(passInfo.renderState().ageInTicks - jet.tickCount, 0.0F, 1.0F);
-        float time = jet.tickCount + partialTick;
+        float lit = vehicle.onGround() ? Mth.clamp(power / 0.15F, 0.0F, 1.0F) : 1.0F;
+        float partialTick = Mth.clamp(passInfo.renderState().ageInTicks - vehicle.tickCount, 0.0F, 1.0F);
+        float time = vehicle.tickCount + partialTick;
         PoseStack modelPose = new PoseStack();
         modelPose.last().set(passInfo.getModelRenderMatrixPose());
         float engineHeat = heat;
-        boolean shaders = ttv.migami.jeg.client.compat.ShaderPacks.inUse();
-        var glowType = shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW);
-        collector.order(2).submitCustomGeometry(modelPose, glowType, (pose, buffer) -> {
-            for (int side = 0; side < NOZZLES.length; side++) {
-                String name = NOZZLES[side];
-                float shimmer = 1.0F + SHIMMER * (0.35F + 0.65F * engineHeat)
-                        * (0.6F * Mth.sin(time * 0.9F + side * 2.1F) + 0.4F * Mth.sin(time * 2.7F + side * 0.7F));
-                GeoBone nozzle = passInfo.model().getBone(name).orElse(null);
-                if (nozzle == null || nozzle.parent() == null) {
-                    continue;
-                }
-                PoseStack glowPose = new PoseStack();
-                glowPose.last().set(pose);
-                passInfo.renderPosed(() -> {
-                    // Into the engine's frame (the nozzle's parent): the fans spin inside it, the glow does not.
-                    Deque<GeoBone> chain = new ArrayDeque<>();
-                    for (GeoBone bone = nozzle.parent(); bone != null; bone = bone.parent()) {
-                        chain.push(bone);
-                    }
-                    for (GeoBone bone : chain) {
-                        RenderUtil.prepMatrixForBone(glowPose, bone);
-                    }
-                    float x = nozzle.pivotX() / 16.0F;
-                    float y = nozzle.pivotY() / 16.0F;
-                    // Back from the nozzle's pivot, whichever way the baked model runs.
-                    float pivotZ = nozzle.pivotZ();
-                    float back = Math.signum(pivotZ) / 16.0F;
-                    Matrix4f matrix = glowPose.last().pose();
-                    // Only seen looking into the nozzle. Side on or from ahead the nacelle hides the discs, but a
-                    // shader pack blooms what is drawn behind it, so the glow shone through the engine as a halo
-                    // (the user's review, R10): it fades out as the view turns away from the nozzle's axis.
-                    Vector3f mouthAt = matrix.transformPosition(x, y, pivotZ / 16.0F + (MOUTH_Z - NOZZLE_PIVOT_Z) * back, new Vector3f());
-                    Vector3f rearward = matrix.transformDirection(0.0F, 0.0F, Math.signum(pivotZ), new Vector3f());
-                    float facing = mouthAt.lengthSquared() < 1.0E-6F || rearward.lengthSquared() < 1.0E-6F ? 1.0F
-                            : -mouthAt.normalize().dot(rearward.normalize());
-                    float view = Mth.clamp((facing - FACING_HIDDEN) / (FACING_SHOWN - FACING_HIDDEN), 0.0F, 1.0F);
-                    view = view * view * (3.0F - 2.0F * view);
-                    if (view <= 0.01F) {
-                        return;
-                    }
-                    int[] core = colour(engineHeat, view * lit * shimmer * (0.2F + 0.65F * engineHeat), 210, 60, 15, 255, 215, 140, !shaders);
-                    int[] mouth = colour(engineHeat, view * lit * shimmer * (0.35F + 0.65F * engineHeat), 160, 35, 8, 255, 130, 40, !shaders);
-                    disc(buffer, matrix, x, y, pivotZ / 16.0F + (CORE_Z - NOZZLE_PIVOT_Z) * back, CORE_RADIUS, core);
-                    disc(buffer, matrix, x, y, pivotZ / 16.0F + (MOUTH_Z - NOZZLE_PIVOT_Z) * back, MOUTH_RADIUS, mouth);
-                });
+        boolean shaders = ShaderPacks.inUse();
+        SubmitNodeCollector.CustomGeometryRenderer geometry = chinook
+                ? (pose, buffer) -> renderChinookGlow(passInfo, pose, buffer, engineHeat, lit, time, shaders)
+                : (pose, buffer) -> renderJetGlow(passInfo, pose, buffer, engineHeat, lit, time, shaders);
+        if (shaders) {
+            PENDING_GLOW.add(new GlowDraw(modelPose.last(), geometry));
+        } else {
+            collector.order(2).submitCustomGeometry(modelPose, RenderTypes.eyes(GLOW), geometry);
+        }
+    }
+
+    private static void renderJetGlow(RenderPassInfo<VehicleRenderState> passInfo, PoseStack.Pose pose, VertexConsumer buffer,
+                                      float engineHeat, float lit, float time, boolean shaders) {
+        for (int side = 0; side < NOZZLES.length; side++) {
+            String name = NOZZLES[side];
+            float shimmer = shimmer(engineHeat, time, side);
+            GeoBone nozzle = passInfo.model().getBone(name).orElse(null);
+            if (nozzle == null || nozzle.parent() == null) {
+                continue;
+            }
+            PoseStack glowPose = new PoseStack();
+            glowPose.last().set(pose);
+            passInfo.renderPosed(() -> {
+                // Into the engine's frame (the nozzle's parent): the fans spin inside it, the glow does not.
+                prepBoneChain(glowPose, nozzle.parent());
+                float x = nozzle.pivotX() / 16.0F;
+                float y = nozzle.pivotY() / 16.0F;
+                // Back from the nozzle's pivot, whichever way the baked model runs.
+                float pivotZ = nozzle.pivotZ();
+                float back = Math.signum(pivotZ) / 16.0F;
+                drawOutlet(buffer, glowPose.last().pose(), x, y,
+                        pivotZ / 16.0F + (CORE_Z - NOZZLE_PIVOT_Z) * back,
+                        pivotZ / 16.0F + (MOUTH_Z - NOZZLE_PIVOT_Z) * back,
+                        Math.signum(pivotZ), CORE_RADIUS, MOUTH_RADIUS, engineHeat, lit * shimmer, shaders);
+            });
+        }
+    }
+
+    private static void renderChinookGlow(RenderPassInfo<VehicleRenderState> passInfo, PoseStack.Pose pose, VertexConsumer buffer,
+                                          float engineHeat, float lit, float time, boolean shaders) {
+        GeoBone airframe = passInfo.model().getBone("airframe").orElse(null);
+        if (airframe == null) {
+            return;
+        }
+        PoseStack glowPose = new PoseStack();
+        glowPose.last().set(pose);
+        passInfo.renderPosed(() -> {
+            prepBoneChain(glowPose, airframe);
+            Matrix4f matrix = glowPose.last().pose();
+            for (int side = 0; side < CH47_NOZZLE_X.length; side++) {
+                float shimmer = shimmer(engineHeat, time, side);
+                drawOutlet(buffer, matrix, CH47_NOZZLE_X[side], CH47_NOZZLE_Y, CH47_CORE_Z, CH47_MOUTH_Z,
+                        1.0F, CH47_CORE_RADIUS, CH47_MOUTH_RADIUS, engineHeat, lit * shimmer, shaders);
             }
         });
+    }
+
+    private static float shimmer(float engineHeat, float time, int side) {
+        return 1.0F + SHIMMER * (0.35F + 0.65F * engineHeat)
+                * (0.6F * Mth.sin(time * 0.9F + side * 2.1F) + 0.4F * Mth.sin(time * 2.7F + side * 0.7F));
+    }
+
+    private static void prepBoneChain(PoseStack glowPose, GeoBone target) {
+        Deque<GeoBone> chain = new ArrayDeque<>();
+        for (GeoBone bone = target; bone != null; bone = bone.parent()) {
+            chain.push(bone);
+        }
+        for (GeoBone bone : chain) {
+            RenderUtil.prepMatrixForBone(glowPose, bone);
+        }
+    }
+
+    private static void drawOutlet(VertexConsumer buffer, Matrix4f matrix, float x, float y, float coreZ, float mouthZ,
+                                   float rearSign, float coreRadius, float mouthRadius, float engineHeat, float scale,
+                                   boolean shaders) {
+        // Only seen looking into the nozzle. Side on or from ahead the nacelle hides the discs, but a
+        // shader pack blooms what is drawn behind it, so the glow shone through the engine as a halo
+        // (the user's review, R10): it fades out as the view turns away from the nozzle's axis.
+        Vector3f mouthAt = matrix.transformPosition(x, y, mouthZ, new Vector3f());
+        Vector3f rearward = matrix.transformDirection(0.0F, 0.0F, rearSign, new Vector3f());
+        float facing = mouthAt.lengthSquared() < 1.0E-6F || rearward.lengthSquared() < 1.0E-6F ? 1.0F
+                : -mouthAt.normalize().dot(rearward.normalize());
+        float view = Mth.clamp((facing - FACING_HIDDEN) / (FACING_SHOWN - FACING_HIDDEN), 0.0F, 1.0F);
+        view = view * view * (3.0F - 2.0F * view);
+        if (view <= 0.01F) {
+            return;
+        }
+        int[] core = colour(engineHeat, view * scale * (0.2F + 0.65F * engineHeat), 210, 60, 15, 255, 215, 140, !shaders);
+        int[] mouth = colour(engineHeat, view * scale * (0.35F + 0.65F * engineHeat), 160, 35, 8, 255, 130, 40, !shaders);
+        disc(buffer, matrix, x, y, coreZ, coreRadius, core);
+        disc(buffer, matrix, x, y, mouthZ, mouthRadius, mouth);
     }
 
     /**

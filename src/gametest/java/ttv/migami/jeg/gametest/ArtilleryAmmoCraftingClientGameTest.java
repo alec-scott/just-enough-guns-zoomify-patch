@@ -9,9 +9,11 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import org.slf4j.Logger;
@@ -79,6 +81,10 @@ public class ArtilleryAmmoCraftingClientGameTest implements FabricClientGameTest
                         craft(level, new String[]{"C", "T", "G"}, key107, ModItems.ROCKET_107MM_CM.get()));
             });
 
+            ItemStack craftedAutocannon = server.computeOnServer(s -> craft(s.overworld(),
+                    new String[]{"IC", "GG"}, Map.of('I', Items.IRON_INGOT, 'C', Items.COPPER_INGOT, 'G', Items.GUNPOWDER),
+                    ModItems.AMMO.get(Reference.id("autocannon_shell")).get()));
+
             ItemStack craftedMortar = server.computeOnServer(s -> craft(s.overworld(),
                     new String[]{"I", "T", "G"},
                     Map.of('I', Items.IRON_INGOT, 'T', Items.TNT, 'G', Items.GUNPOWDER),
@@ -95,6 +101,10 @@ public class ArtilleryAmmoCraftingClientGameTest implements FabricClientGameTest
             testVehicleReload(context, server, ModEntities.MK42.get(), crafted5In, 150, new int[]{2, 2, 2, 2});
             // BL-132: all four crafted 5-inch shells load (up to 4 per gun, 2 crafted per slot -> 2 each).
             testVehicleReload(context, server, ModEntities.BL132.get(), crafted5In, 120, new int[]{2, 2, 2, 2});
+            List<ItemStack> otherAp = List.of(craftedAutocannon, crafted107.get(1));
+            testVehicleReload(context, server, ModEntities.MK42.get(), otherAp, 150, new int[4]);
+            testVehicleReload(context, server, ModEntities.BL132.get(), otherAp, 120, new int[4]);
+            checkNavalLabels(context, crafted5In, craftedAutocannon);
             // 105 mm Howitzer: crafted HE and smoke load.
             testVehicleReload(context, server, ModEntities.HOWITZER.get(), crafted105, 100, new int[]{1, 1});
             // Type 63: all three crafted 107 mm rockets load.
@@ -151,11 +161,51 @@ public class ArtilleryAmmoCraftingClientGameTest implements FabricClientGameTest
         CraftingInput input = CraftingInput.of(width, height, items);
         var match = level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level)
                 .orElseThrow(() -> new AssertionError("No crafting recipe matched for " + expected));
+        check(level.players().getFirst().getRecipeBook().contains(match.id()),
+                "Crafting table recipe must be listed in the player's recipe book: " + match.id());
         ItemStack result = match.value().assemble(input);
         check(result.is(expected), "Recipe for " + expected + " yielded " + result.getItem() + " instead");
         check(ItemStack.isSameItemSameComponents(result, new ItemStack(expected, result.getCount())),
                 "Crafted " + expected + " differed in components from fresh ItemStack");
         return result;
+    }
+
+    private static void checkNavalLabels(ClientGameTestContext context, List<ItemStack> navalAmmo, ItemStack autocannonAmmo) {
+        context.runOnClient(mc -> {
+            CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), false, mc.level.registryAccess());
+            for (ItemStack round : navalAmmo) {
+                check(CreativeModeTabs.allTabs().stream().anyMatch(tab -> tab.contains(round)),
+                        "Creative inventory must list " + round.getItem());
+                var tooltip = round.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL);
+                LOGGER.info("[artillery-ammo-crafting] {} tooltip: {}", round.getHoverName().getString(),
+                        tooltip.stream().map(line -> line.getString()).toList());
+                check(tooltip.stream().map(line -> line.getString()).anyMatch(line ->
+                                line.contains("Mk42") && line.contains("BL-132") && line.contains("YX-100") && line.contains("PLZ-05")
+                                        && line.contains("Crafting Table") && !line.toLowerCase(java.util.Locale.ROOT).contains("naval")),
+                        "The tooltip must list all four compatible vehicles and Crafting Table without naval-only wording: " + round.getHoverName().getString());
+                String name = round.getHoverName().getString();
+                check(name.startsWith("Artillery Shell: ") && !name.toLowerCase(java.util.Locale.ROOT).contains("naval")
+                                && !name.contains("inch") && !name.contains("130") && !name.contains("mm"),
+                        "The shared artillery shell must use a neutral calibre-free name: " + name);
+            }
+            // The mounts' weapon lists name the same family as the shell, not the gun's calibre (5"/54 vs 130 mm).
+            for (String mount : new String[]{"mk42", "bl132", "plz05", "yx100"}) {
+                for (String kind : new String[]{"he", "ap", "cm", "gs"}) {
+                    var id = Reference.id("vehicle_" + mount + "_" + kind);
+                    String label = net.minecraft.network.chat.Component.translatable("item.jeg." + id.getPath()).getString();
+                    check(label.startsWith("Artillery ") && !label.toLowerCase(java.util.Locale.ROOT).contains("naval")
+                                    && !label.contains("\"") && !label.contains("130"),
+                            "Weapon label must name the shared artillery shell family: " + id + " -> " + label);
+                    var stats = ttv.migami.jeg.vehicle.util.VehicleWeaponStats.get(id);
+                    check(stats != null && Reference.id("shell_5in_" + kind).equals(stats.ammoItem()),
+                            id + " must load the shared artillery shell, got " + (stats == null ? null : stats.ammoItem()));
+                }
+            }
+            check(autocannonAmmo.getHoverName().getString().contains("Autocannon"),
+                    "The 30 mm AP item name must identify it as autocannon ammunition");
+            check(CreativeModeTabs.allTabs().stream().anyMatch(tab -> tab.contains(autocannonAmmo)),
+                    "Creative inventory must still list the 30 mm AP shell");
+        });
     }
 
     private static <T extends VehicleEntity> void testVehicleReload(ClientGameTestContext context, TestServerContext server,
@@ -172,12 +222,17 @@ public class ArtilleryAmmoCraftingClientGameTest implements FabricClientGameTest
             return gun.getId();
         });
         context.waitTicks(waitTicks);
+        if (type == ModEntities.MK42.get() || type == ModEntities.BL132.get()) {
+            context.runOnClient(mc -> mc.gui.getChat().clearMessages(false));
+            context.takeScreenshot("naval_labels_" + net.minecraft.world.entity.EntityType.getKey(type).getPath() + "_" + craftedAmmo.size());
+        }
         server.runOnServer(s -> {
             VehicleEntity gun = (VehicleEntity) s.overworld().getEntity(id);
             for (int slot = 0; slot < minLoaded.length; slot++) {
                 int loaded = gun.vehicleWeaponSlotAmmo(slot);
-                check(loaded >= minLoaded[slot], type.getDescription().getString() + " slot " + slot
-                        + " expected >= " + minLoaded[slot] + ", got " + loaded);
+                int minimum = minLoaded[slot];
+                check(minimum == 0 ? loaded == 0 : loaded >= minimum, type.getDescription().getString() + " slot " + slot
+                        + " expected " + (minimum == 0 ? "0" : "at least " + minimum) + ", got " + loaded);
             }
             s.getPlayerList().getPlayers().get(0).stopRiding();
             gun.discard();

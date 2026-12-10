@@ -122,6 +122,24 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         CameraRenderState camera = passInfo.cameraState();
         Quaternionf facing = new Quaternionf(camera.orientation);
         Matrix4f model = new Matrix4f(passInfo.getModelRenderMatrixState());
+        String sprungHull = AbstractVehicleGeoRenderer.sprungHullBone(vehicle);
+        if (sprungHull != null) {
+            passInfo.renderPosed(() -> {
+                GeoBone hull = passInfo.model().getBone(sprungHull).orElse(null);
+                if (hull != null) {
+                    PoseStack bonePose = new PoseStack();
+                    bonePose.last().set(passInfo.getModelRenderMatrixPose());
+                    Deque<GeoBone> chain = new ArrayDeque<>();
+                    for (GeoBone bone = hull; bone != null; bone = bone.parent()) {
+                        chain.push(bone);
+                    }
+                    for (GeoBone bone : chain) {
+                        RenderUtil.prepMatrixForBone(bonePose, bone);
+                    }
+                    model.set(bonePose.last().pose());
+                }
+            });
+        }
         float cameraDistance = model.transformPosition(new Vector3f()).length();
         boolean aircraft = vehicle.isJet()
                 || vehicle.vehicleData().defaults().vehicleType() == ttv.migami.jeg.vehicle.data.subdata.VehicleType.HELICOPTER;
@@ -130,10 +148,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         boolean litLenses = DefaultVehicleResource.hasGlowTexture(vehicle);
         // Each light's glow and the light it casts, in the camera-relative frame the model is drawn in.
         List<Glow> glows = new ArrayList<>();
-        List<Vector3f[]> brakeLenses = new ArrayList<>();
-        List<Float> brakeLevels = new ArrayList<>();
-        List<Vector3f[]> reverseLenses = new ArrayList<>();
-        List<Float> reverseLevels = new ArrayList<>();
+        List<LitLens> lenses = new ArrayList<>();
         List<float[]> spills = new ArrayList<>();
         for (AircraftLights.PointLight light : set.lights()) {
             Vector3f at = model.transformPosition(new Vector3f(light.x() / 16.0F, light.y() / 16.0F, light.z() / 16.0F));
@@ -170,7 +185,8 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 // Lamps around an open seat face away from the operator: no glare, and no spill on the canopy beside them.
                 continue;
             }
-            float shown = flash * lampFacing(vehicle, light, at, model, aircraft);
+            float facingLevel = lampFacing(vehicle, light, at, model, aircraft);
+            float shown = flash * facingLevel;
             if (shown <= 0.002F) {
                 continue;
             }
@@ -184,7 +200,14 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             }
             boolean cabinLamp = light.kind() == AircraftLights.Kind.CABIN;
             boolean jumpLight = light.kind() == AircraftLights.Kind.JUMP_RED || light.kind() == AircraftLights.Kind.JUMP_GREEN;
-            if (cabinLamp || jumpLight) {
+            if ((cabinLamp || jumpLight) && light.lens() != null) {
+                // A lamp inside a cabin is its fixture's face lit flat, and the light it casts on the cabin: no glow
+                // sprite (a small one still read as a ball floating under the fixture, the user's report, 2026-12-09;
+                // the green jump light's halo filled a quarter of the view, 2026-11-25).
+                AircraftLights.Lens spec = light.lens();
+                lenses.add(new LitLens(lens(model, light, spec.hx(), spec.hy(), spec.dz(), spec.pitchDeg()),
+                        r, g, b, flash * (shaders ? 0.95F : 1.0F)));
+            } else if (cabinLamp || jumpLight) {
                 // Seen from a metre or two inside the cabin: a small lit lens, not a flare (the green jump light's halo
                 // filled a quarter of the view and the dome lights showed white stars, the user's report, 2026-11-25).
                 size *= jumpLight ? 0.45F : 0.6F;
@@ -193,7 +216,9 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             // A tail or reversing lamp whose lens the glow texture already lights (the FSV-6's) takes no halo of its own:
             // sat on the flat lens it read as a ball stuck to it, plain while reversing (the user, 2026-12-03). The lit
             // lens and its light on the bumper show it.
-            if (!(roadLamp && litLenses)) {
+            if ((cabinLamp || jumpLight) && light.lens() != null) {
+                // Drawn above as a lens.
+            } else if (!(roadLamp && litLenses)) {
                 // Flashing lamps throw rays as they flash; steady ones a faint streak; a lamp seen inside a cabin neither.
                 boolean flashing = light.kind() == AircraftLights.Kind.BEACON || light.kind() == AircraftLights.Kind.STROBE;
                 float sparkle = flashing ? flash : 0.0F;
@@ -202,25 +227,36 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             } else if (light.kind() == AircraftLights.Kind.BRAKE && flash > TAIL_LEVEL) {
                 // The texture's red lens is the tail lamp; braking lights the lens itself (with no halo its red block
                 // never lit, the user's report, 2026-12-03).
-                brakeLenses.add(brakeLens(model, light));
-                brakeLevels.add((flash - TAIL_LEVEL) / (1.0F - TAIL_LEVEL));
+                lenses.add(new LitLens(brakeLens(model, light), 1.0F, 0.16F, 0.1F, (flash - TAIL_LEVEL) / (1.0F - TAIL_LEVEL)));
             }
-            if (light.kind() == AircraftLights.Kind.REVERSE && !litLenses && !occupant) {
-                // A point glow alone was a spark too small to read as a lamp (2026-12-06): light a small white lens on the
-                // housing, just proud of its face, as the brake lens is.
-                reverseLenses.add(lens(model, light, REVERSE_HALF, REVERSE_HALF, 0.15F));
-                reverseLevels.add(flash);
+            if (!litLenses && !occupant) {
+                AircraftLights.Lens spec = light.lens();
+                if (spec != null) {
+                    Vector3f[] quad = lens(model, light, spec.hx(), spec.hy(), spec.dz(), spec.pitchDeg());
+                    if (light.kind() == AircraftLights.Kind.BRAKE) {
+                        boolean braking = flash > TAIL_LEVEL;
+                        lenses.add(braking
+                                ? new LitLens(quad, 1.0F, 0.18F, 0.08F, facingLevel)
+                                : new LitLens(quad, 0.85F, 0.06F, 0.03F, 0.48F * facingLevel));
+                    } else if (light.kind() == AircraftLights.Kind.REVERSE) {
+                        lenses.add(new LitLens(quad, 1.0F, 1.0F, 1.0F, shown));
+                    } else if (light.kind() == AircraftLights.Kind.POSITION) {
+                        lenses.add(new LitLens(quad, r, g, b, shown * (shaders ? 0.92F : 0.95F)));
+                    }
+                } else if (light.kind() == AircraftLights.Kind.REVERSE) {
+                    // A point glow alone was a spark too small to read as a lamp (2026-12-06): light a small white lens on the
+                    // housing, just proud of its face, as the brake lens is.
+                    lenses.add(new LitLens(lens(model, light, REVERSE_HALF, REVERSE_HALF, 0.15F, 0.0F), 1.0F, 1.0F, 1.0F, flash));
+                }
             }
             // A cabin lamp lights the cabin as a torch does, through the model's light values (AircraftLights#interiorLamp),
             // not with a drawn wash: that threw a hard-edged pool round a bright dot (the user, 2026-12-03).
-            if (!openSeat && !cabinLamp) {
-                if (jumpLight) {
-                    // A jump light is a signal, not a lamp: a little colour on the frame round it.
-                    spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash * 0.35F, 0.9F, 0.0F});
-                } else {
-                    spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash,
-                            light.spillRadius() * 1.2F, 0.1F});
-                }
+            // A jump light is its lit face alone: the red and green wash it threw on the cabin's side walls beside it read
+            // as coloured reflections and was removed (the user, 2026-12-09). The box sits half a block from the wall, so
+            // no smaller reach keeps the wash off it.
+            if (!openSeat && !cabinLamp && !jumpLight) {
+                spills.add(new float[]{at.x, at.y, at.z, r, g, b, light.spill() * SPILL_GAIN * flash,
+                        light.spillRadius() * 1.2F, 0.1F});
             }
         }
 
@@ -349,29 +385,12 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             collector.order(2).submitCustomGeometry(modelPose, shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW),
                     (pose, buffer) -> rotorTips(passInfo, pose, buffer, tips, turn, facing, shaders ? tipAlpha * SHADER_GLOW_ALPHA : tipAlpha));
         }
-        if (!brakeLenses.isEmpty()) {
+        if (!lenses.isEmpty()) {
             collector.order(2).submitCustomGeometry(identity,
                     shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW), (pose, buffer) -> {
-                        for (int i = 0; i < brakeLenses.size(); i++) {
-                            Vector3f[] c = brakeLenses.get(i);
-                            int[] colour = colour(1.0F, 0.16F, 0.1F, brakeLevels.get(i));
-                            lensVertex(buffer, c[0], colour);
-                            lensVertex(buffer, c[1], colour);
-                            lensVertex(buffer, c[2], colour);
-                            lensVertex(buffer, c[3], colour);
-                            lensVertex(buffer, c[3], colour);
-                            lensVertex(buffer, c[2], colour);
-                            lensVertex(buffer, c[1], colour);
-                            lensVertex(buffer, c[0], colour);
-                        }
-                    });
-        }
-        if (!reverseLenses.isEmpty()) {
-            collector.order(2).submitCustomGeometry(identity,
-                    shaders ? RenderTypes.entityTranslucentEmissive(GLOW_SOFT) : RenderTypes.eyes(GLOW), (pose, buffer) -> {
-                        for (int i = 0; i < reverseLenses.size(); i++) {
-                            Vector3f[] c = reverseLenses.get(i);
-                            int[] colour = colour(1.0F, 1.0F, 1.0F, reverseLevels.get(i));
+                        for (LitLens lit : lenses) {
+                            Vector3f[] c = lit.corners;
+                            int[] colour = colour(lit.r, lit.g, lit.b, lit.alpha);
                             for (int k = 0; k < 4; k++) lensVertex(buffer, c[k], colour);
                             for (int k = 3; k >= 0; k--) lensVertex(buffer, c[k], colour);
                         }
@@ -432,6 +451,9 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                         float streak) {
     }
 
+    private record LitLens(Vector3f[] corners, float r, float g, float b, float alpha) {
+    }
+
     /** One part of a lamp's look ({@link #LAMP_PARTS}), facing the camera, placed and sized as {@link #glow} places a glow. */
     private static void lampPart(VertexConsumer buffer, Quaternionf facing, Glow glow, int part, float gain) {
         float alpha = glow.alpha * gain * switch (part) {
@@ -466,19 +488,24 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
      */
     private static Vector3f[] brakeLens(Matrix4f model, AircraftLights.PointLight light) {
         boolean high = light.y() > 30.0F;
-        return lens(model, light, high ? 4.0F : 2.3F, high ? 0.7F : 2.1F, -0.05F);
+        return lens(model, light, high ? 4.0F : 2.3F, high ? 0.7F : 2.1F, -0.05F, 0.0F);
     }
 
     /** A reversing lens, half its width and height in px: a real one is a small square. */
     private static final float REVERSE_HALF = 1.6F;
 
-    private static Vector3f[] lens(Matrix4f model, AircraftLights.PointLight light, float hx, float hy, float dz) {
-        float z = light.z() + dz;
+    private static Vector3f[] lens(Matrix4f model, AircraftLights.PointLight light, float hx, float hy, float dz, float pitchDeg) {
+        float rad = pitchDeg * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(rad);
+        float sin = Mth.sin(rad);
         float[][] corners = {{-hx, -hy}, {hx, -hy}, {hx, hy}, {-hx, hy}};
         Vector3f[] out = new Vector3f[4];
         for (int i = 0; i < 4; i++) {
-            out[i] = model.transformPosition(new Vector3f((light.x() + corners[i][0]) / 16.0F,
-                    (light.y() + corners[i][1]) / 16.0F, z / 16.0F));
+            float dy = corners[i][1];
+            out[i] = model.transformPosition(new Vector3f(
+                    (light.x() + corners[i][0]) / 16.0F,
+                    (light.y() + dy * cos) / 16.0F,
+                    (light.z() + dz - dy * sin) / 16.0F));
         }
         return out;
     }
@@ -506,7 +533,8 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             return 1.0F;
         }
         boolean road = light.kind() == AircraftLights.Kind.BRAKE || light.kind() == AircraftLights.Kind.REVERSE;
-        boolean headlamp = light.kind() == AircraftLights.Kind.POSITION && light.colour() == HEADLAMP_WHITE;
+        boolean headlamp = light.kind() == AircraftLights.Kind.POSITION
+                && (light.colour() == HEADLAMP_WHITE || light.lens() != null);
         if (!road && !headlamp) {
             return 1.0F;
         }

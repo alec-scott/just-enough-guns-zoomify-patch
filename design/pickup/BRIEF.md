@@ -47,8 +47,8 @@ weapon following the turret. Entity box 2.3 × 2.0.
 ## Weapons
 
 - 12.7 mm: the speedboat's M2 (`vehicle_speedboat_hmg`), rifle ammunition, 100-round box. Elevation −30° to 60°.
-- 107 mm: the Type-63's rockets (HE, AP, cluster) from the same ammunition, rippled top row first. Elevation 10° to 60°
-  (at 10° a ripple over the cab clears its roof).
+- 107 mm: the Type-63's rockets (HE, AP, cluster) from the same ammunition, rippled top row first. Elevation 7° to 60°
+  (at 7° the bottom row still clears the cab roof; lowered from 10° for closer shots, 2026-12-08).
 - TOW: the TOW launcher's missile and wire (1,000 blocks), the gunner at the sight. Elevation −20° to 20°.
 
 ## Pass 1 (this pass)

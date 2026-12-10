@@ -13,7 +13,7 @@
   "seats": [
     {"index": 0, "x": 0.0, "y": 2.15, "z": 6.05, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true, "min_pitch": -90.0, "max_pitch": 90.0, "min_yaw": -80.0, "max_yaw": 80.0, "sensitivity_x": 0.5, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.0, "y": 3.65, "z": 3.75, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 6.5, "aircraft_z": -24.0}, "dismount": {"x": 2.6, "y": 0.0, "z": 5.5}}
   ],
-  "engine": {"type": "jet", "acceleration": 0.0125, "max_forward_speed": 2.778, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 1.062, "rotate_speed": 1.307, "max_dive_speed": 3.433},
+  "engine": {"type": "jet", "acceleration": 0.0125, "max_forward_speed": 2.778, "max_reverse_speed": 0.0, "friction": 0.95, "energy_cost_rate": 300, "pitch_speed": 1.0, "yaw_speed": 1.0, "roll_speed": 1.1, "engine_sound_volume": 2.5, "player_weight": 1.7, "stall_speed": 0.80, "rotate_speed": 1.307, "max_dive_speed": 3.433},
   "third_person_camera": {"x": 0.0, "y": 6.5, "z": -24.0},
   "dismount": {"x": 2.6, "y": 0.0, "z": 5.5},
   "collision_level": "heavy",

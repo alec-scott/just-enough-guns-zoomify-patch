@@ -20,7 +20,9 @@
     "EnchantCommandGunEnchantMixin",
     "EnchantmentLootingOnGunsMixin",
     "CarryOnVehiclePlacementMixin",
-    "cabin.ServerGamePacketListenerCabinMixin"
+    "cabin.ServerGamePacketListenerCabinMixin",
+    "EntityVehicleBodyCollisionMixin",
+    "PlayerVehicleBodyPoseMixin"
   ],
   "client": [
     "AbstractClientPlayerMixin",
@@ -46,10 +48,10 @@
     "MouseHandlerVehicleMixin",
     "VehicleCameraMixin",
     "VehicleGameRendererMixin",
+    "VehicleHitboxDebugMixin",
     "VehicleSoundEngineMixin",
     "VehicleAudioChannelMixin",
     "VehicleAudioLibraryMixin",
-    "StereoHrtfLibraryMixin",
     "EditBoxAccessor",
     "FogRendererFarDrawMixin",
     "GameRendererBlastDistortionMixin",

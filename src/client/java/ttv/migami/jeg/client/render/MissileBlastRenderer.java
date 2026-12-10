@@ -59,6 +59,8 @@ public final class MissileBlastRenderer {
     private static final int FLASH_TICKS = 6;
     /** How long the drawn shock shells (off in play, /jegblast shells on) are shown. */
     private static final int SHOCK_TICKS = 12;
+    /** Small visual delay between detonation and the visible air compression ring (audio/jolt keep t=0). */
+    private static final float SHOCK_VISUAL_DELAY_TICKS = 2.0F;
     private static final int RING_TICKS = SHOCK_TICKS + 8;
     /** 343 m/s in blocks per tick. */
     private static final double SOUND_SPEED = 17.15D;
@@ -105,6 +107,8 @@ public final class MissileBlastRenderer {
     private static boolean texturesReady;
     private static int blastsStarted;
     private static int shocksFelt;
+    private static int shockRimsDrawn;
+    private static int shockBandsDrawn;
     private static float screenFlash;
     private static long screenFlashNanos;
     /** Play-tests only (/jegblast hold): blasts stop ageing at this tick and draw at it exactly; -1 (always in play) lets them run. */
@@ -119,6 +123,8 @@ public final class MissileBlastRenderer {
     private static final float SHOCK_BEND = 0.022F;
     /** How thick the condensation mist at the front is at full strength (BlastDistortion). */
     private static final float MIST = 1.4F;
+    /** The least blast power that shows the condensation mist (medium missiles show the bend only). */
+    static final float MIST_MIN_POWER = 8.0F;
     /** Play-tests only (/jegblast distort <x>): scales the bend and the mist, 1 in play. */
     public static float distortionStrength = 1.0F;
 
@@ -161,9 +167,28 @@ public final class MissileBlastRenderer {
         }
         Impact impact = blast.impact;
         return String.format(java.util.Locale.ROOT,
-                "power %.1f radius %.1f shockScale %.2f shockRadius %.1f kind %d speed %.2f travel %s normal %s obliquity %.2f push %.2f",
-                blast.power, blast.radius, blast.shockScale, blast.shockRadius, impact.kind(), impact.speed(), impact.travel(),
+                "power %.1f radius %.1f airBlast %b blasts %d shockScale %.2f shockRadius %.1f kind %d speed %.2f travel %s normal %s obliquity %.2f push %.2f",
+                blast.power, blast.radius, blast.airBlast, BLASTS.size(), blast.shockScale, blast.shockRadius, impact.kind(), impact.speed(), impact.travel(),
                 impact.normal(), impact.obliquity(), impact.pushAmp());
+    }
+
+    /** Checks only: every live blast as "power/airBlast/kind", oldest first. */
+    public static String describeAll() {
+        StringBuilder out = new StringBuilder();
+        for (Blast blast : BLASTS) {
+            out.append(String.format(java.util.Locale.ROOT, "%.1f/%b/%d ", blast.power, blast.airBlast, blast.impact.kind()));
+        }
+        return out.toString().trim();
+    }
+
+    /** How many frames drew a fallback shock rim, for checks (only with drawShockShells on). */
+    public static int shockRimsDrawn() {
+        return shockRimsDrawn;
+    }
+
+    /** How many frames drew a fallback shock band, for checks (only with drawShockShells on). */
+    public static int shockBandsDrawn() {
+        return shockBandsDrawn;
     }
 
     /** How many blasts' shockwaves have reached the camera since the game started, for checks. */
@@ -208,12 +233,19 @@ public final class MissileBlastRenderer {
         int count = 0;
         for (int i = BLASTS.size() - 1; i >= 0; i--) {
             Blast blast = BLASTS.get(i);
-            float t = blast.age + partialTick;
+            if (!blast.airBlast) {
+                // Small and ordinary blasts have no expanding air blast at all (MissileBlastPayload.showsAirBlast).
+                continue;
+            }
+            float t = blast.age + partialTick - SHOCK_VISUAL_DELAY_TICKS;
+            if (t <= 0.0F) {
+                continue;
+            }
             double front = blast.shockFront(t);
             // A real front stays visible well past the fireball: strong and supersonic near it, weakening as it spreads, gone
             // by about five times the blast's shock reach (about 0.9 s for the biggest).
             double end = blast.shockRadius * 5.0D;
-            if (front >= end || t <= 0.0F) {
+            if (front >= end) {
                 continue;
             }
             float fadeIn = Math.min(1.0F, t / 0.6F);
@@ -224,8 +256,9 @@ public final class MissileBlastRenderer {
                 continue;
             }
             // The white of compressed, condensing air riding just behind the front and swept outward with it: thick at
-            // first, thinned to nothing by four times the blast's shock reach. Big warheads only in full; none for a grenade.
-            float mistSize = Mth.clamp((blast.power - 2.0F) / 7.0F, 0.0F, 1.2F);
+            // first, thinned to nothing by four times the blast's shock reach. Only heavy blasts (power 8 and up: howitzer, mortar,
+            // Kh-39, AGM-65G) get it; naval and tank shells, rockets, Mavericks and wrecks do not (the player, 2026-12-08).
+            float mistSize = blast.power >= MIST_MIN_POWER ? Mth.clamp((blast.power - 2.0F) / 7.0F, 0.0F, 1.2F) : 0.0F;
             float mistFade = 1.0F - smooth(Mth.clamp((float) ((front - 0.6D * blast.shockRadius) / (3.4D * blast.shockRadius)), 0.0F, 1.0F));
             float mist = MIST * distortionStrength * mistSize * blast.shockScale * Math.min(1.0F, t / 1.0F) * mistFade;
             // The strongest fronts get the slots: an AGM-65G's small secondary blasts arrive after it and, kept newest first,
@@ -406,7 +439,7 @@ public final class MissileBlastRenderer {
 
         /** A fragment's or scrap's direction: a shell's casing sprays sideways (a butterfly), the rest lean with the fireball. */
         Vec3 spray(Vec3 dir) {
-            if (this.kind == MissileBlastPayload.KIND_SHELL && this.travel != Vec3.ZERO) {
+            if (MissileBlastPayload.isShell(this.kind) && this.travel != Vec3.ZERO) {
                 Vec3 side = dir.subtract(this.travel.scale(0.8D * dir.dot(this.travel)));
                 if (side.lengthSqr() > 1.0E-4D) {
                     dir = side.normalize();
@@ -612,6 +645,8 @@ public final class MissileBlastRenderer {
         final float shockRadius;
         /** The payload's shockScale: a smaller shockwave reaches less far and bends and whitens the air less (the Kh-39's 0.85). */
         final float shockScale;
+        /** Whether it draws the expanding air blast: the bend, mist, rim and band (MissileBlastPayload.showsAirBlast). */
+        final boolean airBlast;
         final boolean incendiary;
         final boolean boom;
         final long seed;
@@ -638,6 +673,7 @@ public final class MissileBlastRenderer {
             this.scale = Math.max(0.55F, payload.power() / REFERENCE_POWER);
             this.radius = Math.max(payload.blastRadius(), 4.0F * this.scale);
             this.shockScale = Mth.clamp(payload.shockScale(), 0.3F, 2.0F);
+            this.airBlast = payload.showsAirBlast();
             this.shockRadius = Math.max(this.radius * 2.2F, 12.0F * this.scale) * this.shockScale;
             this.incendiary = payload.incendiary();
             this.boom = payload.boom();
@@ -1107,7 +1143,9 @@ public final class MissileBlastRenderer {
          */
         void renderSoftGlow(VertexConsumer consumer, Matrix4f matrix, Vec3 view, Vector3f right, Vector3f up, float partialTick) {
             float t = this.age + partialTick;
-            if (!Double.isNaN(this.groundY)) {
+            // Under Photon, entityTranslucent alpha-cuts the flat ground ring into a hard-edged orange saucer; skip it for
+            // Mk42/BL-132 naval shells (KIND_NAVAL_SHELL) while keeping soft sparks and leaving all other weapons unchanged.
+            if (!Double.isNaN(this.groundY) && this.impact.kind() != MissileBlastPayload.KIND_NAVAL_SHELL) {
                 float light = t < 16.0F ? 0.55F * (float) Math.pow(1.0F - t / 16.0F, 1.3D) : 0.0F;
                 if (this.incendiary && t < 140.0F) {
                     light = Math.max(light, 0.22F * (1.0F - t / 140.0F) * (0.8F + 0.2F * Mth.sin(t * 1.7F) * Mth.sin(t * 0.63F)));
@@ -1177,8 +1215,9 @@ public final class MissileBlastRenderer {
             }
 
             // The shock bubble's rim, where the light bends most.
-            if (t < SHOCK_TICKS) {
-                this.renderShockBubble(consumer, matrix, view, t);
+            float ringT = t - SHOCK_VISUAL_DELAY_TICKS;
+            if (ringT > 0.0F && ringT < SHOCK_TICKS) {
+                this.renderShockBubble(consumer, matrix, view, ringT);
             }
 
             for (Spark spark : this.sparks) {
@@ -1217,24 +1256,30 @@ public final class MissileBlastRenderer {
          * band (renderShockBand) it reads as the bent light of a shock front in footage.
          */
         void renderShockBubble(VertexConsumer consumer, Matrix4f matrix, Vec3 view, float t) {
-            float strength = drawShockShells ? this.shellStrength(t) : 0.0F;
+            float strength = drawShockShells && this.airBlast ? this.shellStrength(t) : 0.0F;
             if (strength <= 0.003F) {
                 return;
             }
             double front = this.shockFront(t);
             if (this.shellGrid(view, front, front, strength, true, true)) {
+                shockRimsDrawn++;
                 emitShell(consumer, matrix, 1.0F, 0.97F, 0.92F, false);
             }
         }
 
         /** The faint dark band just inside the bright rim: the scene behind the front is dimmed where the air is thickest. */
         void renderShockBand(VertexConsumer consumer, Matrix4f matrix, Vec3 view, float t) {
-            float strength = drawShockShells ? this.shellStrength(t) * 1.1F : 0.0F;
+            float ringT = t - SHOCK_VISUAL_DELAY_TICKS;
+            if (ringT <= 0.0F) {
+                return;
+            }
+            float strength = drawShockShells && this.airBlast ? this.shellStrength(ringT) * 1.1F : 0.0F;
             if (strength <= 0.003F) {
                 return;
             }
-            double front = this.shockFront(t);
+            double front = this.shockFront(ringT);
             if (this.shellGrid(view, front, front * 0.965D, strength, false, false)) {
+                shockBandsDrawn++;
                 emitShell(consumer, matrix, 0.04F, 0.045F, 0.06F, true);
             }
         }

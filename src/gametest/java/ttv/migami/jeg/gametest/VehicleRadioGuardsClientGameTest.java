@@ -3,6 +3,8 @@ package ttv.migami.jeg.gametest;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -12,6 +14,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ttv.migami.jeg.vehicle.client.audio.SpotifyAudioRouter;
 import ttv.migami.jeg.vehicle.client.audio.VehicleRadioAudio;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.radio.PublicAddressGuard;
@@ -193,6 +196,76 @@ public class VehicleRadioGuardsClientGameTest implements FabricClientGameTest {
             send(context, RadioActionPayload.simple(vehicleId, RadioActionPayload.Action.STOP));
             context.waitTicks(10);
             check(server.computeOnServer(s -> VehicleRadioManager.activeSessionCount()) == 0, "stop kept the slot");
+
+            // 8. Spotify isolation evaluator: local 3D replay only when all active target sessions are on a silent virtual cable distinct from MC & defaults.
+            var epSpeakers = new SpotifyAudioRouter.RenderEndpoint("ep-speakers", "Speakers (Realtek)", true, true);
+            var epCable = new SpotifyAudioRouter.RenderEndpoint("ep-cable", "CABLE Input (VB-Audio Virtual Cable)", false, false);
+            var epHdmi = new SpotifyAudioRouter.RenderEndpoint("ep-hdmi", "Digital Audio (S/PDIF)", false, false);
+            var epVm = new SpotifyAudioRouter.RenderEndpoint("ep-vm", "VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)", false, false);
+            var allEps = List.of(epSpeakers, epCable, epHdmi, epVm);
+            long mcPid = 1000L;
+            Set<Integer> targetPids = Set.of(2001, 2002);
+
+            var onDefault = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 2001, true, false)
+            ), false);
+            check(!onDefault.isolated() && onDefault.status() == SpotifyAudioRouter.IsolationStatus.NOT_ISOLATED_ON_DEFAULT
+                    && onDefault.silentSinkAvailable() && onDefault.suggestedSinkName().contains("CABLE Input"),
+                    "default-endpoint target should stay no-echo with cable hint: " + onDefault);
+
+            var isolatedOk = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-cable", 2001, true, false)
+            ), false);
+            check(isolatedOk.isolated() && isolatedOk.status() == SpotifyAudioRouter.IsolationStatus.ISOLATED
+                    && isolatedOk.sinkName().contains("CABLE Input"),
+                    "verified cable-only target should allow local 3D replay: " + isolatedOk);
+
+            var sameAsMc = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-cable", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-cable", 2001, true, false)
+            ), false);
+            check(!sameAsMc.isolated() && sameAsMc.status() == SpotifyAudioRouter.IsolationStatus.SAME_AS_MINECRAFT_OUTPUT,
+                    "target sharing Minecraft output must not enable local 3D replay: " + sameAsMc);
+
+            var mixed = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-cable", 2001, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 2002, true, false)
+            ), false);
+            check(!mixed.isolated() && mixed.status() == SpotifyAudioRouter.IsolationStatus.MIXED_ENDPOINTS,
+                    "mixed-endpoint target PIDs must not enable local 3D replay: " + mixed);
+
+            var monitoredVm = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-vm", 2001, true, false)
+            ), true);
+            check(!monitoredVm.isolated() && monitoredVm.status() == SpotifyAudioRouter.IsolationStatus.MONITORED_SINK,
+                    "monitored VoiceMeeter sink must not enable local 3D replay: " + monitoredVm);
+
+            var cableIsDefault = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, List.of(
+                    new SpotifyAudioRouter.RenderEndpoint("ep-cable", "CABLE Input (VB-Audio Virtual Cable)", true, false)
+            ), List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-cable", 2001, true, false)
+            ), false);
+            check(!cableIsDefault.isolated(), "cable set as Windows default must not count as isolated: " + cableIsDefault);
+
+            var inactiveOnly = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-cable", 2001, false, false)
+            ), false);
+            check(!inactiveOnly.isolated() && inactiveOnly.status() == SpotifyAudioRouter.IsolationStatus.NO_ACTIVE_AUDIO_SESSION,
+                    "inactive session must not claim active isolation: " + inactiveOnly);
+
+            var nonCableSecondary = SpotifyAudioRouter.evaluateIsolation(targetPids, mcPid, allEps, List.of(
+                    new SpotifyAudioRouter.RenderSession("ep-speakers", 1000, true, false),
+                    new SpotifyAudioRouter.RenderSession("ep-hdmi", 2001, true, false)
+            ), false);
+            check(!nonCableSecondary.isolated(), "non-cable secondary output must not count as silent cable: " + nonCableSecondary);
+
+            SpotifyAudioRouter.restoreSpotifyOutput();
+            check(!SpotifyAudioRouter.isSpotifyIsolated(), "restoreSpotifyOutput must leave isolated=false");
             LOG.info("[radio-guards] COMPLETE");
         }
     }

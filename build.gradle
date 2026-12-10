@@ -609,3 +609,78 @@ publishing {
         }
     }
 }
+
+// Optional Windows companion bundle: standard Fabric mod JAR + unmodified official VB-Audio VB-CABLE archive & setup launcher.
+// Run: ./gradlew packageWindowsRadioBundle
+def vbCableFileName = "VBCABLE_Driver_Pack46.zip"
+def vbCableUrl = "https://download.vb-audio.com/Download_CABLE/${vbCableFileName}"
+def vbCableSha256 = "BC44E8974191A5A2427D6C979E2DAB08DBB09925F3F435DFA2F0BA3E45B6EB90"
+def vbCableDir = layout.buildDirectory.dir("vendor")
+
+tasks.register("downloadVbCableArchive") {
+    group = "distribution"
+    description = "Fetches (if absent) and verifies the pinned SHA-256 of the unmodified official VB-Audio VB-CABLE archive."
+    def targetZip = vbCableDir.map { it.file(vbCableFileName) }
+    def targetSha = vbCableDir.map { it.file("${vbCableFileName}.sha256") }
+    outputs.files(targetZip, targetSha)
+    doLast {
+        def zipFile = targetZip.get().asFile
+        zipFile.parentFile.mkdirs()
+        def overridePath = project.findProperty("vbCableZip")?.toString()
+        if (overridePath) {
+            def src = file(overridePath)
+            if (!src.isFile()) {
+                throw new GradleException("vbCableZip not found: ${src}")
+            }
+            zipFile.bytes = src.bytes
+        } else if (!zipFile.isFile()) {
+            logger.lifecycle("Downloading official VB-Audio VB-CABLE archive from ${vbCableUrl}")
+            new URL(vbCableUrl).withInputStream { input ->
+                zipFile.withOutputStream { out -> out << input }
+            }
+        }
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        zipFile.withInputStream { input ->
+            byte[] buf = new byte[8192]
+            int n
+            while ((n = input.read(buf)) > 0) {
+                digest.update(buf, 0, n)
+            }
+        }
+        def actual = digest.digest().collect { String.format("%02X", it) }.join("")
+        if (actual != vbCableSha256) {
+            throw new GradleException("SHA-256 mismatch for ${zipFile.name}: expected ${vbCableSha256}, got ${actual}")
+        }
+        targetSha.get().asFile.text = "${vbCableSha256}  ${vbCableFileName}\n"
+    }
+}
+
+tasks.register("packageWindowsRadioBundle", Zip) {
+    group = "distribution"
+    description = "Builds a Windows companion ZIP containing the Fabric mod JAR alongside the optional unmodified VB-Audio VB-CABLE setup."
+    dependsOn(tasks.named("jar"), tasks.named("downloadVbCableArchive"))
+    destinationDirectory = layout.buildDirectory.dir("distributions")
+    archiveFileName = "${project.archives_base_name}-${project.version}-windows-radio-bundle.zip"
+    def jarTask = tasks.named("jar", Jar)
+    from(jarTask.flatMap { it.archiveFile }) {
+        into("mods")
+    }
+    from("packaging/windows-radio/README-WINDOWS-RADIO.txt") {
+        filter { String line ->
+            line.replace("@VERSION@", project.version.toString())
+                .replace("@JAR_NAME@", jarTask.get().archiveFileName.get())
+        }
+    }
+    from("packaging/windows-radio/Install-VB-CABLE-Optional.cmd") {
+        into("optional-vb-cable")
+    }
+    from("packaging/windows-radio/scripts") {
+        into("optional-vb-cable/scripts")
+    }
+    from(vbCableDir.map { it.file(vbCableFileName) }) {
+        into("optional-vb-cable")
+    }
+    from(vbCableDir.map { it.file("${vbCableFileName}.sha256") }) {
+        into("optional-vb-cable")
+    }
+}

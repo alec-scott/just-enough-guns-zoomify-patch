@@ -105,6 +105,72 @@ public class BushPlaneClientGameTest implements FabricClientGameTest {
             });
             server.runCommand("tp @p 2.5 -60 0.5");
             context.waitTicks(2);
+            // Build recognizable landmarks ahead (+Z) and out the right side window (-X) for first-person sightline shots.
+            server.runCommand("fill -1 -60 22 1 -53 24 minecraft:red_concrete");
+            server.runCommand("fill -1 -56 22 1 -55 24 minecraft:white_concrete");
+            server.runCommand("fill -16 -60 0 -14 -53 2 minecraft:gold_block");
+            server.runCommand("fill -16 -56 0 -14 -55 2 minecraft:lapis_block");
+            server.runCommand("ride @p mount @e[type=jeg:tom6,limit=1,sort=nearest]");
+            context.waitFor(mc -> mc.player != null && mc.player.getVehicle() instanceof VehicleEntity);
+            context.runOnClient(mc -> {
+                mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                mc.options.hideGui = true;
+            });
+            context.waitTicks(10);
+            boolean hasGlassPass = context.computeOnClient(mc -> {
+                VehicleEntity plane = (VehicleEntity) mc.player.getVehicle();
+                var tex = ttv.migami.jeg.vehicle.client.resource.DefaultVehicleResource.texture(plane);
+                return ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.split(tex).glass() != null;
+            });
+            if (hasGlassPass) failures.append("tom6 still has translucent glass pass in first-person pilot view\n");
+            float frontCamYaw = context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot());
+            context.takeScreenshot("bushplane_pilot_fp_front");
+            // Exercise vehicle free-look (rebind temporarily if Zoomify shares C in pack mode) and verify actual rendered camera yaw turns out the side window.
+            var prevFreeLook = context.computeOnClient(mc -> {
+                var key = ttv.migami.jeg.client.KeyBindings.VEHICLE_FREE_LOOK;
+                var prev = com.mojang.blaze3d.platform.InputConstants.getKey(key.saveString());
+                key.setKey(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(org.lwjgl.glfw.GLFW.GLFW_KEY_V));
+                net.minecraft.client.KeyMapping.resetMapping();
+                return prev;
+            });
+            context.getInput().holdKey(ttv.migami.jeg.client.KeyBindings.VEHICLE_FREE_LOOK);
+            context.waitTicks(3);
+            context.runOnClient(mc -> {
+                mc.player.setYRot(85.0F);
+                mc.player.setXRot(-4.0F);
+            });
+            context.waitTicks(6);
+            float sideCamYaw = context.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot());
+            boolean freeLookActive = context.computeOnClient(mc -> ttv.migami.jeg.vehicle.client.VehicleCameraHandler.isFreeLookActive((VehicleEntity) mc.player.getVehicle()));
+            LOGGER.info("[bush-plane] pilot FP yaw front={}, side={}, freeLookActive={}", frontCamYaw, sideCamYaw, freeLookActive);
+            if (!freeLookActive || Math.abs(Mth.wrapDegrees(sideCamYaw - frontCamYaw)) < 45.0F) {
+                failures.append(String.format(Locale.ROOT, "pilot free-look did not turn rendered camera (front=%.1f, side=%.1f, active=%s)%n",
+                        frontCamYaw, sideCamYaw, freeLookActive));
+            }
+            context.takeScreenshot("bushplane_pilot_fp_side");
+            context.getInput().releaseKey(ttv.migami.jeg.client.KeyBindings.VEHICLE_FREE_LOOK);
+            context.runOnClient(mc -> {
+                ttv.migami.jeg.client.KeyBindings.VEHICLE_FREE_LOOK.setKey(prevFreeLook);
+                net.minecraft.client.KeyMapping.resetMapping();
+                mc.player.setYRot(0.0F);
+                mc.player.setXRot(0.0F);
+                mc.options.hideGui = false;
+            });
+            context.waitTicks(4);
+            // Exterior side-quarter shot matching the user's report angle to verify frames/struts/N618 remain intact.
+            server.runCommand("ride @p dismount");
+            context.waitTicks(3);
+            server.runCommand("gamemode spectator @a");
+            server.runCommand("tp @a -3.4 -58.6 0.2 -95 4");
+            context.runOnClient(mc -> mc.options.hideGui = true);
+            context.waitTicks(8);
+            context.takeScreenshot("bushplane_exterior_frame");
+            context.runOnClient(mc -> mc.options.hideGui = false);
+            server.runCommand("gamemode creative @a");
+            server.runCommand("fill -1 -60 22 1 -53 24 minecraft:air");
+            server.runCommand("fill -16 -60 0 -14 -53 2 minecraft:air");
+            server.runCommand("tp @p 2.5 -60 0.5");
+            context.waitTicks(2);
             server.runCommand("ride @p mount @e[type=jeg:tom6,limit=1,sort=nearest]");
             context.waitFor(mc -> mc.player != null && mc.player.getVehicle() instanceof VehicleEntity);
             StringBuilder handsOff = new StringBuilder();

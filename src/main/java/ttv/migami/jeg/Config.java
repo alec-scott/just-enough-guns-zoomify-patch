@@ -28,6 +28,7 @@ public final class Config {
     public static final ModConfigSpec.StringValue ATTACHMENT_BUTTON_ALIGNMENT;
     public static final ModConfigSpec.DoubleValue VEHICLE_RADIO_CLIENT_VOLUME;
     public static final ModConfigSpec.DoubleValue VEHICLE_RADIO_DOPPLER_STRENGTH;
+    public static final ModConfigSpec.BooleanValue VEHICLE_RADIO_SURROUND_FRONT_FOLD;
 
     public static final ModConfigSpec.DoubleValue TERROR_PHANTOM_NATURAL_CHANCE;
     public static final ModConfigSpec.DoubleValue TERROR_PHANTOM_MAX_CHANCE;
@@ -158,6 +159,11 @@ public final class Config {
         VEHICLE_RADIO_DOPPLER_STRENGTH = clientBuilder
                 .comment("Strength of high-speed exterior flyby Doppler pitch shift on vehicle radios (0.0 = off, 1.0 = natural default).")
                 .defineInRange("vehicleRadioDopplerStrength", 1.0D, 0.0D, 1.5D);
+        VEHICLE_RADIO_SURROUND_FRONT_FOLD = clientBuilder
+                .comment("On a quad/5.1/7.1 output without HRTF, pan vehicle radios within the front speakers (left/right kept,"
+                        + " front/back dropped) so headphone routes that play the rear channels quietly don't fade the radio."
+                        + " Set false on real surround speakers to hear radios from the rear speakers. Other sounds are unaffected.")
+                .define("vehicleRadioSurroundFrontFold", true);
         clientBuilder.pop();
         CLIENT_SPEC = clientBuilder.build();
 
