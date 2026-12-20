@@ -16,6 +16,8 @@ public final class VehicleGunReports {
 
     private static final Report CANNON_20MM = new Report("vehicle.gun.20mm", 2.3F);
     private static final Report CANNON_30MM = new Report("vehicle.gun.30mm", 2.5F);
+    /** The flak cannon's 35 mm: the 30 mm's report, heard further. */
+    private static final Report FLAK_35MM = new Report("vehicle.gun.30mm", 2.9F);
     /** The LAV-25's M242 dual feeds (design/lav25/prepare_audio.py): AP sharper crack, HE-I deeper blast. */
     private static final Report CANNON_25MM = new Report("vehicle.gun.25mm", 2.45F);
     private static final Report CANNON_25MM_HE = new Report("vehicle.gun.25mm_he", 2.50F);
@@ -46,6 +48,7 @@ public final class VehicleGunReports {
             case "vehicle_25mm_cannon" -> CANNON_25MM;
             case "vehicle_25mm_cannon_he" -> CANNON_25MM_HE;
             case "vehicle_30mm_cannon", "vehicle_30mm_cannon_he" -> CANNON_30MM;
+            case "vehicle_flak_35mm" -> FLAK_35MM;
             case "vehicle_coax_machine_gun" -> COAX;
             case "vehicle_m240_machine_gun" -> M240;
             case "vehicle_sentry_machine_gun" -> SENTRY;

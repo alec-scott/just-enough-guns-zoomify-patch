@@ -1,5 +1,6 @@
 package ttv.migami.jeg.vehicle.projectile;
 
+import ttv.migami.jeg.vehicle.util.PillagerPlayerDamage;
 import ttv.migami.jeg.network.MissileBlastPayload;
 import net.minecraft.util.random.WeightedList;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -42,7 +43,14 @@ import ttv.migami.jeg.init.ModParticleTypes;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.util.VehicleMissileProfile;
 
-public final class VehicleMissileEntity extends Entity {
+public final class VehicleMissileEntity extends Entity implements PillagerPlayerDamage.Carrier {
+    private PillagerPlayerDamage attack = PillagerPlayerDamage.NONE;
+
+    @Override
+    public PillagerPlayerDamage attack() {
+        return this.attack;
+    }
+
     private static final double DECOY_SEEK_RANGE = 32.0D;
     private static final float VEHICLE_DIRECT_HIT_BLOCK_DAMAGE_SCALE = 0.3F;
     private static final double VEHICLE_DIRECT_HIT_FALLOFF_DISTANCE_SCALE = 1.7D;
@@ -87,6 +95,8 @@ public final class VehicleMissileEntity extends Entity {
     private int ownerId = -1;
     /** Whether the enemy fired it (decided at launch: the launcher may be gone by the time an air defence sees it). */
     private boolean enemyLaunched;
+    /** Share of the warhead's damage to entities (vanilla's blast and its own), set at launch: a pillager crew's is less (PillagerVehicleDamage). */
+    private float damageScale = 1.0F;
     private int targetId = -1;
     private int directHitVehicleId = -1;
     /** A spot to fly to, when launched at a point on the ground (a jet's targeting pod) with nothing there to lock. */
@@ -120,12 +130,22 @@ public final class VehicleMissileEntity extends Entity {
     public VehicleMissileEntity(Level level, Entity owner, @Nullable Entity target, Vec3 position, Vec3 velocity, Identifier weaponId) {
         this(ModEntities.VEHICLE_MISSILE.get(), level);
         this.ownerId = owner.getId();
+        this.attack = PillagerPlayerDamage.shot(owner);
         this.enemyLaunched = ttv.migami.jeg.vehicle.util.AirDefenceTargets.isEnemyLaunched(owner);
         this.targetId = target == null ? -1 : target.getId();
         this.weaponId = weaponId;
         this.entityData.set(DATA_WEAPON, weaponId.toString());
         this.setPos(position);
         this.setDeltaMovement(velocity);
+    }
+
+    /** Scales what the warhead does to entities; blocks, radius and effects are unchanged. */
+    public void scaleDamage(float scale) {
+        this.damageScale *= scale;
+    }
+
+    public float damageScale() {
+        return this.damageScale;
     }
 
     public void setTargetPoint(Vec3 point) {
@@ -494,7 +514,7 @@ public final class VehicleMissileEntity extends Entity {
             boolean incendiary = INCENDIARY.contains(this.weaponId);
             // The blast is drawn and heard by clients from a MissileBlastPayload (the boom arrives with the shockwave);
             // vanilla's own puffs and instant bang would sit on top of it.
-            this.level().explode(this, null, this.blockBreakingCalculator(), this.getX(), this.getY(), this.getZ(),
+            this.level().explode(this, null, ttv.migami.jeg.entity.BulletEntity.scaleEntityDamage(this.blockBreakingCalculator(), this.damageScale, attack, this), this.getX(), this.getY(), this.getZ(),
                     explosionPower, incendiary, ExplosionInteraction.MOB, ParticleTypes.SMOKE, ParticleTypes.SMOKE,
                     WeightedList.of(), Holder.direct(SoundEvents.EMPTY));
             DistantTerrainRefresh.afterBlast();
@@ -502,7 +522,7 @@ public final class VehicleMissileEntity extends Entity {
                 this.igniteSurroundings(serverLevel);
             }
             // What it hit cooks off around the crater (the A-10's Mavericks).
-            SecondaryBlasts.afterImpact(serverLevel, this.weaponId, this.position(), this.random);
+            SecondaryBlasts.afterImpact(serverLevel, this.weaponId, this.position(), this.random, this.damageScale, attack);
             Entity ownerVehicle = owner == null ? null : owner.getVehicle();
             Vec3 explosionPos = this.position();
             for (VehicleEntity target : this.level().getEntitiesOfClass(VehicleEntity.class, this.getBoundingBox().inflate(profile.blastRadius()))) {
@@ -512,7 +532,7 @@ public final class VehicleMissileEntity extends Entity {
                         damage *= blastFalloff(target, explosionPos, profile.blastRadius(), directHitVehicle);
                     }
                     if (damage > 0.5F) {
-                        target.hurt(this.damageSources().explosion(this, owner), damage);
+                        attack.hurt(target, this.damageSources().explosion(this, owner), damage * this.damageScale);
                     }
                 }
             }
@@ -520,7 +540,7 @@ public final class VehicleMissileEntity extends Entity {
                 if (target != owner) {
                     float damage = profile.livingDamage() * blastFalloff(target, explosionPos, profile.blastRadius(), directHitVehicle);
                     if (damage > 0.5F) {
-                        target.hurt(this.damageSources().explosion(this, owner), damage);
+                        attack.hurt(target, this.damageSources().explosion(this, owner), damage * this.damageScale);
                     }
                 }
             }
@@ -566,7 +586,7 @@ public final class VehicleMissileEntity extends Entity {
         for (Entity entity : level.getEntities(this, this.getBoundingBox().inflate(INCENDIARY_RADIUS))) {
             if (!entity.fireImmune() && entity.distanceToSqr(this) <= INCENDIARY_RADIUS * INCENDIARY_RADIUS
                     && !(entity instanceof VehicleEntity)) {
-                entity.igniteForSeconds(INCENDIARY_BURN_SECONDS);
+                attack.ignite(entity, INCENDIARY_BURN_SECONDS);
             }
         }
         double spread = INCENDIARY_RADIUS * 0.6D;
@@ -632,16 +652,20 @@ public final class VehicleMissileEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
+        attack = PillagerPlayerDamage.load(level(), input);
         this.ownerId = input.getIntOr("OwnerId", -1);
         this.targetId = input.getIntOr("TargetId", -1);
         this.weaponId = Identifier.parse(input.getStringOr("WeaponId", Reference.id("vehicle_bmp2_missile").toString()));
+        this.damageScale = input.getFloatOr("DamageScale", 1.0F);
     }
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
+        attack.save(output);
         output.putInt("OwnerId", this.ownerId);
         output.putInt("TargetId", this.targetId);
         output.putString("WeaponId", this.weaponId.toString());
+        output.putFloat("DamageScale", this.damageScale);
     }
 
     @Override

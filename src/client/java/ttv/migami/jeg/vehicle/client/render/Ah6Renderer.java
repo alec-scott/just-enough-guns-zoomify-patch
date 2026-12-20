@@ -7,5 +7,6 @@ public final class Ah6Renderer extends AbstractVehicleGeoRenderer<ConfiguredVehi
     public Ah6Renderer(EntityRendererProvider.Context context) {
         super(context, new Ah6GeoModel());
         this.withRenderLayer(new Ah6CockpitLayer<>(this));
+        this.withRenderLayer(new Ah6DamageLayer<>(this));
     }
 }

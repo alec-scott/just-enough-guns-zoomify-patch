@@ -579,6 +579,13 @@ public final class VehicleWeaponStats {
         stats.put(Reference.id("vehicle_hpj11_ciws"), new GunStats(Reference.id("vehicle_hpj11_ciws"), AUTOCANNON_SHELL, "jeg:inventory_fed",
                 0, 0, 0, 1, 14.0F, 30.0F, 90, true, false, 0.35F, 1, null, null, null,
                 null, null, null, null, null, 0.16F, 0xFFC700, 2.8F));
+        // The flak cannon's 35 mm (FlakCannonEntity): about 150 rounds a minute, 22 blocks a tick, time- and proximity-fuzed;
+        // each burst hurts an aircraft within 3 blocks for half again the round's damage. Its spread is wide on purpose: most
+        // bursts are near misses that hang around the aircraft, with an occasional hit (the user, 2026-12-15: "Flak cannons
+        // shouldn't be accurate however so it feels more aesthetic and cinematic").
+        stats.put(Reference.id("vehicle_flak_35mm"), new GunStats(Reference.id("vehicle_flak_35mm"), AUTOCANNON_SHELL, "jeg:inventory_fed",
+                0, 0, 0, 8, 6.0F, 22.0F, 40, false, false, 10.0F, 1, null, null, null,
+                null, null, null, null, null, 0.16F, 0xFFC700, 2.2F));
         // The speedboat's bow 12.7 mm (an M2 on a pintle, design/speedboat/BRIEF.md): as the PLZ-05's roof gun.
         stats.put(Reference.id("vehicle_speedboat_hmg"), new GunStats(Reference.id("vehicle_speedboat_hmg"), RIFLE_AMMO, "jeg:magazine",
                 100, 125, 0, 2, 14.0F, 30.0F, 60, false, false, 0.6F, 1, MACHINE_GUN_FIRE, null, MACHINE_GUN_FIRE,
@@ -630,7 +637,7 @@ public final class VehicleWeaponStats {
                 117,
                 0,
                 20,
-                600.0F,
+                420.0F,
                 4.0F,
                 400,
                 false,
@@ -649,6 +656,22 @@ public final class VehicleWeaponStats {
                 0xFFFFFF,
                 1.0F
         ));
+        // The AC-130H's port guns (design/ac130/BRIEF.md, Weapons), each station its own slot, magazine and reload; heard
+        // through their own reports (Ac130Entity). Vehicle reloads run at 0.64 of the stat (see the Mk42's).
+        // Twin M61 20 mm, fired in turn: a round a tick (1,200 a minute, the most a tick allows; 2,500 in life). 300
+        // ready rounds, 8 s to refill the feed from the hold. 30 blocks a tick (1,030 m/s), the Phalanx's tracer.
+        stats.put(Reference.id("vehicle_ac130_20mm"), new GunStats(Reference.id("vehicle_ac130_20mm"), SMALL_SHELL, "jeg:magazine",
+                300, 250, 0, 1, 11.0F, 30.0F, 90, true, false, 0.7F, 1, null, null, null,
+                A10_GUN_RELOAD_START, null, A10_GUN_RELOAD_END, null, null, 0.14F, 0xFFB040, 2.6F));
+        // L/60 Bofors 40 mm: hand-fed four-round clips, about 110 rounds a minute; 16 ready rounds, 4 s to reload.
+        stats.put(Reference.id("vehicle_ac130_40mm"), new GunStats(Reference.id("vehicle_ac130_40mm"), AUTOCANNON_SHELL, "jeg:magazine",
+                16, 125, 0, 11, 75.0F, 26.0F, 90, true, false, 0.25F, 1, null, null, null,
+                null, null, null, null, null, 0.2F, 0xFFC040, 3.0F));
+        // M102 105 mm: one round in the breech, fired as a ShellEntity (Ac130Entity, with the howitzer's HE warhead);
+        // the loader rams the next in 5 s (stat 156 * 0.64).
+        stats.put(Reference.id("vehicle_ac130_105mm"), new GunStats(Reference.id("vehicle_ac130_105mm"), Reference.id("shell_105mm_he"),
+                "jeg:magazine", 1, 156, 0, 20, 300.0F, 18.0F, 600, true, false, 0.08F, 1, null, null, null,
+                HOWITZER_LOAD, null, HOWITZER_LOAD, null, null, 0.2F, 0xFFC040, 1.0F));
         return Map.copyOf(stats);
     }
 

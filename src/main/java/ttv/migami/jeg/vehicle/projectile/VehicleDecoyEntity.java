@@ -22,6 +22,7 @@ import ttv.migami.jeg.particle.ColoredFlareOption;
 
 public final class VehicleDecoyEntity extends Entity {
     private static final EntityDataAccessor<Boolean> DATA_SMOKE = SynchedEntityData.defineId(VehicleDecoyEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Byte> DATA_FADE_REMAINING = SynchedEntityData.defineId(VehicleDecoyEntity.class, EntityDataSerializers.BYTE);
     private static final int FLARE_LIFE_TICKS = 200;
     private static final float FLARE_FADE_TICKS = 50.0F;
     /** A flare's smoke: off-white. */
@@ -74,6 +75,7 @@ public final class VehicleDecoyEntity extends Entity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_SMOKE, false);
+        builder.define(DATA_FADE_REMAINING, (byte) FLARE_FADE_TICKS);
     }
 
     @Override
@@ -91,9 +93,10 @@ public final class VehicleDecoyEntity extends Entity {
         this.move(MoverType.SELF, this.getDeltaMovement());
         if (this.level().isClientSide()) {
             this.flareParticles();
-        }
-        if (this.tickCount > FLARE_LIFE_TICKS || this.isInWater() || this.onGround()) {
+        } else if (this.tickCount > FLARE_LIFE_TICKS || this.isInWater() || this.onGround()) {
             this.discard();
+        } else if (FLARE_LIFE_TICKS - this.tickCount < FLARE_FADE_TICKS) {
+            this.entityData.set(DATA_FADE_REMAINING, (byte) (FLARE_LIFE_TICKS - this.tickCount));
         }
     }
 
@@ -143,8 +146,8 @@ public final class VehicleDecoyEntity extends Entity {
         if (this.isSmokeDecoy()) {
             return 0.0F;
         }
-        float age = this.tickCount + partialTick;
-        return Mth.clamp((FLARE_LIFE_TICKS - age) / FLARE_FADE_TICKS, 0.0F, 1.0F);
+        int remaining = this.entityData.get(DATA_FADE_REMAINING);
+        return remaining >= FLARE_FADE_TICKS ? 1.0F : Math.max(0.0F, (remaining - partialTick) / FLARE_FADE_TICKS);
     }
 
     @Override

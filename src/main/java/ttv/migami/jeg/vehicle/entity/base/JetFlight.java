@@ -6,12 +6,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import ttv.migami.jeg.vehicle.data.subdata.OBBInfo;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import ttv.migami.jeg.vehicle.data.subdata.AircraftInfo;
 import ttv.migami.jeg.vehicle.data.subdata.EngineInfo;
 import ttv.migami.jeg.vehicle.util.VehicleSoundHelper;
 
@@ -55,8 +57,6 @@ final class JetFlight {
      * speeding up). In the air the lever stays where it is left.
      */
     private static final double GROUND_THROTTLE_RELEASE = 0.1D;
-    private static final double SPOOL_UP = 0.05D;
-    private static final double SPOOL_DOWN = 0.075D;
     /**
      * Cruise control's autothrottle: how hard it moves the lever for each block a tick off the set airspeed, and how much
      * it eases off while the speed is already coming back (so it settles rather than hunting).
@@ -195,6 +195,7 @@ final class JetFlight {
     private int airborneTicks;
     private int strikeCooldown;
     private boolean predicting;
+    private Vec3 parkedAt;
 
     JetFlight(VehicleEntity jet) {
         this.jet = jet;
@@ -262,6 +263,36 @@ final class JetFlight {
         this.predicting = false;
     }
 
+    void save(net.minecraft.world.level.storage.ValueOutput out) {
+        out.putDouble("Throttle", throttle);
+        out.putDouble("Spool", spool);
+        out.putFloat("Gear", gear);
+        out.putBoolean("GearDown", gearTargetDown);
+        out.putFloat("Flaps", flaps);
+        out.putFloat("SpeedBrake", speedBrake);
+        out.putFloat("Bank", jet.roll());
+        out.putInt("AirborneTicks", airborneTicks);
+        out.putDouble("LastAirspeed", lastAirspeed);
+    }
+
+    private static double bounded(double value, double min, double max, double fallback) {
+        return Double.isFinite(value) ? Mth.clamp(value, min, max) : fallback;
+    }
+
+    void load(net.minecraft.world.level.storage.ValueInput in) {
+        boolean powered = jet.canPowerJet();
+        throttle = powered ? bounded(in.getDoubleOr("Throttle", 0), 0, 1, 0) : 0;
+        spool = powered ? bounded(in.getDoubleOr("Spool", 0), 0, 1, 0) : 0;
+        gear = (float) bounded(in.getFloatOr("Gear", 1), 0, 1, 1);
+        gearTargetDown = in.getBooleanOr("GearDown", true);
+        flaps = (float) bounded(in.getFloatOr("Flaps", 0), 0, 1, 0);
+        speedBrake = (float) bounded(in.getFloatOr("SpeedBrake", 0), 0, 1, 0);
+        jet.setRoll((float) bounded(in.getFloatOr("Bank", 0), -180, 180, 0));
+        airborneTicks = Mth.clamp(in.getIntOr("AirborneTicks", 0), 0, 1000);
+        lastAirspeed = bounded(in.getDoubleOr("LastAirspeed", 0), 0, 10, 0);
+        jet.setSyncedJetState((float) throttle, (float) spool, gear, speedBrake);
+    }
+
     void tick(boolean server) {
         if (!server && !this.predicting) {
             // Pick up where the server is, so taking the controls does not reset the throttle or drop the gear.
@@ -273,12 +304,30 @@ final class JetFlight {
         }
         this.predicting = !server;
         EngineInfo engine = this.jet.vehicleData().defaults().engine();
-        VehicleInput input = this.jet.jetInput();
         LivingEntity pilot = this.jet.getControllingPassenger() instanceof LivingEntity living ? living : null;
+        boolean isAc130 = jet instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity;
+        boolean serverAc130 = server && isAc130;
+        // Skip gravity only while a full block still supports the stationary hull. Slabs and edges use normal movement.
+        boolean parked = serverAc130 && pilot == null && !jet.isVehicle() && jet.onGround() && !jet.isInWater()
+                && jet.getDeltaMovement().lengthSqr() == 0 && jet.getXRot() == 0 && jet.roll() == 0
+                && throttle == 0 && spool == 0 && gear == 1 && gearTargetDown && speedBrake == 0
+                && yawRate == 0 && noseWheel == 0 && strikeCooldown == 0 && !jet.isJetGunFiring()
+                && (!jet.vehicleData().aircraft().hasFlaps() || flaps == 1);
+        if (parked && jet.position().equals(parkedAt) && jet.verticalCollisionBelow && !jet.noPhysics) {
+            var box = jet.getBoundingBox();
+            BlockPos under = BlockPos.containing((box.minX + box.maxX) * 0.5, box.minY - 0.01, (box.minZ + box.maxZ) * 0.5);
+            if (under.getY() + 1 == box.minY && jet.level().getBlockState(under).isCollisionShapeFullBlock(jet.level(), under)) {
+                return;
+            }
+        }
+        parkedAt = null;
         boolean wrecking = this.jet.isLowHealthDecayActive() || this.jet.vehicleHealth() <= 0.1F * this.jet.maxVehicleHealth();
         boolean hasEnergy = this.jet.hasEngineEnergy(engine, true);
-        boolean controlled = pilot != null && hasEnergy && !wrecking;
         boolean grounded = this.jet.onGround() || this.jet.verticalCollisionBelow;
+        boolean handover = pilot == null && !grounded && this.jet.keepsJetFlyingBetweenSeats()
+                && this.jet.hasPlayerPassenger();
+        VehicleInput input = handover ? this.jet.handoverJetInput() : this.jet.jetInput();
+        boolean controlled = (pilot != null || handover) && hasEnergy && !wrecking;
         double topSpeed = Math.max(0.2D, engine.maxForwardSpeed());
         var aircraft = this.jet.vehicleData().aircraft();
         double stallSpeed = engine.jetStallSpeed();
@@ -304,12 +353,15 @@ final class JetFlight {
 
         // Throttle lever and engine. The lever stays where it is left; the engine follows it with a turbofan's lag.
         double airspeedNow = this.jet.getDeltaMovement().length();
-        if (controlled && input.cruiseSpeed() > 0.0F) {
+        // Spool carries a tapped start through release, save/load and pilot changes. Ground contact can flicker.
+        boolean running = controlled && (!isAc130 || this.spool > 0 || (pilot != null && input.forward())
+                || (!grounded && this.airborneTicks > 0 && jet.altitudeProbe(2) > 1));
+        if (running && input.cruiseSpeed() > 0.0F) {
             // Cruise control: the autothrottle works the lever to hold the set airspeed, through climbs, dives and turns.
             double error = input.cruiseSpeed() - airspeedNow;
             double trend = airspeedNow - this.lastAirspeed;
             this.throttle = Mth.clamp(this.throttle + error * AUTOTHROTTLE_GAIN - trend * AUTOTHROTTLE_DAMPING, 0.0D, 1.0D);
-        } else if (controlled) {
+        } else if (running) {
             double down = input.backward() ? THROTTLE_DOWN : 0.0D;
             if (grounded && !input.forward()) {
                 // On its wheels the throttle is held open, not set: let go of W and it comes back to idle (and the idle
@@ -320,7 +372,7 @@ final class JetFlight {
         } else if (pilot == null) {
             this.throttle = 0.0D;
         }
-        double spoolTarget = pilot == null || !hasEnergy || wrecking ? 0.0D : Math.max(IDLE, this.throttle);
+        double spoolTarget = running ? Math.max(IDLE, this.throttle) * this.jet.partAuthority(OBBInfo.Effect.THRUST) : 0.0D;
         if (this.jet.isEngineDamaged()) {
             spoolTarget *= 0.6D;
         }
@@ -329,7 +381,9 @@ final class JetFlight {
             // Starting: the starter winds the engine up to idle at its own pace.
             this.spool = Math.min(spoolTarget, this.spool + START_SPOOL_PER_TICK);
         } else {
-            this.spool += (spoolTarget - this.spool) * (spoolTarget > this.spool ? SPOOL_UP : SPOOL_DOWN);
+            double up = grounded ? aircraft.groundSpoolUp() : AircraftInfo.SPOOL_UP;
+            double down = grounded ? aircraft.groundSpoolDown() : AircraftInfo.SPOOL_DOWN;
+            this.spool += (spoolTarget - this.spool) * (spoolTarget > this.spool ? up : down);
         }
         if (spoolTarget <= 0.0D && this.spool < 1.0E-3D) {
             this.spool = 0.0D;
@@ -464,6 +518,9 @@ final class JetFlight {
             }
             // The fin weathervanes the nose into the wind.
             yawDemand += Math.toDegrees(sideslip) * 0.12D * Math.max(0.3D, authority);
+            pitchDemand *= this.jet.partAuthority(OBBInfo.Effect.PITCH);
+            rollDemand *= this.jet.partAuthority(OBBInfo.Effect.ROLL);
+            yawDemand *= this.jet.partAuthority(OBBInfo.Effect.YAW);
             this.pitchRate += (pitchDemand - this.pitchRate) * PITCH_RESPONSE / weight;
             this.rollRate += (rollDemand - this.rollRate) * ROLL_RESPONSE / weight;
             this.yawRate += (yawDemand - this.yawRate) * YAW_RESPONSE / weight;
@@ -540,9 +597,12 @@ final class JetFlight {
             Vector3d ahead = new Vector3d(forward.x, 0.0D, forward.z);
             if (ahead.lengthSquared() > 1.0E-6D) ahead.normalize();
             double along = velocity.x * ahead.x + velocity.z * ahead.z;
-            boolean reverseTaxi = controlled && input.backward() && !input.brake() && this.throttle <= 1.0E-3D && along < 0.05D;
-            double wheelDrag = ROLLING_FRICTION + (controlled && input.brake() ? WHEEL_BRAKE : 0.0D) + (pilot == null ? PARKING_BRAKE : 0.0D)
-                    + (controlled && this.throttle <= 1.0E-3D && !reverseTaxi ? IDLE_HOLD_BRAKE : 0.0D);
+            boolean reverseTaxi = running && input.backward() && !input.brake() && this.throttle <= 1.0E-3D && along < 0.05D;
+            // Fade back to full brake authority between 15 and 5 m/s for taxiing.
+            double brakeFactor = Mth.lerp(Mth.clamp((speed - 0.25D) / 0.5D, 0.0D, 1.0D), 1.0D, aircraft.rolloutBrakeFactor());
+            double wheelDrag = ROLLING_FRICTION + (controlled && input.brake() ? WHEEL_BRAKE * brakeFactor : 0.0D)
+                    + (pilot == null ? PARKING_BRAKE : 0.0D)
+                    + (controlled && this.throttle <= 1.0E-3D && !reverseTaxi ? IDLE_HOLD_BRAKE * brakeFactor : 0.0D);
             double rolling = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
             if (rolling > 1.0E-6D) {
                 double kept = Math.max(0.0D, rolling - wheelDrag) / rolling;
@@ -577,15 +637,24 @@ final class JetFlight {
         this.jet.setXRot((float) pitch);
         this.jet.setRoll((float) roll);
         this.jet.updateVehicleBoundingBox();
-        this.jet.moveHelicopter(new Vec3(velocity.x, velocity.y, velocity.z));
+        Vec3 movement = new Vec3(velocity.x, velocity.y, velocity.z);
+        this.jet.moveHelicopter(movement);
+        if (parked && jet.onGround() && movement.x == 0 && movement.z == 0 && movement.y < 0) {
+            parkedAt = jet.position();
+        }
 
         boolean groundedNow = this.jet.onGround() || this.jet.verticalCollisionBelow;
         this.airborneTicks = groundedNow ? 0 : Math.min(this.airborneTicks + 1, 1000);
-        double altitude = groundedNow ? 0.0D : this.jet.helicopterAltitudeFromGround();
-        this.tickGear(server, groundedNow, altitude, velocity.y);
         double speedNow = velocity.length();
-        this.stallWarning = !groundedNow && this.airborneTicks > 20 && altitude > 2.0D
+        boolean nearStall = !groundedNow && this.airborneTicks > 20
                 && (this.alphaDegrees > Math.toDegrees(ALPHA_STALL) * 0.85D || speedNow < stallSpeed * 1.05D);
+        boolean gearMayChange = gearTargetDown ? airborneTicks > 30 : velocity.y < 0;
+        double altitude = 0;
+        if (!groundedNow && (!serverAc130 || nearStall || gearMayChange)) {
+            altitude = serverAc130 ? jet.altitudeProbe(GEAR_UP_ALTITUDE + 2) : jet.helicopterAltitudeFromGround();
+        }
+        this.tickGear(server, groundedNow, altitude, velocity.y);
+        this.stallWarning = nearStall && altitude > 2.0D;
         if (server) {
             this.tickStructureStrikes(speedNow);
             this.jet.setSyncedJetState((float) this.throttle, (float) this.spool, this.gear, this.speedBrake);
@@ -631,6 +700,8 @@ final class JetFlight {
     }
 
     void onHullImpact(Vec3 requestedMovement, boolean wasSupported) {
+        if (jet instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity && !jet.horizontalCollision
+                && (!jet.verticalCollision || wasSupported || requestedMovement.y >= 0)) return;
         DamageSource source = this.jet.vehicleStrikeDamageSource();
         double scale = this.speedScale();
         // A slower jet comes down the same slope more slowly: sink rates shrink with its speed.
@@ -698,8 +769,17 @@ final class JetFlight {
         }
         Vec3 origin = this.jet.position();
         var own = this.jet.vehicleData().aircraft().strikePoints();
+        var pose = jet instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity ? jet.localToWorld(1) : null;
+        var probePoint = pose == null ? null : new org.joml.Vector4d();
         for (double[] point : own.isEmpty() ? java.util.Arrays.asList(STRIKE_POINTS) : own) {
-            Vec3 world = origin.add(this.jet.rotateLocalOffsetWithPose(point[0], point[1], point[2], 1.0F));
+            Vec3 world;
+            if (pose != null) {
+                pose.transform(probePoint.set(point[0], point[1], point[2], 1));
+                if (jet.level() instanceof ServerLevel level && emptyProbe(level, probePoint)) continue;
+                world = new Vec3(probePoint.x, probePoint.y, probePoint.z);
+            } else {
+                world = origin.add(this.jet.rotateLocalOffsetWithPose(point[0], point[1], point[2], 1.0F));
+            }
             AABB probe = new AABB(world.x - 0.2D, world.y - 0.2D, world.z - 0.2D, world.x + 0.2D, world.y + 0.2D, world.z + 0.2D);
             if (!this.jet.level().hasChunkAt(BlockPos.containing(world)) || !this.jet.intersectsBlockCollision(probe)) {
                 continue;
@@ -709,6 +789,16 @@ final class JetFlight {
             this.strike(speed, structure, this.jet.vehicleStrikeDamageSource());
             return;
         }
+    }
+
+    private static boolean emptyProbe(ServerLevel level, org.joml.Vector4d point) {
+        int x = Mth.floor(point.x - 0.2) >> 4;
+        int z = Mth.floor(point.z - 0.2) >> 4;
+        // A probe crossing a chunk boundary still needs the full collision check.
+        if (x != Mth.floor(point.x + 0.2) >> 4 || z != Mth.floor(point.z + 0.2) >> 4) return false;
+        var chunk = level.getChunkSource().getChunkNow(x, z);
+        // isYSpaceEmpty steps by 16 from the supplied lower bound, so begin at a section boundary.
+        return chunk != null && chunk.isYSpaceEmpty(Mth.floor(point.y - 0.2) & ~15, Mth.floor(point.y + 0.2));
     }
 
     private void strike(double speed, boolean structure, DamageSource source) {

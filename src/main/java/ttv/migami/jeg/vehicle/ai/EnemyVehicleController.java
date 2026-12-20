@@ -11,6 +11,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import ttv.migami.jeg.outpost.Outposts;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleInput;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
@@ -64,6 +66,10 @@ public final class EnemyVehicleController {
         vehicle.getPersistentData().put(ANCHOR_TAG, tag);
     }
 
+    public static void forget(VehicleEntity vehicle) {
+        BRAINS.remove(vehicle.getUUID());
+    }
+
     public static void configureCrew(LivingEntity crew) {
         crew.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         crew.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
@@ -104,7 +110,10 @@ public final class EnemyVehicleController {
         String kind = vehicleKind(vehicle);
         restoreBrainFromPersistentData(vehicle, brain);
         Vec3 anchor = anchor(vehicle);
-        LivingEntity[] crews = crews(vehicle, requiredCrew(kind));
+        // A temporary outpost pilot flies the Mi-28 alone. Permanent enemy crews still require both seats.
+        boolean solo = "mi28".equals(kind) && vehicle.getControllingPassenger() instanceof Pillager pilot
+                && Outposts.reservedDriver(pilot, vehicle);
+        LivingEntity[] crews = crews(vehicle, solo ? 1 : requiredCrew(kind));
         if (missingRequiredCrew(crews)) {
             crews = recoverCrews(level, vehicle, crews);
         }
@@ -385,7 +394,6 @@ public final class EnemyVehicleController {
 
     private static void tickMi28Weapons(VehicleEntity vehicle, LivingEntity[] crews, Player target, Aim aim, double distance, boolean visible) {
         LivingEntity pilot = crews[0];
-        LivingEntity gunner = crews[1];
         double noseError = Math.abs(Mth.wrapDegrees(aim.worldYaw() - vehicle.getYRot()));
         boolean stable = Math.abs(vehicle.roll()) < 30.0F && Math.abs(vehicle.getXRot()) < 24.0F;
         TargetVehicleClass targetVehicle = targetVehicleClass(target);
@@ -400,6 +408,8 @@ public final class EnemyVehicleController {
         boolean pilotFire = visible && stable && noseError < (pilotMissile ? 5.0D : 7.0D) && distance >= 55.0D && distance <= 150.0D;
         vehicle.setAiWeaponControlForSeat(0, pilot, pilotFire, pilotMissile);
 
+        if (crews.length < 2) return;
+        LivingEntity gunner = crews[1];
         int gunnerSlot = targetVehicle == TargetVehicleClass.SURFACE && distance >= 85.0D ? 4 : 3;
         vehicle.selectAiWeaponForSeat(1, gunnerSlot);
         Aim gunnerAim = gunnerSlot == 3
@@ -470,7 +480,9 @@ public final class EnemyVehicleController {
 
     private static boolean shouldFaceTargetForNoseWeapon(String kind, Player target, double distance) {
         if ("ah6".equals(kind)) {
-            return distance >= 42.0D && distance <= 82.0D;
+            // Out to 120 so it turns its nose on a target 80-90 blocks off and closes in, nose first. At 82 it fell back to
+            // the slow stick turn, hung around the boundary and never lined up for a shot (2026-12-15).
+            return distance >= 42.0D && distance <= 120.0D;
         }
         if ("mi28".equals(kind)) {
             return distance >= 55.0D && distance <= 150.0D;

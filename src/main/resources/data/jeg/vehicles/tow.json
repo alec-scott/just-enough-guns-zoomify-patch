@@ -21,13 +21,17 @@
   "collision_level": "light",
   "turret": {"seat": 0, "render_pivot_y": 0.0, "origin_x": 0.0, "origin_y": 0.9689, "origin_z": 0.0,
              "barrel_x": 0.0, "barrel_y": 0.2059, "barrel_z": 0.0, "guided_uses_turret": true},
+  "breakable_parts": {
+    "sight": {"durability": 12, "effect": "fire_rate", "remaining": 0.7, "at": [0.06, 1.39, 0.02], "bones": []},
+    "launcher": {"durability": 16, "effect": "fire_rate", "remaining": 0.5, "at": [-0.04, 1.38, 0.2], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.1059, "y": 0.7254, "z": 0.0208, "half_width": 0.2765, "half_height": 0.2436, "half_depth": 0.1624},
     {"part": "body", "x": 0.4491, "y": 0.2409, "z": 0.0, "half_width": 0.2779, "half_height": 0.2409, "half_depth": 0.1076},
     {"part": "body", "x": -0.0773, "y": 0.563, "z": -0.0604, "half_width": 0.1624, "half_height": 0.406, "half_depth": 0.406},
     {"part": "body", "x": -0.2397, "y": 0.2409, "z": 0.02, "half_width": 0.1624, "half_height": 0.2409, "half_depth": 0.6488},
-    {"part": "body", "x": 0.0609, "y": 1.1771, "z": 0.0203, "half_width": 0.2641, "half_height": 0.2082, "half_depth": 0.1422, "follows": "turret"},
-    {"part": "turret", "x": -0.0388, "y": 1.2327, "z": 0.1975, "half_width": 0.1438, "half_height": 0.1493, "half_depth": 0.8455, "follows": "barrel"}
+    {"breakable": "sight", "part": "body", "x": 0.0609, "y": 1.1771, "z": 0.0203, "half_width": 0.2641, "half_height": 0.2082, "half_depth": 0.1422, "follows": "turret"},
+    {"breakable": "launcher", "part": "turret", "x": -0.0388, "y": 1.2327, "z": 0.1975, "half_width": 0.1438, "half_height": 0.1493, "half_depth": 0.8455, "follows": "barrel"}
   ],
   "weapons": [
     {"weapon": "jeg:vehicle_tow_missile", "ammo": "jeg:medium_anti_ground_missile", "energy_cost": 0, "guided": true, "seat": 0,

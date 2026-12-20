@@ -277,7 +277,7 @@ public final class MortarEntity extends VehicleEntity implements ttv.migami.jeg.
         direction = direction.add(this.random.triangle(0.0D, spread), this.random.triangle(0.0D, spread), this.random.triangle(0.0D, spread));
         Entity loader = this.loaderId < 0 ? null : level.getEntity(this.loaderId);
         level.addFreshEntity(new MortarRoundEntity(level, loader, this, muzzle, direction.normalize().scale(MortarRig.MUZZLE_VELOCITY)));
-        this.entityData.set(DATA_COOLDOWN, RELOAD_TICKS);
+        this.entityData.set(DATA_COOLDOWN, Math.round(RELOAD_TICKS / this.partFireRate(0)));
         this.roundsFired++;
         Vec3 out = Vec3.directionFromRotation(-elevation, yaw);
         level.sendParticles(ParticleTypes.EXPLOSION, muzzle.x, muzzle.y, muzzle.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);

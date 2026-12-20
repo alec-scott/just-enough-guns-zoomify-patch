@@ -8,6 +8,9 @@
   "max_energy": 0,
   "allow_free_cam": true,
   "container_type": "small",
+  "weather_cover": [
+    [-0.8, 1.75, -2.0, 0.8, 4.6225, 3.5]
+  ],
   "seats": [
     {"index": 0, "x": 0.0, "y": 2.0, "z": -1.0, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true,
      "min_pitch": -85.0, "max_pitch": 5.0, "min_yaw": -180.0, "max_yaw": 180.0,
@@ -21,24 +24,30 @@
   "turret": {"seat": 0, "render_pivot_y": 0.0, "origin_x": 0.0, "origin_y": 0.375, "origin_z": 0.0,
              "barrel_x": 0.0, "barrel_y": 2.25, "barrel_z": -0.3938, "guided_uses_turret": false,
              "traverse_rate": 1.25, "elevation_rate": 2.0},
+  "breakable_parts": {
+    "turret_drive": {"durability": 100, "effect": "traverse", "remaining": 0.45, "at": [0.02, 4.37, -0.8], "bones": []},
+    "director": {"durability": 55, "effect": "fire_rate", "remaining": 0.75, "at": [-0.02, 4.84, 1.77], "bones": []},
+    "guns_left": {"durability": 70, "effect": "fire_rate", "remaining": 0.7, "at": [1.25, 3.42, 5.47], "bones": []},
+    "guns_right": {"durability": 70, "effect": "fire_rate", "remaining": 0.7, "at": [-1.25, 3.42, 5.47], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0, "y": 0.1875, "z": 0.0, "half_width": 2.8201, "half_height": 0.1875, "half_depth": 2.8201},
     {"part": "body", "x": 3.77, "y": 2.1481, "z": -1.125, "half_width": 0.0388, "half_height": 1.0256, "half_depth": 0.3237, "follows": "turret"},
-    {"part": "body", "x": -0.0, "y": 4.4975, "z": -0.8581, "half_width": 2.2269, "half_height": 0.125, "half_depth": 1.5299, "follows": "turret"},
+    {"breakable": "director", "part": "body", "x": -0.0, "y": 4.4975, "z": -0.8581, "half_width": 2.2269, "half_height": 0.125, "half_depth": 1.5299, "follows": "turret"},
     {"part": "body", "x": 0.0, "y": 2.6225, "z": 3.4549, "half_width": 1.459, "half_height": 0.75, "half_depth": 0.3428, "follows": "turret"},
     {"part": "body", "x": 0.009, "y": 1.4975, "z": 3.3621, "half_width": 3.5277, "half_height": 1.125, "half_depth": 0.25, "follows": "turret"},
-    {"part": "body", "x": 0.1063, "y": 2.1225, "z": -0.6379, "half_width": 2.875, "half_height": 1.75, "half_depth": 4.0, "follows": "turret"},
-    {"part": "body", "x": -0.0187, "y": 2.3725, "z": -1.5129, "half_width": 3.0, "half_height": 2.0, "half_depth": 2.625, "follows": "turret"},
-    {"part": "body", "x": -0.0187, "y": 2.2475, "z": -0.2629, "half_width": 3.75, "half_height": 1.875, "half_depth": 3.375, "follows": "turret"},
-    {"part": "body", "x": -0.0914, "y": 3.9675, "z": 2.2354, "half_width": 3.5727, "half_height": 0.595, "half_depth": 1.1233, "follows": "turret"},
-    {"part": "body", "x": -0.0176, "y": 4.8041, "z": 2.5026, "half_width": 0.3388, "half_height": 0.0312, "half_depth": 0.3125, "follows": "turret"},
-    {"part": "body", "x": 0.0087, "y": 4.6166, "z": 1.9763, "half_width": 0.3125, "half_height": 0.0938, "half_depth": 0.0888, "follows": "turret"},
-    {"part": "body", "x": -0.0137, "y": 4.6791, "z": 2.2213, "half_width": 0.5849, "half_height": 0.1562, "half_depth": 0.1562, "follows": "turret"},
-    {"part": "body", "x": -0.0137, "y": 4.6479, "z": 2.5338, "half_width": 0.5849, "half_height": 0.125, "half_depth": 0.5312, "follows": "turret"},
-    {"part": "turret", "x": -1.2469, "y": 2.0812, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
-    {"part": "turret", "x": -1.2469, "y": 3.1875, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
-    {"part": "turret", "x": 1.2469, "y": 2.0812, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
-    {"part": "turret", "x": 1.2469, "y": 3.1875, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
+    {"breakable": "turret_drive", "part": "body", "x": 0.1063, "y": 2.1225, "z": -0.6379, "half_width": 2.875, "half_height": 1.75, "half_depth": 4.0, "follows": "turret"},
+    {"breakable": "turret_drive", "part": "body", "x": -0.0187, "y": 2.3725, "z": -1.5129, "half_width": 3.0, "half_height": 2.0, "half_depth": 2.625, "follows": "turret"},
+    {"breakable": "turret_drive", "part": "body", "x": -0.0187, "y": 2.2475, "z": -0.2629, "half_width": 3.75, "half_height": 1.875, "half_depth": 3.375, "follows": "turret"},
+    {"breakable": "director", "part": "body", "x": -0.0914, "y": 3.9675, "z": 2.2354, "half_width": 3.5727, "half_height": 0.595, "half_depth": 1.1233, "follows": "turret"},
+    {"breakable": "director", "part": "body", "x": -0.0176, "y": 4.8041, "z": 2.5026, "half_width": 0.3388, "half_height": 0.0312, "half_depth": 0.3125, "follows": "turret"},
+    {"breakable": "director", "part": "body", "x": 0.0087, "y": 4.6166, "z": 1.9763, "half_width": 0.3125, "half_height": 0.0938, "half_depth": 0.0888, "follows": "turret"},
+    {"breakable": "director", "part": "body", "x": -0.0137, "y": 4.6791, "z": 2.2213, "half_width": 0.5849, "half_height": 0.1562, "half_depth": 0.1562, "follows": "turret"},
+    {"breakable": "director", "part": "body", "x": -0.0137, "y": 4.6479, "z": 2.5338, "half_width": 0.5849, "half_height": 0.125, "half_depth": 0.5312, "follows": "turret"},
+    {"breakable": "guns_right", "part": "turret", "x": -1.2469, "y": 2.0812, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
+    {"breakable": "guns_right", "part": "turret", "x": -1.2469, "y": 3.1875, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
+    {"breakable": "guns_left", "part": "turret", "x": 1.2469, "y": 2.0812, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
+    {"breakable": "guns_left", "part": "turret", "x": 1.2469, "y": 3.1875, "z": 5.4707, "half_width": 0.2369, "half_height": 0.2369, "half_depth": 1.713, "follows": "barrel"},
     {"part": "turret", "x": -0.7594, "y": 2.6459, "z": 3.7777, "half_width": 0.0494, "half_height": 0.04, "half_depth": 0.02, "follows": "barrel"}
   ],
   "weapons": [

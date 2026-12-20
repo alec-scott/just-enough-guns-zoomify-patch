@@ -777,6 +777,11 @@ public final class ChinookEntity extends VehicleEntity implements CabinVehicle {
         return LAYOUT;
     }
 
+    @Override
+    public List<AABB> cabinWeatherVolumes() {
+        return List.of(LAYOUT.inside(), new AABB(-1.5375D, 0.625D, BULKHEAD_Z, 1.5375D, 4.0625D, 8.375D));
+    }
+
     /** Where the ramp is going: its synced target's angle. */
     public float rampGoal() {
         return switch (this.entityData.get(RAMP_TARGET)) {

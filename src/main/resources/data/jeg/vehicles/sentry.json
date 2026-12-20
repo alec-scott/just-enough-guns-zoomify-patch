@@ -18,16 +18,20 @@
   "third_person_camera": {"x": 0.0, "y": 2.6, "z": -4.5},
   "dismount": {"x": 1.2, "y": 0.1, "z": -0.6},
   "collision_level": "heavy",
+  "breakable_parts": {
+    "mount": {"durability": 20, "effect": "traverse", "remaining": 0.45, "at": [0.0, 1.91, -0.05], "bones": []},
+    "gun": {"durability": 16, "effect": "fire_rate", "remaining": 0.5, "at": [-0.07, 2.19, 0.1], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0081, "y": 1.6383, "z": 0.1692, "half_width": 0.1135, "half_height": 0.2767, "half_depth": 0.6808},
     {"part": "body", "x": -0.0186, "y": 0.3668, "z": 0.6231, "half_width": 0.1402, "half_height": 0.3668, "half_depth": 0.2269},
     {"part": "body", "x": 0.0081, "y": 0.4539, "z": -0.2847, "half_width": 0.7943, "half_height": 0.4539, "half_depth": 0.2269},
     {"part": "body", "x": -0.1053, "y": 1.1844, "z": -0.0577, "half_width": 0.4539, "half_height": 0.7306, "half_depth": 0.4539},
-    {"part": "turret", "x": 0.0, "y": 1.6069, "z": -0.0484, "half_width": 0.3281, "half_height": 0.2994, "half_depth": 0.3141, "follows": "turret"},
-    {"part": "turret", "x": -0.0682, "y": 1.8562, "z": -0.0375, "half_width": 0.2937, "half_height": 0.1958, "half_depth": 0.3917, "follows": "barrel"},
-    {"part": "turret", "x": -0.215, "y": 1.8762, "z": 0.0604, "half_width": 0.1469, "half_height": 0.3137, "half_depth": 0.2937, "follows": "barrel"},
-    {"part": "turret", "x": 0.0047, "y": 1.7583, "z": -0.0375, "half_width": 0.3666, "half_height": 0.1958, "half_depth": 0.2937, "follows": "barrel"},
-    {"part": "turret", "x": -0.0192, "y": 1.8562, "z": 0.3962, "half_width": 0.1469, "half_height": 0.1958, "half_depth": 1.0212, "follows": "barrel"}
+    {"breakable": "mount", "part": "turret", "x": 0.0, "y": 1.6069, "z": -0.0484, "half_width": 0.3281, "half_height": 0.2994, "half_depth": 0.3141, "follows": "turret"},
+    {"breakable": "gun", "part": "turret", "x": -0.0682, "y": 1.8562, "z": -0.0375, "half_width": 0.2937, "half_height": 0.1958, "half_depth": 0.3917, "follows": "barrel"},
+    {"breakable": "gun", "part": "turret", "x": -0.215, "y": 1.8762, "z": 0.0604, "half_width": 0.1469, "half_height": 0.3137, "half_depth": 0.2937, "follows": "barrel"},
+    {"breakable": "gun", "part": "turret", "x": 0.0047, "y": 1.7583, "z": -0.0375, "half_width": 0.3666, "half_height": 0.1958, "half_depth": 0.2937, "follows": "barrel"},
+    {"breakable": "gun", "part": "turret", "x": -0.0192, "y": 1.8562, "z": 0.3962, "half_width": 0.1469, "half_height": 0.1958, "half_depth": 1.0212, "follows": "barrel"}
   ],
   "weapons": [
     {"weapon": "jeg:vehicle_sentry_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 0,

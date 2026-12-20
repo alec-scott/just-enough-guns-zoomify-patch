@@ -95,6 +95,20 @@ def tail_codes(texture, faces):
     return count
 
 
+def remove_canopy_fragments(source, baked):
+    source_body = next(b for b in source["minecraft:geometry"][0]["bones"] if b["name"] == "body")
+    baked_body = next(b for b in baked["minecraft:geometry"][0]["bones"] if b["name"] == "body")
+    fragments = set()
+    for index, cube in enumerate(source_body["cubes"]):
+        north = cube["uv"].get("north", {})
+        if (cube["size"] == [1, 1, 0.05] and north.get("uv_rotation") == 180
+                and (north.get("uv"), north.get("uv_size")) in (
+                    ([73.8, 91.3], [-0.3, 0.65]), ([73.5, 91.3], [0.3, 0.65]))):
+            fragments.add(index)
+    assert len(fragments) == 12, "expected twelve stray canopy cubes on the imported body"
+    baked_body["cubes"] = [cube for index, cube in enumerate(baked_body["cubes"]) if index not in fragments]
+
+
 def main():
     base_geo, base_tex = HERE / "a10_base.geo.json", HERE / "texture_base.png"
     if not base_geo.exists():
@@ -109,6 +123,8 @@ def main():
     data, baked, faces = L.rebake_imported(geo, Image.open(base_tex), TEXELS)
     result, _, _ = D.detail_image(data, baked, DETAIL)
     painted = tail_codes(result, faces)
+    # Keep their atlas slots so the remaining faces retain their UVs and paint.
+    remove_canopy_fragments(geo, data)
     GEO.write_text(json.dumps(data, indent="\t") + "\n", encoding="utf-8", newline="")
     result.save(TEXTURE, optimize=True)
     # Before and after, from the front and rear quarters.

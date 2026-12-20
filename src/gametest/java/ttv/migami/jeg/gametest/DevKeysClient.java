@@ -65,6 +65,31 @@ public final class DevKeysClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher.register(
+                LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegclearchat").executes(ctx -> {
+                    Minecraft.getInstance().gui.getChat().clearMessages(false);
+                    return 1;
+                })));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
+            dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegdebugboxes").executes(ctx -> {
+                Minecraft.getInstance().debugEntries.toggleStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES);
+                return 1;
+            }));
+            dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegflightstate").executes(ctx -> {
+                var player = Minecraft.getInstance().player;
+                if (player == null || !(player.getVehicle() instanceof ttv.migami.jeg.vehicle.entity.base.VehicleEntity v)) return 0;
+                MOUSE_LOG.info("[airframe-health] {}", v.vehicleHealth());
+                MOUSE_LOG.info(String.format(java.util.Locale.ROOT,
+                        "[flightstate] %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %b",
+                        v.getSeatIndex(player), v.getX(), v.getY(), v.getZ(), v.getYRot(), v.getXRot(),
+                        v.getDeltaMovement().length(), v.jetThrottle(), v.onGround()));
+                return 1;
+            }));
+            dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("jegquitclient").executes(ctx -> {
+                Minecraft.getInstance().stop();
+                return 1;
+            }));
+        });
         ChinookDevTools.init();
         BlastDevTools.init();
         RadioDevTools.init();

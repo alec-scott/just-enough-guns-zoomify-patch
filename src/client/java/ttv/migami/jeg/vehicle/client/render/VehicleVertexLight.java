@@ -45,7 +45,27 @@ final class VehicleVertexLight implements VertexConsumer {
     private final int vehicleBlock;
     private final int vehicleSky;
     /** Packed light per block position, for this draw: neighbouring vertices share blocks. */
-    private final Long2IntOpenHashMap cache = new Long2IntOpenHashMap();
+    private final Long2IntOpenHashMap cache;
+    private final LightGrid grid;
+    private final int generation;
+
+    // Adjacent aircraft vertices repeatedly sample the same small volume. Tag entries by draw
+    // and check the full position so a wrap or collision can only cause another world lookup.
+    private static final class LightGrid {
+        static final ThreadLocal<LightGrid> LOCAL = ThreadLocal.withInitial(LightGrid::new);
+        final long[] keys = new long[1 << 15];
+        final int[] stamps = new int[keys.length];
+        final int[] values = new int[keys.length];
+        int draw;
+
+        int next() {
+            if (++draw == 0) {
+                java.util.Arrays.fill(stamps, 0);
+                draw = 1;
+            }
+            return draw;
+        }
+    }
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
     private float x;
@@ -58,10 +78,42 @@ final class VehicleVertexLight implements VertexConsumer {
     /** Whether to cut the cabin's long faces into cells (the main pass, near the camera). */
     private final boolean cells;
     private final Vector3f modelAt = new Vector3f();
+    private final int scorchedWings;
+
+    private static int scorchedWings(VehicleEntity vehicle) {
+        if (vehicle == null || vehicle.brokenPartMask() == 0 || !vehicle.vehicleDataId().getPath().equals("a10")) return 0;
+        int sides = 0;
+        var parts = vehicle.vehicleData().defaults().obb().breakableParts();
+        for (int bits = vehicle.brokenPartMask(); bits != 0; bits &= bits - 1) {
+            int slot = Integer.numberOfTrailingZeros(bits);
+            if (slot >= parts.size()) break;
+            var part = parts.get(slot);
+            if (part.effect() == ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Effect.ROLL) {
+                sides |= part.x() > 0 ? 1 : 2;
+            }
+        }
+        return sides;
+    }
+
+    private int scorch(int colour, float x, float y, float z) {
+        this.toModel.transformPosition(x, y, z, this.modelAt);
+        // GeckoLib mirrors the model X axis. The exposed A-10 wing ribs are three blocks off centre.
+        if ((this.scorchedWings & (this.modelAt.x < 0 ? 1 : 2)) == 0) return colour;
+        float dx = Math.abs(this.modelAt.x) - 3.04F;
+        float dy = this.modelAt.y - 2.3F;
+        float dz = this.modelAt.z - 0.4F;
+        float d = dx * dx + dy * dy + 0.32F * dz * dz;
+        if (d >= 3F) return colour;
+        float shade = 0.14F + 0.86F * d / 3F;
+        int r = Math.round(((colour >> 16) & 255) * shade);
+        int g = Math.round(((colour >> 8) & 255) * shade);
+        int b = Math.round((colour & 255) * shade);
+        return (colour & 0xff000000) | r << 16 | g << 8 | b;
+    }
 
     private VehicleVertexLight(VertexConsumer delegate, Level level, Vec3 camera, int vehicleLight,
                                @org.jetbrains.annotations.Nullable AircraftLights.InteriorLamp lamp,
-                               @org.jetbrains.annotations.Nullable Matrix4fc model, boolean cells) {
+                               @org.jetbrains.annotations.Nullable Matrix4fc model, boolean cells, boolean indexed, int scorchedWings) {
         this.delegate = delegate;
         this.level = level;
         this.cameraX = camera.x;
@@ -69,9 +121,13 @@ final class VehicleVertexLight implements VertexConsumer {
         this.cameraZ = camera.z;
         this.vehicleBlock = LightCoordsUtil.block(vehicleLight);
         this.vehicleSky = LightCoordsUtil.sky(vehicleLight);
-        this.cache.defaultReturnValue(-1);
+        grid = indexed ? LightGrid.LOCAL.get() : null;
+        generation = indexed ? grid.next() : 0;
+        cache = indexed ? null : new Long2IntOpenHashMap();
+        if (cache != null) cache.defaultReturnValue(-1);
         this.lamp = model == null ? null : lamp;
-        this.toModel = this.lamp == null ? null : new Matrix4f(model).invert();
+        this.scorchedWings = scorchedWings;
+        this.toModel = this.lamp == null && scorchedWings == 0 ? null : new Matrix4f(model).invert();
         // Cells only where they show: the lamp within LAMP_CELL_DISTANCE of the camera.
         boolean near = false;
         if (this.lamp != null && cells) {
@@ -181,14 +237,16 @@ final class VehicleVertexLight implements VertexConsumer {
             return new Draw(buffer, vehicleLight, null, null, vehicleLight);
         }
         boolean lampLit = lamp != null && model != null;
-        if (!lampLit && vehicle != null && VehicleDrawCulling.evenLight) {
+        int scorch = model == null ? 0 : scorchedWings(vehicle);
+        if (!lampLit && scorch == 0 && vehicle != null && VehicleDrawCulling.evenLight) {
             Even even = EVEN.get(vehicle);
             if (even != null && even.holds(vehicle, vehicleLight)) {
                 VehicleDrawCulling.evenDraws++;
                 return new Draw(buffer, even.packed(), null, null, vehicleLight);
             }
         }
-        VehicleVertexLight lit = new VehicleVertexLight(buffer, level, camera, vehicleLight, lamp, model, cells);
+        VehicleVertexLight lit = new VehicleVertexLight(buffer, level, camera, vehicleLight, lamp, model, cells,
+                vehicle instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity, scorch);
         // A lit cabin is never evenly lit: not remembered as even.
         return new Draw(lit, vehicleLight, lit, lampLit ? null : vehicle, vehicleLight);
     }
@@ -216,12 +274,17 @@ final class VehicleVertexLight implements VertexConsumer {
     }
 
     private int lightAt(float vx, float vy, float vz) {
-        this.cursor.set(block(this.cameraX + vx), block(this.cameraY + vy), block(this.cameraZ + vz));
-        long key = this.cursor.asLong();
-        int packed = this.cache.get(key);
-        if (packed != -1) {
-            return packed;
+        int x = block(cameraX + vx), y = block(cameraY + vy), z = block(cameraZ + vz);
+        long key = BlockPos.asLong(x, y, z);
+        int slot = (x & 63) | ((z & 31) << 6) | ((y & 15) << 11);
+        if (grid != null) {
+            if (grid.stamps[slot] == generation && grid.keys[slot] == key) return grid.values[slot];
+        } else {
+            int hit = cache.get(key);
+            if (hit != -1) return hit;
         }
+        cursor.set(x, y, z);
+        int packed;
         int sky;
         int block;
         if (this.level.getBlockState(this.cursor).isSolidRender()) {
@@ -245,7 +308,13 @@ final class VehicleVertexLight implements VertexConsumer {
             block = this.level.getBrightness(LightLayer.BLOCK, this.cursor);
         }
         packed = LightCoordsUtil.pack(Math.max(block, this.vehicleBlock), sky);
-        this.cache.put(key, packed);
+        if (grid != null) {
+            grid.keys[slot] = key;
+            grid.stamps[slot] = generation;
+            grid.values[slot] = packed;
+        } else {
+            cache.put(key, packed);
+        }
         if (this.first == -1) {
             this.first = packed;
         } else if (packed != this.first) {
@@ -291,6 +360,7 @@ final class VehicleVertexLight implements VertexConsumer {
     @Override
     public void addVertex(float x, float y, float z, int colour, float u, float v, int overlay, int light,
                           float normalX, float normalY, float normalZ) {
+        if (this.scorchedWings != 0) colour = this.scorch(colour, x, y, z);
         if (!this.cells) {
             this.delegate.addVertex(x, y, z, colour, u, v, overlay, this.litAt(x, y, z, normalX, normalY, normalZ),
                     normalX, normalY, normalZ);
@@ -413,13 +483,14 @@ final class VehicleVertexLight implements VertexConsumer {
 
     @Override
     public VertexConsumer setColor(int r, int g, int b, int a) {
+        if (this.scorchedWings != 0) return this.setColor(a << 24 | r << 16 | g << 8 | b);
         this.delegate.setColor(r, g, b, a);
         return this;
     }
 
     @Override
     public VertexConsumer setColor(int colour) {
-        this.delegate.setColor(colour);
+        this.delegate.setColor(this.scorchedWings == 0 ? colour : this.scorch(colour, this.x, this.y, this.z));
         return this;
     }
 

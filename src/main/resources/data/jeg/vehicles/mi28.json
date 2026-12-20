@@ -9,6 +9,10 @@
   "allow_free_cam": true,
   "has_decoy": true,
   "container_type": "cabin",
+  "weather_cover": [
+    [-0.8, 1.7125, 1.25, 0.8, 3.8125, 3.25],
+    [-0.8, -0.023, 0.4636, 0.8, 3.3125, 4.8125]
+  ],
   "seats": [
     {"index": 0, "x": 0.0, "y": 1.9625, "z": 2.25, "driver": true, "enclosed": true, "ban_hand": true, "min_pitch": -80.0, "max_pitch": 80.0, "min_yaw": -80.0, "max_yaw": 80.0, "sensitivity_x": 0.0, "sensitivity_y": 0.0, "sensitivity_z": 0.0, "zoom_camera": {"x": 0.0, "y": 3.5625, "z": 2.25, "use_fixed_camera_pos": true, "use_aircraft_camera": true, "aircraft_x": 0.0, "aircraft_y": 8.0, "aircraft_z": -20.0}, "dismount": {"x": -2.5, "y": 0.5, "z": 2.5}},
     {"index": 1, "x": 0.0, "y": 1.3375, "z": 3.8125, "driver": false, "enclosed": true, "ban_hand": true, "min_pitch": -30.0, "max_pitch": 70.0, "min_yaw": -160.0, "max_yaw": 160.0, "sensitivity_x": 0.59, "sensitivity_y": 0.8, "sensitivity_z": 0.9, "zoom_camera": {"x": 0.0, "y": 0.227, "z": 1.46360625, "zoom_x": 0.0, "zoom_y": 0.362, "zoom_z": 1.556, "use_fixed_camera_pos": true, "transform": "barrel"}, "dismount": {"x": -2.5, "y": 0.5, "z": 3.5625}}
@@ -18,6 +22,11 @@
   "dismount": {"x": 1.55, "y": 0.1, "z": 0.0},
   "collision_level": "heavy",
   "turret": {"seat": 1, "render_pivot_y": 1.8, "origin_x": 0.0, "origin_y": 1.107375, "origin_z": 4.2125, "barrel_x": 0.0, "barrel_y": -0.54975, "barrel_z": -0.05110625, "guided_uses_turret": true},
+  "breakable_parts": {
+    "rotor": {"durability": 50, "effect": "lift", "remaining": 0.45, "at": [0.0, 5.44, 0.5], "bones": ["wing2", "wing4"]},
+    "tail_rotor": {"durability": 32, "effect": "yaw", "remaining": 0.55, "at": [0.0, 4.5, -11.72], "bones": ["tailPropeller"]},
+    "cannon": {"durability": 22, "effect": "fire_rate", "weapon_slots": [3], "remaining": 0.5, "at": [0.0, 1.19, 4.19], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0, "y": 1.75, "z": -0.5625, "half_width": 1.25, "half_height": 0.75, "half_depth": 2.75},
     {"part": "body", "x": 0.0, "y": 1.84375, "z": 4.0625, "half_width": 0.9375, "half_height": 0.65625, "half_depth": 1.875},
@@ -25,11 +34,11 @@
     {"part": "body", "x": 0.0, "y": 2.90625, "z": 4.34375, "half_width": 0.75, "half_height": 0.40625, "half_depth": 0.96875},
     {"part": "body", "x": 0.0, "y": 3.28125, "z": 0.09375, "half_width": 1.8125, "half_height": 0.53125, "half_depth": 3.28125},
     {"part": "body", "x": 0.0, "y": 1.90625, "z": -7.6875, "half_width": 0.625, "half_height": 0.90625, "half_depth": 4.375},
-    {"part": "turret", "x": 0.0, "y": 0.8125, "z": 4.1875, "half_width": 0.75, "half_height": 0.375, "half_depth": 0.75},
+    {"breakable": "cannon", "part": "turret", "x": 0.0, "y": 0.8125, "z": 4.1875, "half_width": 0.75, "half_height": 0.375, "half_depth": 0.75},
     {"part": "body", "x": 2.46875, "y": 2.125, "z": -0.0625, "half_width": 0.96875, "half_height": 0.875, "half_depth": 1.1875},
     {"part": "body", "x": -2.46875, "y": 2.125, "z": -0.0625, "half_width": 0.96875, "half_height": 0.875, "half_depth": 1.1875},
-    {"part": "sub_engine", "x": 0.0, "y": 3.65625, "z": -11.71875, "half_width": 0.375, "half_height": 0.84375, "half_depth": 1.09375},
-    {"part": "main_engine", "x": 0.0, "y": 4.625, "z": 0.5, "half_width": 0.625, "half_height": 0.8125, "half_depth": 0.625}
+    {"breakable": "tail_rotor", "part": "sub_engine", "x": 0.0, "y": 3.65625, "z": -11.71875, "half_width": 0.375, "half_height": 0.84375, "half_depth": 1.09375},
+    {"breakable": "rotor", "part": "main_engine", "x": 0.0, "y": 4.625, "z": 0.5, "half_width": 0.625, "half_height": 0.8125, "half_depth": 0.625}
   ],
   "weapons": [
     {"weapon": "jeg:vehicle_80mm_rocket", "ammo": "jeg:small_rocket", "energy_cost": 2, "guided": false, "seat": 0, "turret_mounted": false, "muzzle": {"x": -1.787, "y": 1.548, "z": -0.151, "mirror": true}},

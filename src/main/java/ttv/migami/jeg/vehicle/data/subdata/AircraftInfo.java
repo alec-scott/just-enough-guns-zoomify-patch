@@ -17,9 +17,13 @@ import java.util.List;
  *                        tip (vehicle data coordinates, blocks); the A-10's spot floated off a smaller wing's tip
  */
 public record AircraftInfo(double thrustLapse, boolean fixedGear, double flapStallFactor, double flapSpeedFactor,
-                           List<double[]> strikePoints, double[] wingCamera) {
+                           List<double[]> strikePoints, double[] wingCamera, double groundSpoolUp, double groundSpoolDown,
+                           double rolloutBrakeFactor) {
+    public static final double SPOOL_UP = 0.05D;
+    public static final double SPOOL_DOWN = 0.075D;
     public static final double[] A10_WING_CAMERA = {7.6D, 3.75D, -2.2D};
-    public static final AircraftInfo DEFAULT = new AircraftInfo(0.12D, false, 1.0D, 0.0D, List.of(), A10_WING_CAMERA);
+    public static final AircraftInfo DEFAULT = new AircraftInfo(0.12D, false, 1.0D, 0.0D, List.of(), A10_WING_CAMERA,
+            SPOOL_UP, SPOOL_DOWN, 1.0D);
 
     public boolean hasFlaps() {
         return this.flapStallFactor < 1.0D && this.flapSpeedFactor > 0.0D;

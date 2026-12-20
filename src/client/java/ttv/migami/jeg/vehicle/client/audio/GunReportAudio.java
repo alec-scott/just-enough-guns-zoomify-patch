@@ -40,6 +40,9 @@ public final class GunReportAudio {
             return;
         }
         ttv.migami.jeg.client.render.MissileBlastRenderer.gunFired(payload);
+        if (Ac130GunAudio.report(minecraft, payload)) {
+            return;
+        }
         if (minecraft.player != null && minecraft.player.getVehicle() != null
                 && minecraft.player.getVehicle().getId() == payload.gunId()
                 && ModSounds.ALL.containsKey(Reference.id(payload.sound() + ".fire_interior"))) {
@@ -62,10 +65,12 @@ public final class GunReportAudio {
         }
         double distance = minecraft.getCameraEntity().position().distanceTo(payload.muzzle());
         long due = minecraft.level.getGameTime() + Math.round(distance / SOUND_SPEED);
-        PENDING.add(new Pending(payload, due));
+        var gun = minecraft.level.getEntity(payload.gunId());
+        PENDING.add(new Pending(payload, due, gun == null ? Vec3.ZERO : gun.position().subtract(gun.xo, gun.yo, gun.zo)));
     }
 
     public static void tick(Minecraft minecraft) {
+        Ac130GunAudio.tick(minecraft);
         if (minecraft.level == null) {
             PENDING.clear();
             return;
@@ -75,12 +80,25 @@ public final class GunReportAudio {
             if (pending.due > now) {
                 return false;
             }
-            play(minecraft, pending.report);
+            play(minecraft, pending.report, pending.sourceVelocity);
             return true;
         });
     }
 
-    private static void play(Minecraft minecraft, GunReportPayload report) {
+    /**
+     * Doppler for a report from a moving gun (the AC-130's): c / (c - v_rel . r), v_rel the gun's velocity when it fired
+     * less the listener's now, r the unit vector from the muzzle to the listener; 1.0 for a gun standing still.
+     */
+    static float doppler(Vec3 sourceVelocity, Vec3 listenerVelocity, Vec3 muzzle, Vec3 listener) {
+        Vec3 toListener = listener.subtract(muzzle);
+        if (sourceVelocity.lengthSqr() < 1.0E-6D || toListener.lengthSqr() < 1.0E-6D) {
+            return 1.0F;
+        }
+        double closing = sourceVelocity.subtract(listenerVelocity).dot(toListener.normalize());
+        return (float) net.minecraft.util.Mth.clamp(SOUND_SPEED / (SOUND_SPEED - closing), 0.5D, 2.0D);
+    }
+
+    private static void play(Minecraft minecraft, GunReportPayload report, Vec3 sourceVelocity) {
         if (minecraft.getCameraEntity() == null) {
             return;
         }
@@ -91,17 +109,19 @@ public final class GunReportAudio {
         lastDistant = volume * AircraftSoundRange.distantShare(distance);
         lastInterior = 0.0F;
         played++;
-        layer(minecraft, report.sound() + ".fire", lastNear, muzzle);
-        layer(minecraft, report.sound() + ".fire_distant", lastDistant, muzzle);
+        var camera = minecraft.getCameraEntity();
+        float shift = doppler(sourceVelocity, camera.position().subtract(camera.xo, camera.yo, camera.zo), muzzle, camera.position());
+        layer(minecraft, report.sound() + ".fire", lastNear, muzzle, shift);
+        layer(minecraft, report.sound() + ".fire_distant", lastDistant, muzzle, shift);
     }
 
-    private static void layer(Minecraft minecraft, String name, float volume, Vec3 at) {
+    private static void layer(Minecraft minecraft, String name, float volume, Vec3 at, float shift) {
         var holder = ModSounds.ALL.get(Reference.id(name));
         if (holder == null || volume < 0.005F) {
             return;
         }
         SoundEvent sound = holder.get();
-        float pitch = 0.96F + minecraft.level.getRandom().nextFloat() * 0.08F;
+        float pitch = (0.96F + minecraft.level.getRandom().nextFloat() * 0.08F) * shift;
         minecraft.getSoundManager().play(new SimpleSoundInstance(sound.location(), SoundSource.PLAYERS, volume, pitch,
                 SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, at.x, at.y, at.z, false));
     }
@@ -122,7 +142,7 @@ public final class GunReportAudio {
         return lastInterior;
     }
 
-    private record Pending(GunReportPayload report, long due) {}
+    private record Pending(GunReportPayload report, long due, Vec3 sourceVelocity) {}
 
     /** A crew report: centred, full level until the same gun fires again, then its tail eases down. */
     static final class CrewReport extends AbstractTickableSoundInstance {

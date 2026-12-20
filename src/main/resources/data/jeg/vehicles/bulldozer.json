@@ -16,11 +16,16 @@
   "third_person_camera": {"x": 0.0, "y": 1.8, "z": -8.0},
   "dismount": {"x": 2.0, "y": 0.1, "z": -0.3},
   "collision_level": "light",
+  "breakable_parts": {
+    "track_left": {"durability": 78, "effect": "pull", "remaining": 0.5, "at": [1.11, 1.11, 0.0], "bones": []},
+    "track_right": {"durability": 78, "effect": "pull", "remaining": 0.5, "at": [-1.11, 1.11, 0.0], "bones": []},
+    "engine": {"durability": 85, "effect": "speed", "remaining": 0.5, "at": [0.0, 1.73, 1.23], "bones": []}
+  },
   "obb": [
-    {"part": "wheel_left", "x": 1.1062, "y": 0.5563, "z": -0.0000, "half_width": 0.4187, "half_height": 0.5563, "half_depth": 1.9568},
-    {"part": "wheel_right", "x": -1.1062, "y": 0.5563, "z": -0.0000, "half_width": 0.4187, "half_height": 0.5563, "half_depth": 1.9568},
+    {"breakable": "track_left", "part": "wheel_left", "x": 1.1062, "y": 0.5563, "z": -0.0000, "half_width": 0.4187, "half_height": 0.5563, "half_depth": 1.9568},
+    {"breakable": "track_right", "part": "wheel_right", "x": -1.1062, "y": 0.5563, "z": -0.0000, "half_width": 0.4187, "half_height": 0.5563, "half_depth": 1.9568},
     {"part": "body", "x": 0.0000, "y": 0.4313, "z": 0.0156, "half_width": 0.7750, "half_height": 0.2312, "half_depth": 1.9219},
-    {"part": "main_engine", "x": 0.0000, "y": 1.0500, "z": 1.2344, "half_width": 0.7375, "half_height": 0.6750, "half_depth": 0.9844},
+    {"breakable": "engine", "part": "main_engine", "x": 0.0000, "y": 1.0500, "z": 1.2344, "half_width": 0.7375, "half_height": 0.6750, "half_depth": 0.9844},
     {"part": "body", "x": 0.0000, "y": 2.0375, "z": -0.4062, "half_width": 0.8313, "half_height": 0.9375, "half_depth": 0.7750},
     {"part": "body", "x": -0.0062, "y": 1.4625, "z": -1.4125, "half_width": 1.2938, "half_height": 0.3625, "half_depth": 0.3750},
     {"part": "body", "x": 0.0000, "y": 0.5562, "z": -2.2656, "half_width": 0.8750, "half_height": 0.4687, "half_depth": 0.4781},

@@ -103,6 +103,9 @@ public final class BallisticProtection {
             case "vehicle_30mm_cannon_he" -> 3.20F;
             // The HPJ-11's 30 mm (proximity-fuzed): through aircraft and light vehicles, not a tank's front.
             case "vehicle_hpj11_ciws" -> 7.50F;
+            // The flak cannon's 35 mm: its burst's fragments get through any aircraft's skin, the A-10's (8.0) included, so a
+            // hit on the body counts, not only one on an engine (the user, 2026-12-15). It only ever bursts on aircraft.
+            case "vehicle_flak_35mm" -> 8.50F;
             // The LAV-AD's GAU-12/U (25 mm, M792 HEI-T and PGU-20 API): below the HPJ-11's 30 mm.
             case "vehicle_gau12_cannon" -> 7.00F;
             case "vehicle_70mm_rocket", "vehicle_80mm_rocket" -> 5.50F;

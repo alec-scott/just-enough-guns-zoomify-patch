@@ -21,6 +21,10 @@
   "turret": {"seat": 0, "render_pivot_y": 0.0, "origin_x": 0.0, "origin_y": 0.3565, "origin_z": -0.1268,
              "barrel_x": 0.0, "barrel_y": 0.507, "barrel_z": -0.1584, "guided_uses_turret": false,
              "traverse_rate": 0.5, "elevation_rate": 0.5},
+  "breakable_parts": {
+    "mount": {"durability": 25, "effect": "traverse", "remaining": 0.45, "at": [0.17, 0.81, -0.16], "bones": []},
+    "tubes": {"durability": 22, "effect": "fire_rate", "remaining": 0.5, "at": [0.2, 1.14, -0.13], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0405, "y": 0.2571, "z": -0.5936, "half_width": 0.5938, "half_height": 0.0312, "half_depth": 0.0625},
     {"part": "body", "x": 0.6343, "y": 0.1946, "z": -0.9061, "half_width": 0.125, "half_height": 0.0937, "half_depth": 1.0625},
@@ -34,14 +38,14 @@
     {"part": "wheel_right", "x": -0.7177, "y": 0.3093, "z": 0.0916, "half_width": 0.0938, "half_height": 0.25, "half_depth": 0.25},
     {"part": "wheel_right", "x": -0.7177, "y": 0.3093, "z": 0.0916, "half_width": 0.0938, "half_height": 0.1875, "half_depth": 0.3125},
     {"part": "wheel_right", "x": -0.5931, "y": 0.2815, "z": 0.0638, "half_width": 0.0309, "half_height": 0.2153, "half_depth": 0.2153},
-    {"part": "body", "x": 0.0776, "y": 0.3879, "z": -0.1343, "half_width": 0.5687, "half_height": 0.0758, "half_depth": 0.1896, "follows": "turret"},
-    {"part": "body", "x": 0.5232, "y": 0.4638, "z": -0.0964, "half_width": 0.256, "half_height": 0.1517, "half_depth": 0.1517, "follows": "turret"},
-    {"part": "body", "x": -0.4157, "y": 0.5775, "z": -0.1556, "half_width": 0.0754, "half_height": 0.1137, "half_depth": 0.2108, "follows": "turret"},
-    {"part": "body", "x": 0.4947, "y": 0.5596, "z": -0.2481, "half_width": 0.1517, "half_height": 0.2475, "half_depth": 0.3033, "follows": "turret"},
-    {"part": "turret", "x": 0.6465, "y": 0.8292, "z": -0.2188, "half_width": 0.0273, "half_height": 0.0343, "half_depth": 0.0925, "follows": "barrel"},
-    {"part": "turret", "x": 0.0178, "y": 0.8635, "z": -0.0338, "half_width": 0.4164, "half_height": 0.2776, "half_depth": 0.6477, "follows": "barrel"},
-    {"part": "turret", "x": 0.0178, "y": 0.771, "z": -0.1726, "half_width": 0.5089, "half_height": 0.1851, "half_depth": 0.2313, "follows": "barrel"},
-    {"part": "turret", "x": 0.1103, "y": 0.8635, "z": -0.08, "half_width": 0.5089, "half_height": 0.1851, "half_depth": 0.2313, "follows": "barrel"}
+    {"breakable": "mount", "part": "body", "x": 0.0776, "y": 0.3879, "z": -0.1343, "half_width": 0.5687, "half_height": 0.0758, "half_depth": 0.1896, "follows": "turret"},
+    {"breakable": "mount", "part": "body", "x": 0.5232, "y": 0.4638, "z": -0.0964, "half_width": 0.256, "half_height": 0.1517, "half_depth": 0.1517, "follows": "turret"},
+    {"breakable": "mount", "part": "body", "x": -0.4157, "y": 0.5775, "z": -0.1556, "half_width": 0.0754, "half_height": 0.1137, "half_depth": 0.2108, "follows": "turret"},
+    {"breakable": "mount", "part": "body", "x": 0.4947, "y": 0.5596, "z": -0.2481, "half_width": 0.1517, "half_height": 0.2475, "half_depth": 0.3033, "follows": "turret"},
+    {"breakable": "tubes", "part": "turret", "x": 0.6465, "y": 0.8292, "z": -0.2188, "half_width": 0.0273, "half_height": 0.0343, "half_depth": 0.0925, "follows": "barrel"},
+    {"breakable": "tubes", "part": "turret", "x": 0.0178, "y": 0.8635, "z": -0.0338, "half_width": 0.4164, "half_height": 0.2776, "half_depth": 0.6477, "follows": "barrel"},
+    {"breakable": "tubes", "part": "turret", "x": 0.0178, "y": 0.771, "z": -0.1726, "half_width": 0.5089, "half_height": 0.1851, "half_depth": 0.2313, "follows": "barrel"},
+    {"breakable": "tubes", "part": "turret", "x": 0.1103, "y": 0.8635, "z": -0.08, "half_width": 0.5089, "half_height": 0.1851, "half_depth": 0.2313, "follows": "barrel"}
   ],
   "weapons": [
     {"weapon": "jeg:vehicle_type63_he", "ammo": "jeg:rocket_107mm_he", "energy_cost": 0, "guided": false, "seat": 0,

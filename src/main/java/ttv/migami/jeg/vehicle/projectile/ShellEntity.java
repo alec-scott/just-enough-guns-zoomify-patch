@@ -30,9 +30,15 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import ttv.migami.jeg.outpost.Outposts;
+import ttv.migami.jeg.vehicle.util.PillagerPlayerDamage;
 import ttv.migami.jeg.entity.WarheadBlockDamage;
+import ttv.migami.jeg.network.BulletTrailPayload;
 import ttv.migami.jeg.network.MissileBlastPayload;
+import ttv.migami.jeg.vehicle.entity.Ac130Entity;
+import ttv.migami.jeg.vehicle.entity.Mk42Entity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
+import ttv.migami.jeg.vehicle.util.PillagerVehicleDamage;
 import ttv.migami.jeg.vehicle.util.ShellBallistics;
 import ttv.migami.jeg.vehicle.util.VehicleSoundHelper;
 
@@ -44,7 +50,14 @@ import ttv.migami.jeg.vehicle.util.VehicleSoundHelper;
  * missiles and flying mobs, and knocks missiles out of the air. An incendiary bursts over where it would land and its
  * burning fragments, shells of this type too, set the ground there alight.
  */
-public class ShellEntity extends Entity {
+public class ShellEntity extends Entity implements PillagerPlayerDamage.Carrier {
+    private PillagerPlayerDamage attack = PillagerPlayerDamage.NONE;
+
+    @Override
+    public PillagerPlayerDamage attack() {
+        return this.attack;
+    }
+
     /** The firing gun is ignored this long, so a shell can't strike its own barrel on the way out. */
     private static final int ARMING_TICKS = 3;
     /** A proximity burst knocks down missiles this close to it (they can't be hurt, see VehicleMissileEntity). */
@@ -139,9 +152,14 @@ public class ShellEntity extends Entity {
     public record Dispense(int count, double spread, double speedMin, double speedMax, int afterTicks, int lookAheadTicks,
                            Warhead child, ShellBallistics childBallistics) {}
 
+    private float damageScale = 1.0F;
+    private @Nullable BlockPos guardOrigin;
     private int ownerId = -1;
     private int launcherId = -1;
+    public static final int AC130_TRACER = 0xFFAC42;
     private boolean navalShell;
+    private boolean mk42He;
+    private boolean ac130Shell;
     private ShellBallistics ballistics;
     private Warhead warhead;
     private final FarFlight farFlight = new FarFlight();
@@ -153,10 +171,22 @@ public class ShellEntity extends Entity {
 
     public ShellEntity(EntityType<? extends ShellEntity> type, Level level, @Nullable Entity owner, Entity launcher,
                        Vec3 position, Vec3 velocity, ShellBallistics ballistics, Warhead warhead) {
+        this(type, level, owner, launcher, position, velocity, ballistics, warhead, PillagerVehicleDamage.scale(owner), PillagerPlayerDamage.shot(owner), Outposts.guardOrigin(owner));
+    }
+
+    // Submunitions inherit the scale even if the operator has gone by the time the carrier bursts.
+    private ShellEntity(EntityType<? extends ShellEntity> type, Level level, @Nullable Entity owner, Entity launcher,
+                        Vec3 position, Vec3 velocity, ShellBallistics ballistics, Warhead warhead, float damageScale,
+                        PillagerPlayerDamage attack, @Nullable BlockPos guardOrigin) {
         this(type, level);
+        this.attack = attack;
+        this.guardOrigin = guardOrigin;
+        this.damageScale = damageScale;
         this.ownerId = owner == null ? -1 : owner.getId();
         this.launcherId = launcher.getId();
-        this.navalShell = launcher instanceof ttv.migami.jeg.vehicle.entity.Mk42Entity
+        this.ac130Shell = launcher instanceof Ac130Entity && warhead == Ac130Entity.HE_105;
+        this.mk42He = launcher instanceof Mk42Entity && warhead == Mk42Entity.HE;
+        this.navalShell = launcher instanceof Mk42Entity
                 || launcher instanceof ttv.migami.jeg.vehicle.entity.Bl132Entity;
         this.ballistics = ballistics;
         this.warhead = warhead;
@@ -254,7 +284,7 @@ public class ShellEntity extends Entity {
             if (this.hitAlongPath(serverLevel, this.position(), next)) {
                 return;
             }
-            if (this.warhead.proximityFuzed() && this.tickCount > this.warhead.proximityArmTicks()
+            if (this.warhead.proximityFuzed() && (this.mk42He || this.tickCount > this.warhead.proximityArmTicks())
                     && this.proximityAlongPath(serverLevel, this.position(), next)) {
                 return;
             }
@@ -296,8 +326,22 @@ public class ShellEntity extends Entity {
         return blockHit.getType() == HitResult.Type.MISS ? null : new Strike(reach, null, blockHit);
     }
 
+    private void sendTracer(ServerLevel level, Vec3 start, Vec3 end) {
+        var segment = new BulletTrailPayload(new int[]{this.getId()}, new Vec3[]{start}, new Vec3[]{end.subtract(start)},
+                AC130_TRACER, 1.0F, 2, 0.0D, this.ownerId, true, true, false);
+        for (ServerPlayer player : level.players()) {
+            if (player.position().distanceToSqr(start) <= FarFlight.VISIBLE_RANGE * FarFlight.VISIBLE_RANGE
+                    && ServerPlayNetworking.canSend(player, BulletTrailPayload.TYPE)) {
+                ServerPlayNetworking.send(player, segment);
+            }
+        }
+    }
+
     private boolean hitAlongPath(ServerLevel level, Vec3 start, Vec3 end) {
         Strike strike = this.strikeAlong(level, start, end);
+        if (this.ac130Shell) {
+            this.sendTracer(level, start, strike == null ? end : strike.at());
+        }
         if (strike == null) {
             return false;
         }
@@ -360,8 +404,8 @@ public class ShellEntity extends Entity {
         this.setPos(burstAt);
         Entity owner = this.ownerId < 0 ? null : level.getEntity(this.ownerId);
         if (!this.armedAt(level, below) || !this.armedAt(level, burstAt)) {
-            if (struck != null) {
-                struck.hurtServer(level, this.damageSources().thrown(this, owner), this.warhead.directHitDamage());
+            if (struck != null && !friendly(struck)) {
+                attack.hurt(struck, this.damageSources().thrown(this, owner), this.warhead.directHitDamage() * this.damageScale);
             }
             level.sendParticles(ParticleTypes.SMOKE, burstAt.x, burstAt.y, burstAt.z, 6, 0.2D, 0.2D, 0.2D, 0.02D);
             this.discard();
@@ -383,7 +427,7 @@ public class ShellEntity extends Entity {
             // n ticks of (gravity, then the step) from v: n v - g n (n + 1) / 2.
             Vec3 velocity = landing.subtract(burstAt).scale(1.0D / ticks).add(0.0D, gravity * (ticks + 1) / 2.0D, 0.0D);
             ShellEntity fragment = new ShellEntity(ttv.migami.jeg.init.ModEntities.CANNON_SHELL.get(), level, owner,
-                    launcher == null ? this : launcher, burstAt, velocity, fill.fragmentBallistics(), fill.fragment());
+                    launcher == null ? this : launcher, burstAt, velocity, fill.fragmentBallistics(), fill.fragment(), this.damageScale, attack, guardOrigin);
             fragment.tickCount = ARMING_TICKS + 1;
             fragment.entityData.set(DATA_BURNING, true);
             level.addFreshEntity(fragment);
@@ -438,16 +482,16 @@ public class ShellEntity extends Entity {
         Vec3 centre = this.position();
         Entity owner = this.ownerId < 0 ? null : level.getEntity(this.ownerId);
         int seconds = this.warhead.burnSeconds();
-        if (struck != null) {
-            struck.invulnerableTime = 0;
-            struck.hurtServer(level, this.damageSources().thrown(this, owner), this.warhead.directHitDamage());
+        if (struck != null && !friendly(struck)) {
+            if (!attack.applies(struck)) struck.invulnerableTime = 0;
+            attack.hurt(struck, this.damageSources().thrown(this, owner), this.warhead.directHitDamage() * this.damageScale);
             if (!(struck instanceof VehicleEntity)) {
-                struck.igniteForSeconds(seconds);
+                attack.ignite(struck, seconds);
             }
         }
         for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, new AABB(centre, centre).inflate(FRAGMENT_SPLASH),
                 entity -> entity.isAlive() && entity.getBoundingBox().distanceToSqr(centre) <= FRAGMENT_SPLASH * FRAGMENT_SPLASH)) {
-            near.igniteForSeconds(seconds * 0.5F);
+            if (!friendly(near)) attack.ignite(near, seconds * 0.5F);
         }
         BlockHitResult block = this.blockStruck;
         if (block != null) {
@@ -497,7 +541,7 @@ public class ShellEntity extends Entity {
                     this.random.triangle(0.0D, spread)).normalize();
             double share = d.speedMin() + this.random.nextDouble() * (d.speedMax() - d.speedMin());
             ShellEntity child = new ShellEntity(ttv.migami.jeg.init.ModEntities.CANNON_SHELL.get(),
-                    level, owner, launcher == null ? this : launcher, this.position(), aim.scale(speed * share), d.childBallistics(), d.child());
+                    level, owner, launcher == null ? this : launcher, this.position(), aim.scale(speed * share), d.childBallistics(), d.child(), this.damageScale, attack, guardOrigin);
             // Children of a shell already well in flight are armed: they may strike the gun's own cover only if aimed
             // at it. Children of a shell that breaks up at the muzzle keep its arming time, or they strike the gun's
             // own barrel (the YX-100's muzzle sits on its barrel box: 1,000 damage to itself, 2026-11-18).
@@ -522,7 +566,9 @@ public class ShellEntity extends Entity {
             Vec3 centre = target.getBoundingBox().getCenter();
             double share = lengthSqr < 1.0E-9D ? 0.0D : Math.clamp(centre.subtract(start).dot(segment) / lengthSqr, 0.0D, 1.0D);
             Vec3 point = start.add(segment.scale(share));
-            if (Math.sqrt(target.getBoundingBox().distanceToSqr(point)) <= radius && share < bestShare) {
+            if (share < bestShare && target.getBoundingBox().distanceToSqr(point) <= radius * radius
+                    && (!this.mk42He || this.armedAt(level, point)
+                    && NavalFlak.clear(level, this, level.getEntity(this.ownerId), target, point))) {
                 best = point;
                 bestShare = share;
             }
@@ -531,7 +577,7 @@ public class ShellEntity extends Entity {
             return false;
         }
         this.setPos(best);
-        this.burst(level, null);
+        this.burst(level, null, this.mk42He);
         return true;
     }
 
@@ -554,6 +600,14 @@ public class ShellEntity extends Entity {
     }
 
     private void burst(ServerLevel level, @Nullable Entity struck) {
+        this.burst(level, struck, this.mk42He && struck != null && this.isAirTarget(struck.getRootVehicle()));
+    }
+
+    private boolean friendly(Entity target) {
+        return guardOrigin != null && guardOrigin.equals(Outposts.guardOrigin(target));
+    }
+
+    private void burst(ServerLevel level, @Nullable Entity struck, boolean flak) {
         Vec3 centre = this.position();
         Warhead w = this.warhead;
         if (w.burnSeconds() > 0) {
@@ -569,18 +623,18 @@ public class ShellEntity extends Entity {
         }
         if (!w.kinetic() && !this.armedAt(level, centre)) {
             // Fuze still safe: a burst this close would hit its own gun. It strikes as solid shot and breaks up.
-            if (struck != null) {
+            if (struck != null && !friendly(struck)) {
                 Entity shooter = this.ownerId < 0 ? null : level.getEntity(this.ownerId);
-                struck.hurtServer(level, this.damageSources().thrown(this, shooter), w.directHitDamage());
+                attack.hurt(struck, this.damageSources().thrown(this, shooter), w.directHitDamage() * this.damageScale);
             }
             level.sendParticles(ParticleTypes.SMOKE, centre.x, centre.y, centre.z, 6, 0.2D, 0.2D, 0.2D, 0.02D);
             this.discard();
             return;
         }
         if (w.smoke()) {
-            if (struck != null) {
+            if (struck != null && !friendly(struck)) {
                 Entity shooter = this.ownerId < 0 ? null : level.getEntity(this.ownerId);
-                struck.hurtServer(level, this.damageSources().thrown(this, shooter), w.directHitDamage());
+                attack.hurt(struck, this.damageSources().thrown(this, shooter), w.directHitDamage() * this.damageScale);
             }
             ttv.migami.jeg.entity.SmokeGrenadeEntity.smokeScreen(level, centre, 3);
             this.discard();
@@ -588,10 +642,10 @@ public class ShellEntity extends Entity {
         }
         if (w.kinetic()) {
             // Solid shot: it hurts what it strikes, every one counting when several arrive together.
-            if (struck != null) {
+            if (struck != null && !friendly(struck)) {
                 Entity shooter = this.ownerId < 0 ? null : level.getEntity(this.ownerId);
-                struck.invulnerableTime = 0;
-                struck.hurtServer(level, this.damageSources().thrown(this, shooter), w.directHitDamage());
+                if (!attack.applies(struck)) struck.invulnerableTime = 0;
+                attack.hurt(struck, this.damageSources().thrown(this, shooter), w.directHitDamage() * this.damageScale);
             }
             level.sendParticles(ParticleTypes.CRIT, centre.x, centre.y, centre.z, 3, 0.05D, 0.05D, 0.05D, 0.1D);
             if (struck instanceof VehicleEntity) {
@@ -610,17 +664,22 @@ public class ShellEntity extends Entity {
             this.discard();
             return;
         }
-        byte kind = this.navalShell ? MissileBlastPayload.KIND_NAVAL_SHELL : MissileBlastPayload.KIND_SHELL;
-        MissileBlastPayload blast = new MissileBlastPayload(centre, Math.max(w.explosionPower(), 2.0F), w.blastRadius(), false, true)
-                .moving(this.getDeltaMovement(), kind);
-        for (ServerPlayer player : level.players()) {
-            if (player.position().distanceToSqr(centre) < FarFlight.VISIBLE_RANGE * FarFlight.VISIBLE_RANGE
-                    && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {
-                ServerPlayNetworking.send(player, blast);
+        if (flak) {
+            NavalFlak.burst(level, centre);
+        } else {
+            byte kind = this.ac130Shell ? MissileBlastPayload.KIND_HE
+                    : this.navalShell ? MissileBlastPayload.KIND_NAVAL_SHELL : MissileBlastPayload.KIND_SHELL;
+            MissileBlastPayload blast = new MissileBlastPayload(centre, Math.max(w.explosionPower(), 2.0F), w.blastRadius(), false, true)
+                    .moving(this.getDeltaMovement(), kind);
+            for (ServerPlayer player : level.players()) {
+                if (player.position().distanceToSqr(centre) < FarFlight.VISIBLE_RANGE * FarFlight.VISIBLE_RANGE
+                        && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {
+                    ServerPlayNetworking.send(player, blast);
+                }
             }
         }
         if (w.explosionPower() > 0.0F) {
-            // The blast's look and bang come from the payload above (the bang arrives with the shockwave).
+            // Only the block damage runs here. The effects above supply the flash and report.
             level.explode(this, null, WarheadBlockDamage.blocksOnly(this, 1.0F), centre.x, centre.y, centre.z, w.explosionPower(),
                     false, ExplosionInteraction.TNT, ParticleTypes.SMOKE, ParticleTypes.SMOKE, WeightedList.of(),
                     Holder.direct(SoundEvents.EMPTY));
@@ -628,6 +687,9 @@ public class ShellEntity extends Entity {
         }
         Entity owner = this.ownerId < 0 ? null : level.getEntity(this.ownerId);
         this.blastEntities(level, centre, struck, owner);
+        if (this.ac130Shell) {
+            SecondaryBlasts.afterAc130Impact(level, centre, this.random, this, owner, this.damageScale);
+        }
         if (w.proximityFuzed()) {
             for (Entity missile : level.getEntities(this, new AABB(centre, centre).inflate(MISSILE_KILL_RADIUS),
                     entity -> entity instanceof VehicleMissileEntity && entity.position().distanceTo(centre) <= MISSILE_KILL_RADIUS)) {
@@ -649,17 +711,18 @@ public class ShellEntity extends Entity {
         AABB area = new AABB(centre, centre).inflate(w.blastRadius());
         boolean struckHurt = false;
         for (Entity target : level.getEntities(this, area, entity -> entity instanceof LivingEntity || entity instanceof VehicleEntity)) {
+            if (friendly(target)) continue;
             float damage = w.blastDamage() * falloff(target, centre, w.blastRadius());
             if (target == struck) {
                 damage += w.directHitDamage();
                 struckHurt = true;
             }
             if (damage > 0.5F) {
-                target.hurtServer(level, source, damage);
+                attack.hurt(target, source, damage * this.damageScale);
             }
         }
-        if (struck != null && !struckHurt) {
-            struck.hurtServer(level, source, w.directHitDamage() + w.blastDamage());
+        if (struck != null && !struckHurt && !friendly(struck)) {
+            attack.hurt(struck, source, (w.directHitDamage() + w.blastDamage()) * this.damageScale);
         }
     }
 
@@ -714,12 +777,18 @@ public class ShellEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
+        guardOrigin = input.read("GuardOrigin", BlockPos.CODEC).orElse(null);
+        attack = PillagerPlayerDamage.load(level(), input);
+        damageScale = input.getFloatOr("DamageScale", 1.0F);
         this.ownerId = input.getIntOr("OwnerId", -1);
         this.launcherId = input.getIntOr("LauncherId", -1);
     }
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
+        if (guardOrigin != null) output.store("GuardOrigin", BlockPos.CODEC, guardOrigin);
+        attack.save(output);
+        output.putFloat("DamageScale", damageScale);
         output.putInt("OwnerId", this.ownerId);
         output.putInt("LauncherId", this.launcherId);
     }

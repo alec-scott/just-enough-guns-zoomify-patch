@@ -1,0 +1,58 @@
+{
+  "engine_cockpit": {
+    "original": "7c4aab9c98ae33e891f67b236abe99a65ce2fe9fb5ddd5df7c658d0b012a4ad6",
+    "processed": "33eda76122955e0a4a20d8fce16c60c6b208efc7b335354cce2be7f848c26c60"
+  },
+  "engine_idle_cockpit": {
+    "original": "b4b013b60c0b21c18c483a44adfcbe13345de49493cf8088fbc001d7e00ea7bf",
+    "processed": "a5e78629b85bc07f2dad7472faa17a959ad5f899db6453cc73618d600d238754"
+  },
+  "engine_start_cockpit": {
+    "original": "557954e2e4e8aad0bbd0d4cfbf65735a9e86c7f3a53c9cd70b3e776cf4860b53",
+    "processed": "97eb22263613799edfc8634927ce83c405e7b7e90f1b212d09efab091d6a4928"
+  },
+  "engine_shutdown_cockpit": {
+    "original": "5c6d75f9bc4b2546773dd968c4ebd47ca9528263642291242ddd133c1f7771fe",
+    "processed": "231f382285f2b3cc50c8d2f32b8bd2ea163b44326444c9bd681f7f66635ed3f3"
+  },
+  "airframe/apu_cockpit": {
+    "original": "ad2685cb1c13784fbfd86a66c6d4982a917cc05f2400c1aa69729923e7979367",
+    "processed": "292b41f56c264a03dc8c45fa3e521866fd90ec2e6077d20100fd10063a58d6db"
+  },
+  "airframe/cabin": {
+    "original": "458867fcb2c256c5283873c510edf9c4002a79731dc0ad5a08979102d492170f",
+    "processed": "8530db17c7bdf4d242b2a6d71b0116ab4c163d2f50de1bc34fa138b86016f754"
+  },
+  "airframe/climb_cockpit": {
+    "original": "63866c1999855be45282a6c5de5680923d721090ce6d680c6b52ba3fec7f2ca0",
+    "processed": "4fbb50c4a9143e68398e475eb7c8830b2f3ed16803cf82767d5c08fd975f952f"
+  },
+  "airframe/cockpit_flight": {
+    "original": "662d59bb91c875d833321fd6dcf2a70859f6b8bc5675902834778c21b7136883",
+    "processed": "9836fed6deabfcdecab2c87d9072b4723d4fadd755a277598a0c20ecd22fd90d"
+  },
+  "airframe/descent_cockpit": {
+    "original": "8ab1e60761465b7313521b0cde5d1917f7967a1910156721bb9227623dd4677d",
+    "processed": "5d7ea12d2b1baca5bdd622af24c3125560c6427972375b8d679356d5ce293474"
+  },
+  "airframe/runup_cockpit": {
+    "original": "498d5961a7b49e78255781b5dac530996f1aa70295eec7f0e71b62f557034a9b",
+    "processed": "11ace46123566a989c20659b6f63bc29fa436bbbf30c4e1223b1cba50c0d36a7"
+  },
+  "airframe/takeoff_cockpit": {
+    "original": "07a04653785ac846d3d9e3f9df4ce0029a156a20c704ca0aefe44ea8a9debf69",
+    "processed": "8b2f9b687f0f96f1df67359504637b917ca0fc2e58689ce99ac56439e935098b"
+  },
+  "airframe/runway_roll_cockpit": {
+    "original": "724d55e5312d904ca5cbe291918a352ec79b6ab83f327c6b8258cc64b396375a",
+    "processed": "a95170c4b1c66b0115615f2f7fba79dd63d2401315a3e88576a518f9550746f7"
+  },
+  "taxi/taxi_cockpit": {
+    "original": "520a15855d8f0dc8bee34ae765f2eafd20ce0c556ea5e89bbd1bde907428b227",
+    "processed": "ff572c55ed1c55e96e5a026bfa744bd1a6d2e724d040c80f3be4a61c369b2b1d"
+  },
+  "taxi/tread_cockpit": {
+    "original": "48c90faf88c294775d19b3e4321f2e5f7087885f92b26547e99f925269d0b49f",
+    "processed": "53d6844a43162a594440465095d6571f7688e03b0709de46326981534e3b7517"
+  }
+}

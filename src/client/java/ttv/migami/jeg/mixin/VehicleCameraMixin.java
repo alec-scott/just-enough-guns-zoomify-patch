@@ -1,5 +1,6 @@
 package ttv.migami.jeg.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
@@ -17,7 +18,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import ttv.migami.jeg.vehicle.client.Ac130GunnerCamera;
 import ttv.migami.jeg.vehicle.client.VehicleCameraHandler;
+import ttv.migami.jeg.vehicle.client.overlay.Ac130Sensor;
+import ttv.migami.jeg.vehicle.entity.Ac130Entity;
 import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
@@ -56,6 +60,13 @@ public abstract class VehicleCameraMixin implements VehicleCameraHandler.Vehicle
     @Shadow
     private Entity entity;
 
+    // Only the camera becomes first person. F5 and cabin audio still use the selected perspective.
+    @ModifyExpressionValue(method = {"alignWithEntity", "tickFov"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/CameraType;isFirstPerson()Z"))
+    private boolean jeg$sensorPerspective(boolean firstPerson) {
+        return firstPerson || Ac130Sensor.zoomView(Minecraft.getInstance());
+    }
+
     @Inject(
             method = "update",
             at = @At("TAIL")
@@ -68,13 +79,19 @@ public abstract class VehicleCameraMixin implements VehicleCameraHandler.Vehicle
         }
         float partialTick = this.getCameraEntityPartialTicks(deltaTracker);
         CameraType cameraType = minecraft.options.getCameraType();
-        boolean detached = !cameraType.isFirstPerson();
+        boolean detached = !cameraType.isFirstPerson() && !Ac130Sensor.zoomView(minecraft);
         boolean thirdPersonReverse = cameraType.isMirrored();
         if (detached && vehicle.isJetPodView(player)) {
             // A jet's targeting pod is the same view in every camera mode.
             Vec3 podPosition = vehicle.cameraPositionFor(player, partialTick);
             this.jeg$setCameraRotation(vehicle.cameraRotationFor(player, partialTick));
             this.setPosition(podPosition.x, podPosition.y, podPosition.z);
+            return;
+        }
+        if (detached && vehicle instanceof Ac130Entity plane && plane.isPortCrewStation(plane.getSeatIndex(player))) {
+            var view = Ac130GunnerCamera.view(plane, player, partialTick, thirdPersonReverse);
+            this.setRotation(view.yaw(), view.pitch());
+            this.setPosition(view.position().x, view.position().y, view.position().z);
             return;
         }
         if (detached) {
@@ -136,8 +153,9 @@ public abstract class VehicleCameraMixin implements VehicleCameraHandler.Vehicle
         Vec3 cameraPosition = vehicle.cameraPositionFor(player, partialTick);
         Vec3 cameraRotation = vehicle.cameraRotationFor(player, partialTick);
         if (ttv.migami.jeg.vehicle.client.PilotHeadLook.applies(player, vehicle)) {
-            // A helicopter pilot's head turns within the cockpit (free look) and comes back to the nose when let go.
-            Vec3 pinned = new Vec3(net.minecraft.util.Mth.rotLerp(partialTick, vehicle.yRotO, vehicle.getYRot()),
+            float yaw = vehicle instanceof Ac130Entity ? vehicle.renderYaw(partialTick)
+                    : net.minecraft.util.Mth.rotLerp(partialTick, vehicle.yRotO, vehicle.getYRot());
+            Vec3 pinned = new Vec3(yaw,
                     vehicle.cameraPitch(partialTick) + vehicle.cockpitViewDown(), 0.0D);
             Vec3 head = ttv.migami.jeg.vehicle.client.PilotHeadLook.view(player, vehicle, pinned);
             if (head != null) {

@@ -14,6 +14,7 @@ Just Enough Guns New is based on the original Just Enough Guns project for Forge
 
 ## Highlights
 
+- The 26.1.2 pack candidate includes the [two-seat AC-130H](design/ac130/README.md) with a scenic orbit, animated propellers and a detailed cockpit. Original model and animations by the Superb Warfare team, used with permission. See [asset credits](design/ac130/CREDITS.md).
 - Broad firearm lineup: pistols, revolvers, rifles, SMGs, shotguns, machine guns, launchers, bows, flamethrower-style weapons, and special late-game guns.
 - Survival progression: workbenches, ammo, magazines, attachments, skins, and repair items.
 - Modern gun handling: left-click shooting, right-click aiming, magazine reloads, recoil, movement spread, dynamic crosshair expansion, hit markers, muzzle effects, and bullet trails.

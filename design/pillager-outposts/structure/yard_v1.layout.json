@@ -1,0 +1,293 @@
+{
+  "layout": "jeg:outpost/yard_v1",
+  "version": 1,
+  "frame": "template local: x east, y up, z south; floor y=0, feet y=1; rotate and translate with the placed start piece",
+  "size": [
+    48,
+    25,
+    48
+  ],
+  "centre": [
+    24,
+    1,
+    24
+  ],
+  "gate": {
+    "opening": {
+      "x": [
+        21,
+        27
+      ],
+      "y": [
+        1,
+        4
+      ],
+      "z": 45
+    },
+    "faces": "south",
+    "axis_x": 24
+  },
+  "approach": {
+    "demo_player_feet": [
+      24,
+      1,
+      64
+    ],
+    "looks": "north",
+    "lane": {
+      "x": [
+        21,
+        27
+      ],
+      "z": [
+        12,
+        47
+      ]
+    }
+  },
+  "alert_lamp": {
+    "pos": [
+      24,
+      5,
+      45
+    ],
+    "block": "minecraft:redstone_lamp",
+    "switch": [
+      24,
+      5,
+      44
+    ]
+  },
+  "alert_bell": {
+    "pos": [
+      20,
+      1,
+      47
+    ],
+    "block": "minecraft:bell",
+    "attachment": "floor",
+    "ring_from": [
+      20,
+      1,
+      48
+    ]
+  },
+  "guard_feet": [
+    [
+      19,
+      1,
+      34
+    ],
+    [
+      29,
+      1,
+      34
+    ],
+    [
+      16,
+      1,
+      19
+    ],
+    [
+      32,
+      1,
+      19
+    ]
+  ],
+  "tower": {
+    "bounds": [
+      [
+        18,
+        0,
+        1
+      ],
+      [
+        30,
+        24,
+        13
+      ]
+    ],
+    "door": [
+      24,
+      1,
+      11
+    ],
+    "deck_y": 15,
+    "loot_chest": [
+      25,
+      16,
+      6
+    ]
+  },
+  "bays": [
+    {
+      "id": "pickup_a",
+      "kind": "pickup",
+      "min": [
+        4,
+        1,
+        37
+      ],
+      "max": [
+        8,
+        4,
+        43
+      ],
+      "park_facing": "north",
+      "entry": [
+        6,
+        1,
+        36
+      ]
+    },
+    {
+      "id": "pickup_b",
+      "kind": "pickup",
+      "min": [
+        12,
+        1,
+        37
+      ],
+      "max": [
+        16,
+        4,
+        43
+      ],
+      "park_facing": "north",
+      "entry": [
+        14,
+        1,
+        36
+      ]
+    },
+    {
+      "id": "workshop",
+      "kind": "tank_or_turret",
+      "min": [
+        36,
+        1,
+        38
+      ],
+      "max": [
+        42,
+        4,
+        42
+      ],
+      "park_facing": "west",
+      "entry": [
+        39,
+        1,
+        36
+      ],
+      "note": "tank bay is shallow in v1; confirm the YX100 swept box before use"
+    }
+  ],
+  "route_loop": [
+    [
+      4,
+      1,
+      15
+    ],
+    [
+      43,
+      1,
+      15
+    ],
+    [
+      43,
+      1,
+      34
+    ],
+    [
+      4,
+      1,
+      34
+    ]
+  ],
+  "route_lane": [
+    [
+      24,
+      1,
+      47
+    ],
+    [
+      24,
+      1,
+      34
+    ],
+    [
+      24,
+      1,
+      24
+    ],
+    [
+      24,
+      1,
+      15
+    ]
+  ],
+  "road_width": 6,
+  "buildings": {
+    "bunks": [
+      [
+        3,
+        0,
+        3
+      ],
+      [
+        15,
+        4,
+        11
+      ]
+    ],
+    "store": [
+      [
+        33,
+        0,
+        3
+      ],
+      [
+        44,
+        5,
+        11
+      ]
+    ],
+    "allay_yard": [
+      [
+        9,
+        0,
+        21
+      ],
+      [
+        18,
+        4,
+        29
+      ]
+    ],
+    "banner_courtyard": [
+      [
+        30,
+        0,
+        21
+      ],
+      [
+        38,
+        4,
+        29
+      ]
+    ],
+    "workshop": [
+      [
+        30,
+        0,
+        37
+      ],
+      [
+        44,
+        5,
+        44
+      ]
+    ]
+  },
+  "interior": "field_camp_v2"
+}

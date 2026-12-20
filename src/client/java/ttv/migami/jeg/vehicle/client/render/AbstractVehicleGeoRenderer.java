@@ -140,6 +140,9 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             this.submitMissingModelRender(passInfo, collector);
             return;
         }
+        if (passInfo.renderState().vehicle != null && "ah6".equals(passInfo.renderState().vehicle.vehicleDataId().getPath())) {
+            Ah6Breakaway.submit(passInfo, collector, renderType);
+        }
         Vec3 camera = passInfo.cameraState().pos;
         VehicleEntity vehicle = passInfo.renderState().vehicle;
         // A walk-in cabin's lamp, lighting the cabin as a torch lights a room.
@@ -157,12 +160,18 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             // lamp is placed by this draw's own pose (the model's root): GeckoLib's model matrix read here, when the
             // draw runs, could be another frame's or pass's, and the cabin's light flickered over the whole FSV-6 as the
             // player walked round it (the user, 2026-12-03).
-            VehicleVertexLight.Draw draw = VehicleVertexLight.begin(buffer, camera, light, vehicle, lamp, pose.pose(), true);
-            VertexConsumer out = draw.consumer();
-            int drawLight = draw.light();
-            passInfo.renderPosed(() -> passInfo.model().render(passInfo, out, drawLight, overlay, colour));
-            draw.endWholeModel();
-            poseStack.popPose();
+            VertexConsumer target = vehicle instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity
+                    ? VehicleMesh.batchAc130(buffer) : buffer;
+            try {
+                VehicleVertexLight.Draw draw = VehicleVertexLight.begin(target, camera, light, vehicle, lamp, pose.pose(), true);
+                VertexConsumer out = draw.consumer();
+                int drawLight = draw.light();
+                passInfo.renderPosed(() -> passInfo.model().render(passInfo, out, drawLight, overlay, colour));
+                draw.endWholeModel();
+            } finally {
+                poseStack.popPose();
+                if (target != buffer) VehicleMesh.flushAc130(target);
+            }
         });
     }
 
@@ -191,7 +200,11 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
     }
 
     private static boolean shouldHideVehicleWhileZooming(VehicleEntity vehicle) {
-        LocalPlayer player = Minecraft.getInstance().player;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player != null && player.getVehicle() == vehicle && ttv.migami.jeg.vehicle.client.overlay.Ac130Sensor.zoomView(mc)) {
+            return true;
+        }
         return player != null
                 && player.getVehicle() == vehicle
                 && vehicle.hasFocusedSightHud(player)
@@ -297,7 +310,7 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         if (wrecked || ratio < 0.35F) {
             snapshots.ifPresent("glass", snapshot -> snapshot.skipRender(true));
         }
-        if (wrecked || ratio < 0.15F) {
+        if (wrecked || (ratio < 0.15F && vehicle.vehicleData().defaults().obb().breakableParts().isEmpty())) {
             snapshots.ifPresent("tailPropeller", snapshot -> {
                 snapshot.skipRender(true);
                 snapshot.skipChildrenRender(true);
@@ -341,7 +354,11 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
             swingAboutHinge(snapshots, "door_right", right, PICKUP_DOOR_PIVOT_X, PICKUP_DOOR_PIVOT_Z, PICKUP_DOOR_HINGE_X, PICKUP_DOOR_HINGE_Z);
         }
         switch (vehicle.vehicleDataId().getPath()) {
-            case "ah6" -> updateHelicopterRotors(vehicle, partialTick, snapshots);
+            case "ah6" -> {
+                updateHelicopterRotors(vehicle, partialTick, snapshots);
+                Ah6Breakaway.hideMergedRotor(vehicle, snapshots);
+                Ah6Hull.pose(vehicle, ageInTicks, snapshots);
+            }
             case "ch47" -> Ch47Renderer.pose(vehicle, partialTick, snapshots);
             case "bmp2" -> {
                 updateTurret(vehicle, partialTick, snapshots, -5.0F, 74.0F);
@@ -395,11 +412,16 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 hideIf(snapshots, "missile2", kh39 < 2);
                 hideIf(snapshots, "missile1", kh39 < 1);
             }
-            case "tom6" -> {
+            case "tom6", "ac130" -> {
                 // The bush plane: the propeller turns with the engine; the flaps droop as it slows for take-off and
                 // landing (from the speed every client sees, as the flight model sets them).
                 // The same turn as the A-10's fans, so VehicleFanBlurLayer blurs it into a disc at power.
                 float spin = vehicle.jetFanRotation(partialTick) * Mth.DEG_TO_RAD;
+                if ("ac130".equals(vehicle.vehicleDataId().getPath())) {
+                    Ac130Renderer.posePropellers(snapshots, vehicle, partialTick);
+                    Ac130Renderer.poseGear(snapshots, vehicle.jetGear(partialTick));
+                    Ac130Renderer.poseLamps(snapshots, vehicle, partialTick);
+                }
                 snapshots.ifPresent("propeller", snapshot -> snapshot.setRotZ(spin));
                 var aircraft = vehicle.vehicleData().aircraft();
                 double stall = vehicle.vehicleData().defaults().engine().jetStallSpeed();
@@ -416,6 +438,8 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 snapshots.ifPresent("aileron_left", snapshot -> snapshot.setRotX(aileron));
                 snapshots.ifPresent("aileron_right", snapshot -> snapshot.setRotX(-aileron));
                 snapshots.ifPresent("elevator", snapshot -> snapshot.setRotX(elevator));
+                snapshots.ifPresent("elevator_left", snapshot -> snapshot.setRotX(elevator));
+                snapshots.ifPresent("elevator_right", snapshot -> snapshot.setRotX(elevator));
                 // GeckoLib's frame has X mirrored from the model's (the pilot's right, +X in model pixels, is its -X),
                 // so a turn to the right swings the trailing edge to its -X: a negative rotation about Y.
                 snapshots.ifPresent("rudder", snapshot -> snapshot.setRotY(-rudder));
@@ -437,8 +461,8 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                     hideIf(snapshots, "lamp_red", lamp != 3);
                 }
             }
-            case "hpj11" -> {
-                if (vehicle instanceof ttv.migami.jeg.vehicle.entity.Hpj11Entity ciws) {
+            case "hpj11", "flak" -> {
+                if (vehicle instanceof ttv.migami.jeg.vehicle.entity.AutoDefenceEntity ciws) {
                     updateHpj11(ciws, partialTick, snapshots);
                 }
             }
@@ -509,13 +533,19 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
                 }
             }
         }
+        for (int mask = vehicle.brokenPartMask(); mask != 0; mask &= mask - 1) {
+            int slot = Integer.numberOfTrailingZeros(mask);
+            var parts = vehicle.vehicleData().defaults().obb().breakableParts();
+            if (slot >= parts.size()) break;
+            for (String bone : parts.get(slot).bones()) hideIf(snapshots, bone, true);
+        }
     }
 
     /**
      * The HPJ-11: the mount and gun as any turret, the barrel cluster spinning with the rotary gun, the search radar
      * turning while the mount is manned or on automatic, and the tracking radar pointing at what it tracks.
      */
-    private static void updateHpj11(ttv.migami.jeg.vehicle.entity.Hpj11Entity ciws, float partialTick, com.geckolib.renderer.base.BoneSnapshots snapshots) {
+    private static void updateHpj11(ttv.migami.jeg.vehicle.entity.AutoDefenceEntity ciws, float partialTick, com.geckolib.renderer.base.BoneSnapshots snapshots) {
         updateTurret(ciws, partialTick, snapshots, -25.0F, 85.0F);
         float spin = ciws.rotaryGunAngle(partialTick) * Mth.DEG_TO_RAD;
         snapshots.ifPresent("barrel_cluster", snapshot -> snapshot.setRotZ(spin));
@@ -795,9 +825,10 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         float max = vehicle.maxVehicleHealth();
         float ratio = max <= 0.0F ? 1.0F : vehicle.vehicleHealth() / max;
         boolean wrecked = vehicle.isWrecked();
-        hideIf(snapshots, "wingRR", wrecked || ratio < 0.3F);
-        hideIf(snapshots, "wingRR2", wrecked || ratio < 0.3F);
-        hideIf(snapshots, "wingLB", wrecked || ratio < 0.3F);
+        boolean lostControls = wrecked || (ratio < 0.3F && vehicle.vehicleData().defaults().obb().breakableParts().isEmpty());
+        hideIf(snapshots, "wingRR", lostControls);
+        hideIf(snapshots, "wingRR2", lostControls);
+        hideIf(snapshots, "wingLB", lostControls);
         hideIf(snapshots, "youyi", wrecked);
         hideIf(snapshots, "guajia2", wrecked);
         hideIf(snapshots, "guajia3", wrecked);

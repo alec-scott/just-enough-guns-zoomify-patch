@@ -10,6 +10,10 @@
   "allow_free_cam": true,
   "has_decoy": false,
   "container_type": "small",
+  "weather_cover": [
+    [-0.8, 0.69, 0.0, 0.8, 2.08, 2.0],
+    [-0.8, 0.69, -0.625, 0.8, 2.0625, 1.375]
+  ],
   "seats": [
     {"index": 0, "x": 0.0, "y": 0.94, "z": 1.0, "driver": true, "enclosed": true, "hide_passenger": true, "ban_hand": true,
      "min_pitch": -90.0, "max_pitch": 90.0, "min_yaw": -120.0, "max_yaw": 120.0, "sensitivity_x": 0.5, "sensitivity_y": 0.0, "sensitivity_z": 0.0,
@@ -31,6 +35,12 @@
   "third_person_camera": {"x": 0.0, "y": 3.0, "z": -12.0},
   "dismount": {"x": 1.6, "y": 0.0, "z": 0.8},
   "collision_level": "heavy",
+  "breakable_parts": {
+    "engine": {"durability": 42, "effect": "thrust", "remaining": 0.5, "at": [0.0, 1.56, 2.52], "bones": []},
+    "wings": {"durability": 40, "effect": "roll", "remaining": 0.6, "at": [-0.13, 2.06, 1.06], "bones": []},
+    "elevators": {"durability": 30, "effect": "pitch", "remaining": 0.6, "at": [0.0, 2.21, -3.37], "bones": []},
+    "rudder": {"durability": 25, "effect": "yaw", "remaining": 0.6, "at": [0.02, 2.44, -3.43], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": -0.0138, "y": 2.1106, "z": -0.6234, "half_width": 0.0337, "half_height": 0.0857, "half_depth": 0.0478},
     {"part": "body", "x": 0.0021, "y": 1.6775, "z": 1.2475, "half_width": 0.4196, "half_height": 0.4025, "half_depth": 0.75},
@@ -39,16 +49,16 @@
     {"part": "body", "x": 0.0198, "y": 1.2749, "z": 0.3331, "half_width": 0.5, "half_height": 0.5, "half_depth": 2.8356},
     {"part": "body", "x": 0.0198, "y": 1.625, "z": -3.0225, "half_width": 0.25, "half_height": 0.7275, "half_depth": 0.77},
     {"part": "body", "x": 0.0198, "y": 1.3999, "z": 0.9975, "half_width": 1.0, "half_height": 0.375, "half_depth": 0.75},
-    {"part": "main_engine", "x": 0.0, "y": 1.2188, "z": 2.5219, "half_width": 0.375, "half_height": 0.3438, "half_depth": 0.6469},
-    {"part": "body", "x": 0.007, "y": 1.9285, "z": 0.9933, "half_width": 5.4258, "half_height": 0.134, "half_depth": 0.8708},
-    {"part": "body", "x": 1.9262, "y": 1.7276, "z": 1.0312, "half_width": 0.4818, "half_height": 0.067, "half_depth": 0.415},
+    {"breakable": "engine", "part": "main_engine", "x": 0.0, "y": 1.2188, "z": 2.5219, "half_width": 0.375, "half_height": 0.3438, "half_depth": 0.6469},
+    {"breakable": "wings", "part": "body", "x": 0.007, "y": 1.9285, "z": 0.9933, "half_width": 5.4258, "half_height": 0.134, "half_depth": 0.8708},
+    {"breakable": "wings", "part": "body", "x": 1.9262, "y": 1.7276, "z": 1.0312, "half_width": 0.4818, "half_height": 0.067, "half_depth": 0.415},
     {"part": "body", "x": 0.007, "y": 1.4596, "z": 0.6875, "half_width": 2.0765, "half_height": 0.201, "half_depth": 0.0713},
-    {"part": "body", "x": -2.3374, "y": 1.7946, "z": 1.1527, "half_width": 1.2057, "half_height": 0.134, "half_depth": 0.7623},
+    {"breakable": "wings", "part": "body", "x": -2.3374, "y": 1.7946, "z": 1.1527, "half_width": 1.2057, "half_height": 0.134, "half_depth": 0.7623},
     {"part": "body", "x": 0.007, "y": 1.7014, "z": 1.3282, "half_width": 2.4784, "half_height": 0.4011, "half_depth": 0.134},
-    {"part": "body", "x": 0.02, "y": 1.3734, "z": -3.4589, "half_width": 1.5825, "half_height": 0.0933, "half_depth": 0.5599},
-    {"part": "body", "x": 0.024, "y": 1.9534, "z": -3.4269, "half_width": 0.0933, "half_height": 0.4866, "half_depth": 0.5919},
+    {"breakable": "elevators", "part": "body", "x": 0.02, "y": 1.3734, "z": -3.4589, "half_width": 1.5825, "half_height": 0.0933, "half_depth": 0.5599},
+    {"breakable": "rudder", "part": "body", "x": 0.024, "y": 1.9534, "z": -3.4269, "half_width": 0.0933, "half_height": 0.4866, "half_depth": 0.5919},
     {"part": "body", "x": 0.024, "y": 1.6534, "z": -3.3336, "half_width": 0.4666, "half_height": 0.3733, "half_depth": 0.4986},
-    {"part": "body", "x": -0.0142, "y": 1.8401, "z": -3.2722, "half_width": 1.2514, "half_height": 0.3733, "half_depth": 0.1866},
+    {"breakable": "elevators", "part": "body", "x": -0.0142, "y": 1.8401, "z": -3.2722, "half_width": 1.2514, "half_height": 0.3733, "half_depth": 0.1866},
     {"part": "body", "x": -0.8815, "y": 0.4167, "z": 1.5096, "half_width": 0.2597, "half_height": 0.4167, "half_depth": 0.4367},
     {"part": "body", "x": 0.8847, "y": 0.4167, "z": 1.5096, "half_width": 0.2565, "half_height": 0.4167, "half_depth": 0.4367},
     {"part": "body", "x": 0.0508, "y": 0.6705, "z": 1.3602, "half_width": 1.0892, "half_height": 0.2539, "half_depth": 0.3377},

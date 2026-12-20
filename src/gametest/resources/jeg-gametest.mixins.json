@@ -4,7 +4,9 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "WindowNoFocusMixin",
+    "Ac130CutawayMixin",
     "VehicleEntityCostMixin",
+    "ShellHitJegVehicleMixin",
     "GameTestContextMixin",
     "GameTestRunnerMixin",
     "GameTestThreadingMixin"

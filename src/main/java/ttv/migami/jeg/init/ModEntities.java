@@ -262,6 +262,9 @@ public final class ModEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.entity.ChinookEntity>> CH47 = REGISTER.register("ch47",
             () -> EntityType.Builder.<ttv.migami.jeg.vehicle.entity.ChinookEntity>of(ttv.migami.jeg.vehicle.entity.ChinookEntity::new, MobCategory.MISC)
                     .sized(4.5F, 4.5F).clientTrackingRange(16).updateInterval(1).build(entityKey("ch47")));
+    public static final DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.entity.Ac130Entity>> AC130 = REGISTER.register("ac130",
+            () -> EntityType.Builder.<ttv.migami.jeg.vehicle.entity.Ac130Entity>of(ttv.migami.jeg.vehicle.entity.Ac130Entity::new, MobCategory.MISC)
+                    .sized(6.0F, 5.9F).clientTrackingRange(14).updateInterval(1).build(entityKey("ac130")));
     public static final DeferredHolder<EntityType<?>, EntityType<ConfiguredVehicleEntity>> TOM6 = configuredVehicle("tom6", 3.0F, 2.4F);
     /**
      * Retired 2026-11-17 (replaced by the sentry, fleet plan section 6): kept registered for one release so a saved tower
@@ -280,6 +283,10 @@ public final class ModEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.entity.Hpj11Entity>> HPJ11 = REGISTER.register("hpj11",
             () -> EntityType.Builder.<ttv.migami.jeg.vehicle.entity.Hpj11Entity>of(ttv.migami.jeg.vehicle.entity.Hpj11Entity::new, MobCategory.MISC)
                     .sized(3.2F, 2.6F).clientTrackingRange(16).updateInterval(1).build(entityKey("hpj11")));
+    /** The 35 mm flak cannon on the HPJ-11's mount (FlakCannonEntity): pillager airfields' anti-aircraft guns. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.entity.FlakCannonEntity>> FLAK = REGISTER.register("flak",
+            () -> EntityType.Builder.<ttv.migami.jeg.vehicle.entity.FlakCannonEntity>of(ttv.migami.jeg.vehicle.entity.FlakCannonEntity::new, MobCategory.MISC)
+                    .sized(2.2F, 2.6F).clientTrackingRange(16).updateInterval(1).build(entityKey("flak")));
     /** The 81 mm mortar: the baseplate plus the tube at 45 degrees (design/mortar/rig.json). */
     public static final DeferredHolder<EntityType<?>, EntityType<ttv.migami.jeg.vehicle.entity.MortarEntity>> MORTAR = REGISTER.register("mortar",
             () -> EntityType.Builder.<ttv.migami.jeg.vehicle.entity.MortarEntity>of(ttv.migami.jeg.vehicle.entity.MortarEntity::new, MobCategory.MISC)

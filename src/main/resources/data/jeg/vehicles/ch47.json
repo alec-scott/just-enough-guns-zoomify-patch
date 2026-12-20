@@ -19,6 +19,12 @@
   "third_person_camera": {"x": 0.0, "y": 9.0, "z": -26.0},
   "dismount": {"x": 0.0, "y": 1.0, "z": 0.0},
   "collision_level": "heavy",
+  "breakable_parts": {
+    "rotor_front": {"durability": 70, "effect": "yaw", "remaining": 0.55, "at": [0.0, 5.12, 6.12], "bones": []},
+    "rotor_rear": {"durability": 80, "effect": "lift", "remaining": 0.5, "at": [0.0, 6.56, -5.44], "bones": []},
+    "engine_left": {"durability": 55, "effect": "lift", "remaining": 0.78, "at": [2.04, 4.97, -5.5], "bones": []},
+    "engine_right": {"durability": 55, "effect": "lift", "remaining": 0.78, "at": [-2.04, 4.97, -5.5], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0, "y": 2.3438, "z": 6.7188, "half_width": 1.5375, "half_height": 1.7188, "half_depth": 1.6562},
     {"part": "body", "x": 0.0, "y": 0.8, "z": 0.4688, "half_width": 1.6875, "half_height": 0.2, "half_depth": 4.5938},
@@ -31,10 +37,10 @@
     {"part": "body", "x": -1.9625, "y": 1.0813, "z": 0.125, "half_width": 0.275, "half_height": 0.4813, "half_depth": 3.875},
     {"part": "body", "x": 1.9625, "y": 1.0813, "z": 0.125, "half_width": 0.275, "half_height": 0.4813, "half_depth": 3.875},
     {"part": "body", "x": 0.0, "y": 2.5, "z": -4.625, "half_width": 1.5, "half_height": 1.5, "half_depth": 0.5},
-    {"part": "main_engine", "x": 0.0, "y": 4.5938, "z": 6.125, "half_width": 1.1, "half_height": 0.5312, "half_depth": 1.125},
-    {"part": "main_engine", "x": 0.0, "y": 5.2812, "z": -5.4375, "half_width": 1.6875, "half_height": 1.2812, "half_depth": 1.6875},
-    {"part": "sub_engine", "x": -2.0375, "y": 4.5, "z": -5.5, "half_width": 0.4688, "half_height": 0.4688, "half_depth": 1.625},
-    {"part": "sub_engine", "x": 2.0375, "y": 4.5, "z": -5.5, "half_width": 0.4688, "half_height": 0.4688, "half_depth": 1.625}
+    {"breakable": "rotor_front", "part": "main_engine", "x": 0.0, "y": 4.5938, "z": 6.125, "half_width": 1.1, "half_height": 0.5312, "half_depth": 1.125},
+    {"breakable": "rotor_rear", "part": "main_engine", "x": 0.0, "y": 5.2812, "z": -5.4375, "half_width": 1.6875, "half_height": 1.2812, "half_depth": 1.6875},
+    {"breakable": "engine_right", "part": "sub_engine", "x": -2.0375, "y": 4.5, "z": -5.5, "half_width": 0.4688, "half_height": 0.4688, "half_depth": 1.625},
+    {"breakable": "engine_left", "part": "sub_engine", "x": 2.0375, "y": 4.5, "z": -5.5, "half_width": 0.4688, "half_height": 0.4688, "half_depth": 1.625}
   ],
   "weapons": [
     {"weapon": "jeg:light_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 2, "turret_mounted": false, "muzzle": {"x": 1.4062, "y": 2.2812, "z": 4.5938}},

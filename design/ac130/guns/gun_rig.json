@@ -1,0 +1,94 @@
+{
+ "gun_20_forward": {
+  "pivot": [
+   1.6908,
+   1.8147,
+   5.9763
+  ],
+  "rest_elevation": -31.5,
+  "rest_traverse": 0.0,
+  "muzzle_arm": 1.1389,
+  "off_axis": 0.0,
+  "file_rz_plus10_gives": [
+   -41.5,
+   0.0
+  ],
+  "file_ry_plus10_gives": [
+   -31.5,
+   10.0
+  ],
+  "file_rz20_ry_minus15_gives": [
+   -51.5,
+   -15.0
+  ]
+ },
+ "gun_20_aft": {
+  "pivot": [
+   1.6908,
+   1.8147,
+   5.2658
+  ],
+  "rest_elevation": -31.5,
+  "rest_traverse": -0.0,
+  "muzzle_arm": 1.1389,
+  "off_axis": 0.0,
+  "file_rz_plus10_gives": [
+   -41.5,
+   0.0
+  ],
+  "file_ry_plus10_gives": [
+   -31.5,
+   10.0
+  ],
+  "file_rz20_ry_minus15_gives": [
+   -51.5,
+   -15.0
+  ]
+ },
+ "gun_40": {
+  "pivot": [
+   1.8258,
+   1.7697,
+   -2.2359
+  ],
+  "rest_elevation": -25.083,
+  "rest_traverse": 0.073,
+  "muzzle_arm": 1.6018,
+  "off_axis": 0.0036,
+  "file_rz_plus10_gives": [
+   -35.083,
+   0.081
+  ],
+  "file_ry_plus10_gives": [
+   -25.083,
+   10.073
+  ],
+  "file_rz20_ry_minus15_gives": [
+   -45.082,
+   -14.906
+  ]
+ },
+ "gun_105": {
+  "pivot": [
+   1.5137,
+   2.1722,
+   -4.4814
+  ],
+  "rest_elevation": -20.0,
+  "rest_traverse": 0.0,
+  "muzzle_arm": 2.7365,
+  "off_axis": 0.0147,
+  "file_rz_plus10_gives": [
+   -30.0,
+   0.0
+  ],
+  "file_ry_plus10_gives": [
+   -20.0,
+   10.0
+  ],
+  "file_rz20_ry_minus15_gives": [
+   -40.0,
+   -15.0
+  ]
+ }
+}

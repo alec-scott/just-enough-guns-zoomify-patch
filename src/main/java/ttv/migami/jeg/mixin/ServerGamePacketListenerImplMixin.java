@@ -1,8 +1,13 @@
 package ttv.migami.jeg.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -10,10 +15,19 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import ttv.migami.jeg.vehicle.entity.Ac130Entity;
 import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
+    @WrapOperation(method = "handleInteract", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;isWithinEntityInteractionRange(Lnet/minecraft/world/phys/AABB;D)Z"))
+    private boolean jeg$allowCockpitUse(ServerPlayer player, AABB box, double margin,
+                                         Operation<Boolean> original, @Local Entity target) {
+        return original.call(player, box, margin)
+                || target instanceof Ac130Entity plane && plane.canBoardByUse(player);
+    }
+
     @Unique private static final double JEG_RESIDUAL_LIMIT_SQR = 0.10 * 0.10;
     @Shadow public ServerPlayer player;
     @Shadow private double vehicleLastGoodX;

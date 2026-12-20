@@ -79,6 +79,9 @@ public final class FabricEntrypoint implements ModInitializer {
         GunMobValues.init();
 
         // Commands and server lifecycle bridges.
+        ttv.migami.jeg.outpost.Outposts.register();
+        ttv.migami.jeg.outpost.OutpostUpgrade.register();
+        ttv.migami.jeg.outpost.OutpostRepair.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> GunEvents.onServerStarted(new ServerStartedEvent(server)));
         ServerTickEvents.END_SERVER_TICK.register(server -> FactionEventTicker.onServerTick(new ServerTickEvent.Post(server)));

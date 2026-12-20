@@ -1,7 +1,6 @@
 package ttv.migami.jeg.client;
 
 import net.minecraft.client.particle.FlameParticle;
-import net.minecraft.client.particle.SmokeParticle;
 import ttv.migami.jeg.client.particle.BigExplosionParticle;
 import ttv.migami.jeg.client.particle.CannonMuzzleFlareParticle;
 import ttv.migami.jeg.client.particle.CasingParticle;
@@ -20,12 +19,13 @@ public final class ParticleFactoryRegistry {
         registry.register(ModParticleTypes.LASER.get(), LaserParticle.Provider::new);
         registry.register(ModParticleTypes.BIG_EXPLOSION.get(), BigExplosionParticle.Provider::new);
         registry.register(ModParticleTypes.SMALL_EXPLOSION.get(), SmallExplosionParticle.Provider::new);
-        registry.register(ModParticleTypes.SMOKE.get(), SmokeParticle.Provider::new);
+        registry.register(ModParticleTypes.SMOKE.get(), FlareSmokeParticle.ImpactProvider::new);
         registry.register(ModParticleTypes.FIRE.get(), FlameParticle.Provider::new);
         registry.register(ModParticleTypes.ENTITY_LASER.get(), EntityLaserParticle.Provider::new);
 
         registry.register(ModParticleTypes.FLARE_SMOKE.get(), FlareSmokeParticle.SmokeProvider::new);
         registry.register(ModParticleTypes.SMOKE_SCREEN.get(), FlareSmokeParticle.ScreenProvider::new);
+        registry.register(ModParticleTypes.FLAK_PUFF.get(), FlareSmokeParticle.FlakProvider::new);
         registry.register(ModParticleTypes.FLARE.get(), FlareSmokeParticle.RedProvider::new);
         registry.register(ModParticleTypes.BLUE_FLARE.get(), FlareSmokeParticle.BlueProvider::new);
         registry.register(ModParticleTypes.COLORED_FLARE_SMOKE.get(), FlareSmokeParticle.ColoredProvider::new);

@@ -289,6 +289,26 @@ public final class AircraftLights {
     // The landing light in the wing: no lens glare or drawn shaft of its own (a white ball ahead and a stick off the wing
     // at night, the user's review, 2026-11-19); its light on the ground and the wing shows it.
     ), new Searchlight(-36.0F, 32.6F, -27.5F, 6.0F, 12.0F, 48.0F, SEARCH_WHITE, true, false));
+    private static final PointLight AC130_PORT_NAV = new PointLight(Kind.BEACON, -325.5F, 77.0F, -11.0F, RED, .16F, .75F, .20F, .50F);
+    private static final PointLight AC130_STARBOARD_NAV = new PointLight(Kind.BEACON, 325.5F, 77.0F, -11.0F, GREEN, .16F, .75F, .20F, .50F);
+    private static final PointLight AC130_TAIL_STROBE = new PointLight(Kind.STROBE, 0.0F, 71.0F, 280.8F, STROBE_WHITE, .16F, .90F, .26F, 0.0F);
+    private static final PointLight AC130_PORT_STROBE = new PointLight(Kind.STROBE, -324.6F, 76.9F, 5.6F, STROBE_WHITE, .16F, .90F, .26F, 0.0F);
+    private static final PointLight AC130_STARBOARD_STROBE = new PointLight(Kind.STROBE, 324.6F, 76.9F, 5.6F, STROBE_WHITE, .16F, .90F, .26F, 0.0F);
+    private static final LightSet AC130 = new LightSet(List.of(
+            AC130_PORT_NAV,
+            AC130_STARBOARD_NAV,
+            AC130_TAIL_STROBE,
+            new PointLight(Kind.BEACON, 0, 80.2F, 24, RED, .39F, 1.9F, .5F, 0),
+            new PointLight(Kind.BEACON, 0, 9.1F, 4, RED, .39F, 1.9F, .5F, 0),
+            AC130_PORT_STROBE,
+            AC130_STARBOARD_STROBE,
+            new PointLight(Kind.COCKPIT, 0, 64.7F, -152, 0xFFD096, 0, 2.1F, .38F, 0),
+            new PointLight(Kind.COCKPIT, -9.6F, 54, -158, 0xA9CFAB, 0, .9F, .16F, 0),
+            new PointLight(Kind.COCKPIT, 9.6F, 54, -158, 0xA9CFAB, 0, .9F, .16F, 0),
+            new PointLight(Kind.COCKPIT, 0, 53, -141, 0xA9CFAB, 0, 1.1F, .18F, 0),
+            new PointLight(Kind.COCKPIT, 0, 50, -69, 0xFFAF63, 0, 3.2F, 0.25F, 0),
+            new PointLight(Kind.COCKPIT, 0, 50, 54, 0xFFAF63, 0, 3.2F, 0.25F, 0)
+    ), new Searchlight(-58, 65.5F, -26.4F, 15, 12, 48, SEARCH_WHITE, true));
     /** The LAV-150: the caged lamp boxes on the glacis and the small tail lamps at the rear corners (design/lav150). */
     private static final LightSet LAV150 = new LightSet(List.of(
             new PointLight(Kind.POSITION, -10.5F, 30.7F, -40.4F, SEARCH_WHITE, .16F, 1.1F, .14F, 0),
@@ -453,6 +473,7 @@ public final class AircraftLights {
             case "yx100" -> YX100;
             case "speedboat" -> SPEEDBOAT;
             case "tom6" -> TOM6;
+            case "ac130" -> AC130;
             case "lav150" -> LAV150;
             case "lav25", "lavad" -> LAV_8X8;
             case "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow" -> PICKUP;
@@ -569,6 +590,9 @@ public final class AircraftLights {
      */
     @org.jetbrains.annotations.Nullable
     static float[] cabinBox(VehicleEntity vehicle, float partialTick) {
+        if ("ac130".equals(vehicle.vehicleDataId().getPath())) {
+            return new float[]{-1.9F, 1.1F, -10.7F, 1.9F, 4.65F, 5.6F};
+        }
         if (vehicle instanceof ttv.migami.jeg.vehicle.entity.ChinookEntity) {
             return new float[]{(float) -ttv.migami.jeg.vehicle.entity.ChinookEntity.HALF_IN, (float) ttv.migami.jeg.vehicle.entity.ChinookEntity.FLOOR_Y,
                     (float) -ttv.migami.jeg.vehicle.entity.ChinookEntity.BULKHEAD_Z,
@@ -611,6 +635,9 @@ public final class AircraftLights {
         }
         if (!lampsOn(vehicle)) {
             return null;
+        }
+        if ("ac130".equals(vehicle.vehicleDataId().getPath())) {
+            return new InteriorLamp(0, 4.4F, -2.4F, box[0], box[1], box[2], box[3], box[4], box[5], 12);
         }
         return new InteriorLamp(0.0F, CH47_LAMP_Y / 16.0F, CH47_LAMP_Z / 16.0F, box[0], box[1], box[2], box[3], box[4], box[5],
                 CH47_LAMP_LEVEL);
@@ -668,7 +695,26 @@ public final class AircraftLights {
         return flash(light, seconds, seed);
     }
 
+    private static boolean isAc130WingNav(PointLight light) {
+        return light == AC130_PORT_NAV || light == AC130_STARBOARD_NAV;
+    }
+
+    private static boolean isAc130Strobe(PointLight light) {
+        return light == AC130_TAIL_STROBE || light == AC130_PORT_STROBE || light == AC130_STARBOARD_STROBE;
+    }
+
+    // Keep the peak for a full tick even when the per-aircraft phase falls between ticks.
+    private static float ac130Pulse(float phase) {
+        if (phase < 0.0F) return 0.0F;
+        return Mth.clamp(2.0F - phase * 24.0F, 0.0F, 1.0F);
+    }
+
     public static float flash(PointLight light, float seconds, float seed) {
+        if (isAc130WingNav(light) || isAc130Strobe(light)) {
+            float phase = frac(seconds / 1.2F + light.phase() + seed);
+            float first = ac130Pulse(phase);
+            return isAc130WingNav(light) ? first : first + ac130Pulse(phase - 4.0F / 24.0F);
+        }
         return switch (light.kind()) {
             case BEACON -> {
                 float p = frac(seconds / 1.2F + light.phase() + seed);
@@ -839,12 +885,16 @@ public final class AircraftLights {
         // Lamps inside a cabin aren't world lights: the whole model takes one light level, so a cabin lamp lit the
         // outside of the hull with it; and a flashing jump light would rebuild the chunks round it twice a second.
         Matrix4f toWorld = modelToWorld(vehicle, 1.0F);
-        float seconds = (vehicle.tickCount) / 20.0F;
-        float seed = (vehicle.getId() * 0.37F) % 1.0F;
+        boolean ac130 = set == AC130;
+        float seconds = ac130 ? level.getGameTime() / 20.0F : (vehicle.tickCount) / 20.0F;
+        float seed = ac130 ? seed(vehicle) : (vehicle.getId() * 0.37F) % 1.0F;
         int index = 0;
-        for (PointLight light : set.lights()) {
-            if (index >= MAX_LAMP_SPOTS) break;
-            if (light.kind() == Kind.COCKPIT || light.kind() == Kind.STROBE || onBattery(light.kind())) continue;
+        List<PointLight> lights = set.lights();
+        for (int slot = 0; slot < lights.size(); slot++) {
+            PointLight light = lights.get(slot);
+            int keySlot = ac130 ? slot : index;
+            if (keySlot >= MAX_LAMP_SPOTS) break;
+            if (light.kind() == Kind.COCKPIT || (light.kind() == Kind.STROBE && !isAc130Strobe(light)) || onBattery(light.kind())) continue;
             // World light has no colour of its own: vanilla's is warm and a shader pack tints every block light one
             // colour, so a red or green lamp lit the ground and airframe yellow-orange (the AH-6 under Photon,
             // 2026-11-26). Only a white lamp lights its surroundings; a coloured one keeps its glow and its drawn spill.
@@ -853,7 +903,8 @@ public final class AircraftLights {
             if (on <= 0.3F) continue;
             Vector3f at = toWorld.transformPosition(new Vector3f(light.x() / 16.0F, light.y() / 16.0F, light.z() / 16.0F));
             float luminance = LAMP_LUMINANCE * Math.min(1.0F, on);
-            SPOTS.put(searchlightKey(vehicle) + 1 + index++, new Spot(vehicle.position().add(at.x, at.y, at.z), 1.0F, luminance));
+            SPOTS.put(searchlightKey(vehicle) + 1 + keySlot, new Spot(vehicle.position().add(at.x, at.y, at.z), 1.0F, luminance));
+            if (!ac130) index++;
         }
     }
 
@@ -870,6 +921,11 @@ public final class AircraftLights {
     /** The searchlight spots lit this tick, by vehicle entity id. */
     public static Map<Integer, Spot> spots() {
         return SPOTS;
+    }
+
+    public static boolean hasAc130LampSpot(VehicleEntity vehicle, int slot) {
+        return forVehicle(vehicle) == AC130 && slot >= 0 && slot < AC130.lights().size()
+                && SPOTS.containsKey(searchlightKey(vehicle) + 1 + slot);
     }
 
     /** The bounds of this vehicle's searchlight spot, or null when its searchlight is off or reaches nothing. */

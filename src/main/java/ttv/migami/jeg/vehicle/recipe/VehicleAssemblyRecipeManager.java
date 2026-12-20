@@ -47,6 +47,7 @@ public final class VehicleAssemblyRecipeManager {
             Reference.id("yx100"),
             Reference.id("hpj11"),
             Reference.id("sentry"),
+            Reference.id("ac130"),
             Reference.id("tom6")
     );
     private static volatile Map<Identifier, VehicleAssemblyRecipe> recipes = defaultsOnly();

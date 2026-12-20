@@ -19,6 +19,7 @@ import net.minecraft.world.item.Items;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.vehicle.client.VehicleClientState;
+import ttv.migami.jeg.vehicle.client.render.Ac130Renderer;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
 import ttv.migami.jeg.vehicle.entity.BulldozerEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
@@ -112,16 +113,17 @@ public final class VehicleHudOverlay {
 
     private static void render(GuiGraphicsExtractor guiGraphics, Minecraft minecraft, VehicleEntity vehicle) {
         // Sights and markers first, at the GUI's own scale: they must sit where things are on screen.
+        boolean sensor = Ac130Sensor.zoomView(minecraft);
         var turretInfo = vehicle.vehicleData().defaults().turret();
-        if (turretInfo.slewLimited() && vehicle.turretSeat() == vehicle.seatOf(minecraft.player)) {
+        if (!sensor && turretInfo.slewLimited() && vehicle.turretSeat() == vehicle.seatOf(minecraft.player)) {
             renderBoreMarker(guiGraphics, minecraft, vehicle);
         }
-        boolean focusedSight = isFocusedVehicleSight(vehicle);
+        boolean focusedSight = !sensor && isFocusedVehicleSight(vehicle);
         if (focusedSight) {
             renderFocusedSight(guiGraphics, minecraft);
         }
         boolean hmd = helicopterHmd(minecraft, vehicle, focusedSight);
-        if (vehicle.hasVehicleWeapons() && vehicle.canPassengerUseSelectedVehicleWeapon(minecraft.player)) {
+        if (!sensor && vehicle.hasVehicleWeapons() && vehicle.canPassengerUseSelectedVehicleWeapon(minecraft.player)) {
             boolean jetPilot = vehicle.isJet() && vehicle.getControllingPassenger() == minecraft.player;
             // A jet's guns are fixed: its marker sits where the gun points, just below the nose, and banks with the jet. Zoomed (the targeting
             // pod) only the pod's reticle shows: where the missiles go.
@@ -143,7 +145,7 @@ public final class VehicleHudOverlay {
                 renderHoldLock(guiGraphics, minecraft, vehicle);
             }
         }
-        if (ttv.migami.jeg.vehicle.ai.EnemyContacts.isAircraft(vehicle)) {
+        if (!sensor && ttv.migami.jeg.vehicle.ai.EnemyContacts.isAircraft(vehicle)) {
             ttv.migami.jeg.vehicle.client.EnemyContactsClient.renderHud(guiGraphics, minecraft, vehicle);
         }
         if (hmd) {
@@ -160,10 +162,18 @@ public final class VehicleHudOverlay {
         cardTopGui = -1;
         pendingStrip = null;
         try {
+            if (sensor) {
+                Ac130Sensor.render(guiGraphics, minecraft, layer.width(), layer.height());
+                return;
+            }
             renderOperatorPanel(layer);
             renderCrew(layer);
-            renderWeaponList(layer);
-            if (vehicle.isJet()) {
+            if (Ac130WeaponStrip.isGunnerView(minecraft, vehicle)) {
+                Ac130WeaponStrip.renderFirstPerson(guiGraphics, minecraft, vehicle, layer.width(), layer.height());
+            } else {
+                renderWeaponList(layer);
+            }
+            if (vehicle.isJet() && !vehicle.isPortCrewStation(vehicle.getSeatIndex(minecraft.player))) {
                 renderJetInstruments(layer);
             }
             renderVehicleWarning(layer);
@@ -241,7 +251,26 @@ public final class VehicleHudOverlay {
             panel.note(HudKit.ICON_TARGET, Component.translatable(defence.automatic() ? "hud.jeg.auto_defence.on" : "hud.jeg.auto_defence.off",
                     HudKit.keyName(KeyBindings.VEHICLE_TOW)), defence.automatic() ? HudKit.OK : HudKit.INFO);
         }
-        Component damage = damagedParts(vehicle);
+        int damaged = vehicle.damagedPartMask();
+        boolean legacyEngine = vehicle.isEngineDamaged();
+        if (damaged != 0) {
+            int broken = vehicle.brokenPartMask();
+            // A saved legacy engine failure can coexist with a worn engine profile. Show the worse stage once.
+            if (legacyEngine) {
+                var parts = vehicle.vehicleData().defaults().obb().breakableParts();
+                for (int bits = damaged; bits != 0; bits &= bits - 1) {
+                    int index = Integer.numberOfTrailingZeros(bits);
+                    if (index < parts.size() && parts.get(index).id().equals("engine")) {
+                        broken |= 1 << index;
+                        legacyEngine = false;
+                        break;
+                    }
+                }
+            }
+            addPartWarnings(l, panel, damaged & broken, HudKit.BAD);
+            addPartWarnings(l, panel, damaged & ~broken, HudKit.WARN);
+        }
+        Component damage = damagedParts(vehicle, legacyEngine);
         if (damage != null) {
             panel.note(HudKit.ICON_WARN, Component.translatable("hud.jeg.vehicle.damaged", damage), HudKit.BAD);
         }
@@ -340,9 +369,35 @@ public final class VehicleHudOverlay {
     }
 
     /** The damaged parts, named, or null when nothing is damaged. */
-    private static Component damagedParts(VehicleEntity vehicle) {
+    private static void addPartWarnings(Layer layer, HudPanel panel, int mask, int colour) {
+        if (mask == 0) return;
+        var parts = layer.vehicle().vehicleData().defaults().obb().breakableParts();
+        MutableComponent row = Component.empty();
+        int width = 0;
+        for (int bits = mask; bits != 0; bits &= bits - 1) {
+            int index = Integer.numberOfTrailingZeros(bits);
+            if (index >= parts.size()) break;
+            String id = parts.get(index).id();
+            Component label = Component.translatableWithFallback("hud.jeg.vehicle.part." + id, id.replace('_', ' '));
+            int next = HudKit.width(layer.font(), label);
+            if (width > 0 && width + next + 10 > 110) {
+                panel.note(HudKit.ICON_WARN, row, colour);
+                row = Component.empty();
+                width = 0;
+            }
+            if (width > 0) {
+                row.append(" \u00b7 ");
+                width += 10;
+            }
+            row.append(label);
+            width += next;
+        }
+        if (width > 0) panel.note(HudKit.ICON_WARN, row, colour);
+    }
+
+    private static Component damagedParts(VehicleEntity vehicle, boolean legacyEngine) {
         java.util.List<Component> parts = new java.util.ArrayList<>();
-        if (vehicle.isEngineDamaged()) parts.add(Component.translatable("hud.jeg.vehicle.part.engine"));
+        if (legacyEngine) parts.add(Component.translatable("hud.jeg.vehicle.part.engine"));
         if (vehicle.isLeftWheelDamaged()) parts.add(Component.translatable("hud.jeg.vehicle.part.left"));
         if (vehicle.isRightWheelDamaged()) parts.add(Component.translatable("hud.jeg.vehicle.part.right"));
         if (vehicle.isTurretDamaged()) parts.add(Component.translatable("hud.jeg.vehicle.part.turret"));
@@ -473,7 +528,7 @@ public final class VehicleHudOverlay {
         }
     }
 
-    private static Component weaponName(Identifier weaponId) {
+    static Component weaponName(Identifier weaponId) {
         return Component.translatable("item." + weaponId.getNamespace() + "." + weaponId.getPath());
     }
 
@@ -658,6 +713,13 @@ public final class VehicleHudOverlay {
             panel.value(HudKit.ICON_GEAR, Component.translatable("hud.jeg.jet.gear"),
                     Component.translatable(down ? "hud.jeg.jet.down" : up ? "hud.jeg.jet.up" : "hud.jeg.jet.moving"),
                     down ? HudKit.OK : up ? HudKit.TEXT : HudKit.WARN);
+        }
+        if ("ac130".equals(jet.vehicleDataId().getPath())) {
+            int degrees = Math.round(36F * Ac130Renderer.flapTravel(jet));
+            panel.value(HudKit.ICON_GEAR, Component.translatable("hud.jeg.jet.flaps"),
+                    Component.literal(degrees + "°"), HudKit.TEXT);
+            panel.bar(HudKit.ICON_POWER, Component.translatable("hud.jeg.ch47.engines"), jet.jetSpool(), HudKit.ACCENT,
+                    Component.literal(Math.round(jet.jetSpool() * 100.0F) + "%"), HudKit.TEXT);
         }
         if (jet.jetSpeedBrake() > 0.05F) {
             panel.note(HudKit.ICON_WARN, Component.translatable("hud.jeg.jet.speed_brake"), HudKit.WARN);

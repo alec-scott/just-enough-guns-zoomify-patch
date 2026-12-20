@@ -22,6 +22,12 @@ public class A10FlaresClientGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         StringBuilder failures = new StringBuilder();
         StringBuilder report = new StringBuilder("a10 flares report\n");
+        int oldView = context.computeOnClient(mc -> mc.options.renderDistance().get());
+        int oldSimulation = context.computeOnClient(mc -> mc.options.simulationDistance().get());
+        context.runOnClient(mc -> {
+            mc.options.renderDistance().set(12);
+            mc.options.simulationDistance().set(10);
+        });
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getClientLevel().waitForChunksRender();
             TestServerContext server = world.getServer();
@@ -34,6 +40,22 @@ public class A10FlaresClientGameTest implements FabricClientGameTest {
                 mc.options.hideGui = true;
             });
             context.waitTicks(10);
+            this.salvo(server);
+            context.waitTicks(8);
+            int flareId = context.computeOnClient(mc -> {
+                var flare = mc.level.getEntitiesOfClass(VehicleDecoyEntity.class,
+                        mc.player.getBoundingBox().inflate(128)).getFirst();
+                flare.tickCount = 200;
+                return flare.getId();
+            });
+            context.waitTicks(2);
+            if (server.computeOnServer(s -> s.overworld().getEntity(flareId) == null)) {
+                throw new AssertionError("Clock-skew fixture lost its server flare");
+            }
+            if (context.computeOnClient(mc -> mc.level.getEntity(flareId) == null)) {
+                throw new AssertionError("Observer expired a flare that was still alive on the server");
+            }
+            context.waitTicks(205);
             for (String time : new String[]{"noon", "midnight"}) {
                 server.runCommand("time set " + time);
                 int fired = this.salvo(server);
@@ -55,7 +77,11 @@ public class A10FlaresClientGameTest implements FabricClientGameTest {
                 }
             }
         } finally {
-            context.runOnClient(mc -> mc.options.hideGui = false);
+            context.runOnClient(mc -> {
+                mc.options.hideGui = false;
+                mc.options.renderDistance().set(oldView);
+                mc.options.simulationDistance().set(oldSimulation);
+            });
         }
         LOGGER.info("{}", report);
         if (failures.length() > 0) {

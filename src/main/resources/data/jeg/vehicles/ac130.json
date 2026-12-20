@@ -1,0 +1,737 @@
+{
+  "entity_type": "jeg:ac130",
+  "vehicle_type": "aircraft",
+  "mass": 32,
+  "max_health": 700,
+  "auto_repair_per_tick": 0.009,
+  "auto_repair_cooldown_ticks": 170,
+  "max_energy": 300000,
+  "up_step": 0.6,
+  "allow_free_cam": true,
+  "has_decoy": true,
+  "container_type": "small",
+  "standing_seats": [1],
+  "grip_seats": [1],
+  "weather_cover": [
+    [-1.55, 2, 7.4, 1.55, 4.8398, 10.5],
+    [-2.0, 1.3, -5.6, 2.5, 4.9422, 7.4]
+  ],
+  "seats": [
+    {
+      "index": 0,
+      "x": 0.6075,
+      "y": 2.43,
+      "z": 9.40319,
+      "driver": true,
+      "enclosed": true,
+      "hide_passenger": false,
+      "ban_hand": true,
+      "min_pitch": -85,
+      "max_pitch": 85,
+      "min_yaw": -160,
+      "max_yaw": 160,
+      "zoom_camera": {
+        "x": 0.6075,
+        "y": 3.74,
+        "z": 9.35,
+        "use_fixed_camera_pos": true
+      },
+      "dismount": {
+        "x": 3.7,
+        "y": 0,
+        "z": -5
+      },
+      "sensitivity_x": 0.5,
+      "sensitivity_y": 0,
+      "sensitivity_z": 0
+    },
+    {
+      "index": 1,
+      "x": 1.44,
+      "y": 1.728,
+      "z": 5.61684,
+      "driver": false,
+      "enclosed": true,
+      "hide_passenger": false,
+      "ban_hand": true,
+      "min_pitch": -85,
+      "max_pitch": 85,
+      "min_yaw": -160,
+      "max_yaw": 160,
+      "zoom_camera": {
+        "x": 2.35,
+        "y": 2.18,
+        "z": 5.61684,
+        "use_fixed_camera_pos": true
+      },
+      "dismount": {
+        "x": 3.7,
+        "y": 0,
+        "z": -5
+      },
+      "sensitivity_y": 1,
+      "sensitivity_z": 1
+    }
+  ],
+  "engine": {
+    "type": "jet",
+    "acceleration": 0.018,
+    "max_forward_speed": 4.5,
+    "max_reverse_speed": 0.0,
+    "friction": 0.95,
+    "energy_cost_rate": 60,
+    "pitch_speed": 0.61,
+    "yaw_speed": 0.46,
+    "roll_speed": 0.52,
+    "engine_sound_volume": 1.6,
+    "player_weight": 2.2,
+    "stall_speed": 1.55,
+    "rotate_speed": 1.7,
+    "max_dive_speed": 5.5
+  },
+  "aircraft": {
+    "thrust_lapse": 0.45,
+    "ground_spool_up": 0.008,
+    "ground_spool_down": 0.036,
+    "rollout_brake_factor": 0.87,
+    "fixed_gear": false,
+    "flap_stall_factor": 0.78,
+    "flap_speed_factor": 1.5,
+    "wing_camera": [
+      17,
+      6,
+      -2
+    ],
+    "strike_points": [
+      [
+        20,
+        4,
+        -2,
+        1
+      ],
+      [
+        -20,
+        4,
+        -2,
+        1
+      ],
+      [
+        0,
+        2,
+        12,
+        0
+      ],
+      [
+        0,
+        1.12,
+        -4.51,
+        2
+      ],
+      [
+        8,
+        4,
+        -14,
+        2
+      ],
+      [
+        -8,
+        4,
+        -14,
+        2
+      ],
+      [
+        0,
+        11.8,
+        -15,
+        2
+      ]
+    ]
+  },
+  "third_person_camera": {
+    "x": 0,
+    "y": 9,
+    "z": -35
+  },
+  "dismount": {
+    "x": 3.7,
+    "y": 0,
+    "z": -5
+  },
+  "collision_level": "heavy",
+  "breakable_parts": {
+    "engine_1": {"durability": 105, "effect": "thrust", "remaining": 0.78, "at": [10.4, 4.77, 1.0], "bones": []},
+    "engine_2": {"durability": 105, "effect": "thrust", "remaining": 0.78, "at": [5.19, 4.57, 1.02], "bones": []},
+    "engine_3": {"durability": 105, "effect": "thrust", "remaining": 0.78, "at": [-5.19, 4.57, 1.02], "bones": []},
+    "engine_4": {"durability": 105, "effect": "thrust", "remaining": 0.78, "at": [-10.4, 4.77, 1.0], "bones": []},
+    "aileron_left": {"durability": 120, "effect": "roll", "remaining": 0.72, "at": [15.98, 5.01, -0.59], "bones": []},
+    "aileron_right": {"durability": 120, "effect": "roll", "remaining": 0.72, "at": [-15.98, 5.01, -0.59], "bones": []},
+    "elevators": {"durability": 140, "effect": "pitch", "remaining": 0.6, "at": [0.0, 4.63, -13.22], "bones": []},
+    "rudder": {"durability": 120, "effect": "yaw", "remaining": 0.6, "at": [0.0, 11.82, -11.89], "bones": []}
+  },
+  "obb": [
+    {
+      "part": "body",
+      "x": -0.0,
+      "y": 0.6034,
+      "z": 9.2878,
+      "half_width": 0.63,
+      "half_height": 0.6075,
+      "half_depth": 0.4179
+    },
+    {
+      "part": "body",
+      "x": 2.0869,
+      "y": 0.8303,
+      "z": 0.4697,
+      "half_width": 0.2981,
+      "half_height": 0.6056,
+      "half_depth": 0.2212
+    },
+    {
+      "part": "body",
+      "x": -2.0869,
+      "y": 0.8303,
+      "z": 0.4697,
+      "half_width": 0.2981,
+      "half_height": 0.6056,
+      "half_depth": 0.2212
+    },
+    {
+      "part": "body",
+      "x": 2.0869,
+      "y": 0.8303,
+      "z": -0.7005,
+      "half_width": 0.2981,
+      "half_height": 0.6056,
+      "half_depth": 0.2212
+    },
+    {
+      "part": "body",
+      "x": -2.0869,
+      "y": 0.8303,
+      "z": -0.7005,
+      "half_width": 0.2981,
+      "half_height": 0.6056,
+      "half_depth": 0.2212
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": 4.632,
+      "y": 4.4287,
+      "z": -14.632,
+      "half_width": 3.4735,
+      "half_height": 0.2007,
+      "half_depth": 0.8612
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": -4.632,
+      "y": 4.4287,
+      "z": -14.632,
+      "half_width": 3.4735,
+      "half_height": 0.2007,
+      "half_depth": 0.8612
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.0,
+      "y": 8.1595,
+      "z": -15.3108,
+      "half_width": 0.2687,
+      "half_height": 3.6181,
+      "half_depth": 0.8166
+    },
+    {
+      "breakable": "engine_2",
+      "part": "main_engine",
+      "x": 5.1902,
+      "y": 3.6501,
+      "z": 1.0178,
+      "half_width": 0.675,
+      "half_height": 0.9156,
+      "half_depth": 2.4253
+    },
+    {
+      "breakable": "engine_3",
+      "part": "main_engine",
+      "x": -5.1902,
+      "y": 3.6501,
+      "z": 1.0178,
+      "half_width": 0.675,
+      "half_height": 0.9156,
+      "half_depth": 2.4253
+    },
+    {
+      "breakable": "engine_4",
+      "part": "main_engine",
+      "x": -10.3998,
+      "y": 3.853,
+      "z": 0.998,
+      "half_width": 0.675,
+      "half_height": 0.9156,
+      "half_depth": 2.4253
+    },
+    {
+      "breakable": "engine_1",
+      "part": "main_engine",
+      "x": 10.3998,
+      "y": 3.853,
+      "z": 0.998,
+      "half_width": 0.675,
+      "half_height": 0.9156,
+      "half_depth": 2.4253
+    },
+    {
+      "part": "body",
+      "x": 0.0,
+      "y": 4.4124,
+      "z": -16.2901,
+      "half_width": 1.17,
+      "half_height": 0.2473,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.0,
+      "y": 4.7197,
+      "z": -13.8067,
+      "half_width": 1.6578,
+      "half_height": 1.1369,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.0,
+      "y": 4.2534,
+      "z": -11.3234,
+      "half_width": 1.9863,
+      "half_height": 1.6,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": -0.0113,
+      "y": 3.6515,
+      "z": -8.8401,
+      "half_width": 2.8389,
+      "half_height": 1.901,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.0618,
+      "y": 2.7985,
+      "z": -6.3567,
+      "half_width": 2.3664,
+      "half_height": 1.8613,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.1874,
+      "y": 2.8127,
+      "z": -3.8734,
+      "half_width": 2.8094,
+      "half_height": 2.1058,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.0,
+      "y": 2.8014,
+      "z": -1.3901,
+      "half_width": 2.622,
+      "half_height": 2.0856,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.1284,
+      "y": 2.7034,
+      "z": 1.0933,
+      "half_width": 2.7504,
+      "half_height": 2.1836,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.2544,
+      "y": 2.6419,
+      "z": 3.5766,
+      "half_width": 2.8289,
+      "half_height": 2.1528,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.0,
+      "y": 2.7737,
+      "z": 6.0599,
+      "half_width": 2.475,
+      "half_height": 2.1685,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": -0.0,
+      "y": 2.7823,
+      "z": 8.5433,
+      "half_width": 2.475,
+      "half_height": 2.0575,
+      "half_depth": 1.2417
+    },
+    {
+      "part": "body",
+      "x": 0.0,
+      "y": 2.4735,
+      "z": 11.0266,
+      "half_width": 1.7078,
+      "half_height": 1.9138,
+      "half_depth": 1.2417
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": 1.235,
+      "y": 4.4209,
+      "z": -12.3153,
+      "half_width": 0.9807,
+      "half_height": 0.1947,
+      "half_depth": 1.7059
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": 3.1965,
+      "y": 4.4445,
+      "z": -12.8083,
+      "half_width": 0.9807,
+      "half_height": 0.1711,
+      "half_depth": 1.2129
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": 5.1579,
+      "y": 4.4788,
+      "z": -13.0439,
+      "half_width": 0.9807,
+      "half_height": 0.1369,
+      "half_depth": 0.9773
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": 7.1193,
+      "y": 4.513,
+      "z": -13.2795,
+      "half_width": 0.9807,
+      "half_height": 0.1026,
+      "half_depth": 0.7418
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": -7.1193,
+      "y": 4.513,
+      "z": -13.2795,
+      "half_width": 0.9807,
+      "half_height": 0.1026,
+      "half_depth": 0.7418
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": -5.1579,
+      "y": 4.4788,
+      "z": -13.0439,
+      "half_width": 0.9807,
+      "half_height": 0.1369,
+      "half_depth": 0.9773
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": -3.1965,
+      "y": 4.4445,
+      "z": -12.8083,
+      "half_width": 0.9807,
+      "half_height": 0.1711,
+      "half_depth": 1.2129
+    },
+    {
+      "breakable": "elevators",
+      "part": "body",
+      "x": -1.235,
+      "y": 4.4209,
+      "z": -12.3153,
+      "half_width": 0.9807,
+      "half_height": 0.1947,
+      "half_depth": 1.7059
+    },
+    {
+      "part": "body",
+      "x": 3.7004,
+      "y": 4.2602,
+      "z": -1.1113,
+      "half_width": 2.36,
+      "half_height": 0.6249,
+      "half_depth": 2.7536
+    },
+    {
+      "part": "body",
+      "x": 8.4204,
+      "y": 4.4507,
+      "z": -0.7394,
+      "half_width": 2.36,
+      "half_height": 0.4756,
+      "half_depth": 2.3734
+    },
+    {
+      "breakable": "aileron_left",
+      "part": "body",
+      "x": 13.1403,
+      "y": 4.591,
+      "z": -0.501,
+      "half_width": 2.36,
+      "half_height": 0.3765,
+      "half_depth": 1.9968
+    },
+    {
+      "breakable": "aileron_left",
+      "part": "body",
+      "x": 17.8603,
+      "y": 4.7313,
+      "z": -0.0999,
+      "half_width": 2.36,
+      "half_height": 0.2773,
+      "half_depth": 1.4574
+    },
+    {
+      "breakable": "aileron_right",
+      "part": "body",
+      "x": -17.8603,
+      "y": 4.7313,
+      "z": -0.0999,
+      "half_width": 2.36,
+      "half_height": 0.2773,
+      "half_depth": 1.4574
+    },
+    {
+      "breakable": "aileron_right",
+      "part": "body",
+      "x": -13.1403,
+      "y": 4.591,
+      "z": -0.501,
+      "half_width": 2.36,
+      "half_height": 0.3765,
+      "half_depth": 1.9968
+    },
+    {
+      "part": "body",
+      "x": -8.4203,
+      "y": 4.4507,
+      "z": -0.7394,
+      "half_width": 2.36,
+      "half_height": 0.4756,
+      "half_depth": 2.3734
+    },
+    {
+      "part": "body",
+      "x": -3.7004,
+      "y": 4.2602,
+      "z": -1.1113,
+      "half_width": 2.36,
+      "half_height": 0.6249,
+      "half_depth": 2.7536
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.0,
+      "y": 5.4964,
+      "z": -7.7753,
+      "half_width": 0.0955,
+      "half_height": 0.9033,
+      "half_depth": 3.9907
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": -0.0,
+      "y": 7.303,
+      "z": -11.1315,
+      "half_width": 0.0895,
+      "half_height": 0.9033,
+      "half_depth": 0.5007
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.0,
+      "y": 8.998,
+      "z": -12.5342,
+      "half_width": 0.315,
+      "half_height": 0.7917,
+      "half_depth": 0.902
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.0,
+      "y": 11.5928,
+      "z": -13.9912,
+      "half_width": 0.1069,
+      "half_height": 0.2268,
+      "half_depth": 0.503
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.1608,
+      "y": 4.3077,
+      "z": -9.0401,
+      "half_width": 0.1617,
+      "half_height": 1.0346,
+      "half_depth": 5.6631
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.1246,
+      "y": 6.3769,
+      "z": -11.4212,
+      "half_width": 0.1447,
+      "half_height": 1.0346,
+      "half_depth": 3.282
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.098,
+      "y": 8.446,
+      "z": -12.9466,
+      "half_width": 0.1171,
+      "half_height": 1.0346,
+      "half_depth": 1.7565
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": 0.0438,
+      "y": 10.5151,
+      "z": -13.5203,
+      "half_width": 0.1171,
+      "half_height": 1.0346,
+      "half_depth": 1.1829
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": -0.1608,
+      "y": 4.3077,
+      "z": -9.0401,
+      "half_width": 0.1617,
+      "half_height": 1.0346,
+      "half_depth": 5.6631
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": -0.1246,
+      "y": 6.3769,
+      "z": -11.4212,
+      "half_width": 0.1447,
+      "half_height": 1.0346,
+      "half_depth": 3.282
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": -0.098,
+      "y": 8.446,
+      "z": -12.9466,
+      "half_width": 0.1171,
+      "half_height": 1.0346,
+      "half_depth": 1.7565
+    },
+    {
+      "breakable": "rudder",
+      "part": "body",
+      "x": -0.0438,
+      "y": 10.5151,
+      "z": -13.5203,
+      "half_width": 0.1171,
+      "half_height": 1.0346,
+      "half_depth": 1.1829
+    },
+    {
+      "breakable": "aileron_left",
+      "part": "body",
+      "x": 16.9471,
+      "y": 4.6817,
+      "z": -1.1676,
+      "half_width": 2.8991,
+      "half_height": 0.2771,
+      "half_depth": 0.8977
+    },
+    {
+      "breakable": "aileron_right",
+      "part": "body",
+      "x": -16.9471,
+      "y": 4.6817,
+      "z": -1.1676,
+      "half_width": 2.8991,
+      "half_height": 0.2771,
+      "half_depth": 0.8977
+    },
+    {
+      "part": "body",
+      "x": 7.8164,
+      "y": 3.2615,
+      "z": -0.7601,
+      "half_width": 0.6313,
+      "half_height": 0.8413,
+      "half_depth": 3.6541
+    },
+    {
+      "part": "body",
+      "x": -7.8164,
+      "y": 3.2615,
+      "z": -0.7601,
+      "half_width": 0.6313,
+      "half_height": 0.8413,
+      "half_depth": 3.6541
+    }
+  ],
+  "weapons": [
+    {"weapon": "jeg:vehicle_ac130_20mm", "ammo": "jeg:small_shell", "energy_cost": 1, "guided": false, "seat": 1, "turret_mounted": false, "muzzle": {"x": 2.6619, "y": 1.2197, "z": 5.9763}},
+    {"weapon": "jeg:vehicle_ac130_40mm", "ammo": "jeg:autocannon_shell", "energy_cost": 2, "guided": false, "seat": 1, "turret_mounted": false, "muzzle": {"x": 3.2777, "y": 1.0931, "z": -2.2364}},
+    {"weapon": "jeg:vehicle_ac130_105mm", "ammo": "jeg:shell_105mm_he", "energy_cost": 4, "guided": false, "seat": 1, "turret_mounted": false, "muzzle": {"x": 4.0801, "y": 1.2225, "z": -4.4814}}
+  ],
+  "destroy": {
+    "explodes": true,
+    "explosion_power": 2.0
+  },
+  "armor": {
+    "fallback": {
+      "rating": 2.4,
+      "undermatch_multiplier": 0.25,
+      "overmatch_multiplier": 1.0,
+      "passenger_leak_multiplier": 0.3,
+      "part_damage_multiplier": 1.0
+    },
+    "parts": {
+      "main_engine": {
+        "rating": 2.0,
+        "undermatch_multiplier": 0.36,
+        "overmatch_multiplier": 1.05,
+        "passenger_leak_multiplier": 0.1,
+        "part_damage_multiplier": 1.45
+      }
+    }
+  }
+}

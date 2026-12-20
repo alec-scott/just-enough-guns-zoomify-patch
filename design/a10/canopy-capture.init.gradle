@@ -1,0 +1,28 @@
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    project.sourceSets.gametest.java.srcDir(project.file("design/a10/capture"))
+    def before = project.hasProperty("a10CanopyBaseline")
+    def model = "assets/jeg/geckolib/models/entity/vehicle/a10.geo.json"
+    project.tasks.named("processResources") {
+        inputs.property("a10CanopyBaseline", before)
+        if (before) {
+            doLast {
+                new File(destinationDir, model).bytes = project.providers.exec {
+                    commandLine "git", "show", "HEAD:src/main/resources/" + model
+                }.standardOutput.asBytes.get()
+            }
+        }
+    }
+    project.tasks.named("runClientGameTest") {
+        systemProperty("jeg.a10CanopyBaseline", before)
+    }
+    project.tasks.named("processGametestResources") {
+        inputs.file(project.file("design/a10/canopy-capture.init.gradle"))
+        filesMatching("fabric.mod.json") {
+            filter { line ->
+                line.contains("A10LookClientGameTest") ?
+                    line + '\n      "ttv.migami.jeg.gametest.A10CanopyCaptureClientGameTest",' : line
+            }
+        }
+    }
+}

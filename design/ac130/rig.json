@@ -1,0 +1,645 @@
+{
+  "source": "Superb Warfare ReFabricated c5189d1, ac_130h",
+  "coordinate_frame": "vehicle data, blocks, +X port, +Y up, +Z forward",
+  "scale": [
+    0.72,
+    0.72,
+    0.66867
+  ],
+  "bounds": [
+    [
+      -20.2203,
+      -0.0041,
+      -17.5317
+    ],
+    [
+      20.2203,
+      11.8196,
+      12.2683
+    ]
+  ],
+  "size": [
+    40.4406,
+    11.8237,
+    29.8
+  ],
+  "quad_count": {
+    "geckolib": 2637,
+    "mesh": 1651,
+    "total": 4288
+  },
+  "bone_map": {
+    "root": "root",
+    "door1": "gear_door_nose",
+    "door2": "gear_door_left",
+    "men": "gear_leaf_left",
+    "door3": "gear_door_right",
+    "men2": "gear_leaf_right",
+    "wheel1": "gear_nose",
+    "wheel2": "gear_main",
+    "wl": "wheel_left_front",
+    "wl3": "wheel_right_front",
+    "wl2": "wheel_left_rear",
+    "wl4": "wheel_right_rear",
+    "move_tailWingHL": "elevator_left",
+    "move_tailWingHR": "elevator_right",
+    "move_tailWingV": "rudder",
+    "bone2": "rudder_detail_1",
+    "bone3": "rudder_detail_2",
+    "move_wingFL": "aileron_left",
+    "move_wingFR": "aileron_right",
+    "engine": "nacelle_left_inner",
+    "move_prop1": "propeller_left_inner",
+    "ye": "propeller_left_inner_detail_1",
+    "ye2": "propeller_left_inner_detail_2",
+    "ye3": "propeller_left_inner_detail_3",
+    "ye4": "propeller_left_inner_detail_4",
+    "engine2": "nacelle_right_inner",
+    "move_prop2": "propeller_right_inner",
+    "ye5": "propeller_right_inner_detail_1",
+    "ye6": "propeller_right_inner_detail_2",
+    "ye7": "propeller_right_inner_detail_3",
+    "ye8": "propeller_right_inner_detail_4",
+    "engine4": "nacelle_right_outer",
+    "move_prop3": "propeller_right_outer",
+    "ye9": "propeller_right_outer_detail_1",
+    "ye10": "propeller_right_outer_detail_2",
+    "ye11": "propeller_right_outer_detail_3",
+    "ye12": "propeller_right_outer_detail_4",
+    "engine3": "nacelle_left_outer",
+    "move_prop4": "propeller_left_outer",
+    "ye13": "propeller_left_outer_detail_1",
+    "ye14": "propeller_left_outer_detail_2",
+    "ye15": "propeller_left_outer_detail_3",
+    "ye16": "propeller_left_outer_detail_4",
+    "body": "fuselage",
+    "jsc": "cockpit_glass",
+    "neishi": "cockpit_fittings",
+    "msic": "fuselage_fittings",
+    "bone10": "fuselage_fittings_detail_1",
+    "bone13": "fuselage_fittings_detail_2",
+    "bone5": "fuselage_fittings_detail_3",
+    "bone6": "fuselage_fittings_detail_4",
+    "bone4": "fuselage_fittings_detail_5",
+    "bone7": "fuselage_fittings_detail_6",
+    "tuqi": "fuselage_fittings_detail_7",
+    "bone26": "fuselage_fittings_detail_7_detail_1",
+    "er": "fuselage_fittings_detail_8",
+    "er2": "fuselage_fittings_detail_9",
+    "wyce": "tailplane",
+    "wyz": "tailplane_left",
+    "wyz4": "tailplane_right",
+    "md": "airframe_fittings",
+    "bone8": "airframe_fittings_detail_1",
+    "bone9": "airframe_fittings_detail_2",
+    "zxc": "port_station_fittings",
+    "move_gd": "port_sensor_fairing",
+    "zqc": "nose_fittings",
+    "yxc": "starboard_station_fittings",
+    "zc": "cabin_port",
+    "zc2": "cabin_starboard",
+    "jy": "wing",
+    "zy": "wing_left",
+    "youxiang": "fuel_tank_left",
+    "yy": "wing_right",
+    "youxiang2": "fuel_tank_right",
+    "wy": "fin",
+    "wyz3": "fin_left",
+    "wyz2": "fin_right",
+    "weapon": "gun_mounts",
+    "move_bofors": "gun_40",
+    "barrelAction": "recoil_40",
+    "move_m102": "gun_105",
+    "bone41": "gun_105_detail_1",
+    "bone46": "gun_105_detail_2",
+    "move": "recoil_105",
+    "bone37": "recoil_105_detail_1",
+    "bone39": "recoil_105_detail_2",
+    "bone40": "recoil_105_detail_3",
+    "move_m61a": "gun_20_forward",
+    "rot_barrel": "rotary_forward",
+    "bone21": "rotary_forward_detail_1",
+    "bone22": "rotary_forward_detail_2",
+    "bone35": "rotary_forward_detail_3",
+    "bone23": "rotary_forward_detail_4",
+    "bone24": "rotary_forward_detail_5",
+    "tube": "rotary_forward_detail_6",
+    "tube1": "rotary_forward_detail_6_detail_1",
+    "tube2": "rotary_forward_detail_7",
+    "tube3": "rotary_forward_detail_7_detail_1",
+    "tube4": "rotary_forward_detail_8",
+    "tube5": "rotary_forward_detail_8_detail_1",
+    "tube6": "rotary_forward_detail_9",
+    "tube7": "rotary_forward_detail_9_detail_1",
+    "tube8": "rotary_forward_detail_10",
+    "tube9": "rotary_forward_detail_10_detail_1",
+    "tube10": "rotary_forward_detail_11",
+    "tube11": "rotary_forward_detail_11_detail_1",
+    "bone12": "gun_20_forward_detail_1",
+    "bone15": "gun_20_forward_detail_2",
+    "bone16": "gun_20_forward_detail_3",
+    "bone17": "gun_20_forward_detail_4",
+    "bone18": "gun_20_forward_detail_5",
+    "bone19": "gun_20_forward_detail_6",
+    "bone20": "gun_20_forward_detail_7",
+    "move_m61b": "gun_20_aft",
+    "rot_barrel2": "rotary_aft",
+    "bone14": "rotary_aft_detail_1",
+    "bone25": "rotary_aft_detail_2",
+    "bone27": "rotary_aft_detail_3",
+    "bone28": "rotary_aft_detail_4",
+    "bone29": "rotary_aft_detail_5",
+    "tube12": "rotary_aft_detail_6",
+    "tube13": "rotary_aft_detail_6_detail_1",
+    "tube14": "rotary_aft_detail_7",
+    "tube15": "rotary_aft_detail_7_detail_1",
+    "tube16": "rotary_aft_detail_8",
+    "tube17": "rotary_aft_detail_8_detail_1",
+    "tube18": "rotary_aft_detail_9",
+    "tube19": "rotary_aft_detail_9_detail_1",
+    "tube20": "rotary_aft_detail_10",
+    "tube21": "rotary_aft_detail_10_detail_1",
+    "tube22": "rotary_aft_detail_11",
+    "tube23": "rotary_aft_detail_11_detail_1",
+    "bone30": "gun_20_aft_detail_1",
+    "bone31": "gun_20_aft_detail_2",
+    "bone32": "gun_20_aft_detail_3",
+    "bone33": "gun_20_aft_detail_4",
+    "bone34": "gun_20_aft_detail_5",
+    "bone36": "gun_20_aft_detail_6",
+    "bone38": "gun_20_aft_detail_7"
+  },
+  "removed_bones": [
+    "bone11",
+    "bone42",
+    "bone43",
+    "bone44",
+    "bone45",
+    "flare",
+    "flare2",
+    "flare3",
+    "flare4",
+    "glass"
+  ],
+  "removed_mesh_details": [
+    "outboard tank and pylon on each wing"
+  ],
+  "seats": [
+    [
+      0.6075,
+      2.43,
+      9.40319
+    ],
+    [
+      1.44,
+      1.728,
+      5.61684
+    ],
+    [
+      1.44,
+      1.728,
+      -2.23604
+    ],
+    [
+      1.44,
+      1.728,
+      -3.1864
+    ],
+    [
+      -0.6075,
+      2.43,
+      9.40319
+    ],
+    [
+      0.0,
+      2.322,
+      8.66665
+    ]
+  ],
+  "muzzle_locators_from_source": {
+    "gun_20_forward": [
+      2.7765,
+      1.2008,
+      5.9794
+    ],
+    "gun_20_aft": [
+      2.7765,
+      1.2008,
+      5.2689
+    ],
+    "gun_40": [
+      3.3934,
+      1.0374,
+      -2.2364
+    ],
+    "gun_105": [
+      4.2943,
+      1.1376,
+      -4.486
+    ]
+  },
+  "fitting_extents": {
+    "fuselage": [
+      [
+        -2.8501,
+        0.4891,
+        -17.5317
+      ],
+      [
+        3.0833,
+        5.8565,
+        12.2683
+      ]
+    ],
+    "wing_left": [
+      [
+        1.3404,
+        3.6353,
+        -3.8649
+      ],
+      [
+        20.2203,
+        5.0085,
+        1.6423
+      ]
+    ],
+    "wing_right": [
+      [
+        -20.2203,
+        3.6353,
+        -3.8649
+      ],
+      [
+        -1.3404,
+        5.0085,
+        1.6423
+      ]
+    ],
+    "tailplane_left": [
+      [
+        0.2543,
+        4.2262,
+        -15.4932
+      ],
+      [
+        8.1055,
+        4.6293,
+        -10.6095
+      ]
+    ],
+    "tailplane_right": [
+      [
+        -8.1055,
+        4.2262,
+        -15.4932
+      ],
+      [
+        -0.2543,
+        4.6293,
+        -10.6095
+      ]
+    ],
+    "vertical_tail": [
+      [
+        -0.3225,
+        3.2732,
+        -16.1273
+      ],
+      [
+        0.3225,
+        11.8196,
+        -3.3769
+      ]
+    ],
+    "nacelle_left_inner": [
+      [
+        4.5152,
+        2.7345,
+        -1.4075
+      ],
+      [
+        5.8652,
+        4.5657,
+        3.443
+      ]
+    ],
+    "nacelle_right_inner": [
+      [
+        -5.8652,
+        2.7345,
+        -1.4075
+      ],
+      [
+        -4.5152,
+        4.5657,
+        3.443
+      ]
+    ],
+    "nacelle_left_outer": [
+      [
+        9.7248,
+        2.9374,
+        -1.4272
+      ],
+      [
+        11.0748,
+        4.7685,
+        3.4233
+      ]
+    ],
+    "nacelle_right_outer": [
+      [
+        -11.0748,
+        2.9374,
+        -1.4272
+      ],
+      [
+        -9.7248,
+        4.7685,
+        3.4233
+      ]
+    ]
+  },
+  "pivots": {
+    "root": [
+      0.0,
+      0.0,
+      -0.0
+    ],
+    "fuselage": [
+      -0.0,
+      0.0,
+      -0.0
+    ],
+    "gear_door_nose": [
+      -0.0,
+      0.5359,
+      7.7833
+    ],
+    "gear_door_left": [
+      2.577,
+      1.6559,
+      -0.0836
+    ],
+    "gear_leaf_left": [
+      2.577,
+      1.6559,
+      -0.0836
+    ],
+    "gear_door_right": [
+      -2.577,
+      1.6559,
+      -0.0836
+    ],
+    "gear_leaf_right": [
+      -2.577,
+      1.6559,
+      -0.0836
+    ],
+    "gear_nose": [
+      -0.0,
+      1.1209,
+      9.2878
+    ],
+    "gear_main": [
+      1.755,
+      1.1209,
+      0.4697
+    ],
+    "wheel_left_front": [
+      2.1712,
+      0.4459,
+      0.4697
+    ],
+    "wheel_left_rear": [
+      2.1712,
+      0.4459,
+      -0.7005
+    ],
+    "wheel_right_front": [
+      -2.1712,
+      0.4459,
+      0.4697
+    ],
+    "wheel_right_rear": [
+      -2.1712,
+      0.4459,
+      -0.7005
+    ],
+    "elevator_left": [
+      7.8953,
+      4.5401,
+      -13.8958
+    ],
+    "elevator_right": [
+      -7.8953,
+      4.5401,
+      -13.8958
+    ],
+    "rudder": [
+      -0.0,
+      11.6621,
+      -14.5987
+    ],
+    "aileron_left": [
+      16.9405,
+      4.7531,
+      -0.5449
+    ],
+    "aileron_right": [
+      -16.9405,
+      4.7531,
+      -0.5449
+    ],
+    "nacelle_left_inner": [
+      5.366,
+      4.1243,
+      2.3216
+    ],
+    "nacelle_right_inner": [
+      -5.366,
+      4.1243,
+      2.3216
+    ],
+    "nacelle_left_outer": [
+      5.366,
+      4.1243,
+      2.3216
+    ],
+    "nacelle_right_outer": [
+      -5.366,
+      4.1243,
+      2.3216
+    ],
+    "propeller_left_inner": [
+      5.1902,
+      3.9132,
+      3.4592
+    ],
+    "propeller_right_inner": [
+      -5.1902,
+      3.9132,
+      3.4592
+    ],
+    "propeller_right_outer": [
+      -10.3998,
+      4.116,
+      3.4592
+    ],
+    "propeller_left_outer": [
+      10.3998,
+      4.116,
+      3.4592
+    ],
+    "cockpit_glass": [
+      0.4552,
+      2.7129,
+      9.8184
+    ],
+    "cockpit_fittings": [
+      0.8156,
+      2.7079,
+      10.1192
+    ],
+    "fuselage_fittings": [
+      4.0155,
+      2.9222,
+      -5.929
+    ],
+    "tailplane": [
+      -2.6942,
+      4.5164,
+      -11.569
+    ],
+    "tailplane_left": [
+      -0.6816,
+      4.5472,
+      -10.1645
+    ],
+    "tailplane_right": [
+      -4.7068,
+      4.4856,
+      -12.9735
+    ],
+    "airframe_fittings": [
+      -0.0,
+      0.7448,
+      2.3027
+    ],
+    "port_station_fittings": [
+      0.7595,
+      0.7609,
+      1.6508
+    ],
+    "port_sensor_fairing": [
+      2.4229,
+      0.3319,
+      3.2263
+    ],
+    "nose_fittings": [
+      0.7595,
+      0.7384,
+      10.0092
+    ],
+    "starboard_station_fittings": [
+      -0.7595,
+      0.7609,
+      1.6508
+    ],
+    "cabin_port": [
+      -0.0,
+      0.7448,
+      2.3027
+    ],
+    "cabin_starboard": [
+      -0.0,
+      0.7448,
+      2.3027
+    ],
+    "wing": [
+      -0.0,
+      -0.0202,
+      -2.6747
+    ],
+    "wing_left": [
+      13.0255,
+      4.7981,
+      -0.0497
+    ],
+    "wing_right": [
+      -13.0255,
+      4.7981,
+      -0.0497
+    ],
+    "fuel_tank_left": [
+      7.8052,
+      3.0322,
+      -0.5722
+    ],
+    "fuel_tank_right": [
+      -7.8052,
+      3.0322,
+      -0.5722
+    ],
+    "fin": [
+      -0.0,
+      -0.0202,
+      -2.6747
+    ],
+    "fin_left": [
+      0.1125,
+      5.3122,
+      -12.9555
+    ],
+    "fin_right": [
+      -0.1125,
+      5.3122,
+      -12.9555
+    ],
+    "gun_mounts": [
+      -0.0,
+      -0.0202,
+      -0.0
+    ],
+    "gun_40": [
+      1.8258,
+      1.7697,
+      -2.2359
+    ],
+    "recoil_40": [
+      1.8258,
+      1.7697,
+      -2.2359
+    ],
+    "gun_105": [
+      1.5137,
+      2.1722,
+      -4.4814
+    ],
+    "recoil_105": [
+      2.7325,
+      1.6649,
+      -4.5227
+    ],
+    "gun_20_forward": [
+      1.6908,
+      1.8147,
+      5.9762
+    ],
+    "gun_20_aft": [
+      1.6908,
+      1.8147,
+      5.2658
+    ],
+    "rotary_forward": [
+      1.5368,
+      1.9091,
+      5.9762
+    ],
+    "rotary_aft": [
+      1.5368,
+      1.9091,
+      5.2658
+    ]
+  }
+}

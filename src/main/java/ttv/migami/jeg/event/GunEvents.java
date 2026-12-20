@@ -54,6 +54,7 @@ import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.item.GunItem;
 import ttv.migami.jeg.gun.GunStats;
 import ttv.migami.jeg.faction.GunnerProgression;
+import ttv.migami.jeg.vehicle.entity.Ac130Entity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 public final class GunEvents {
@@ -172,11 +173,26 @@ public final class GunEvents {
 
     private static void restoreVehicleSeat(ServerPlayer player) {
         VehicleReturn vehicleReturn = decodeVehicleReturn(player.removeAttached(VEHICLE_RETURN));
+        // The disconnect attachment can be absent from player data even while the aircraft stayed loaded.
+        if (vehicleReturn == null && !player.isPassenger()) {
+            var planes = player.level().getEntitiesOfClass(Ac130Entity.class, player.getBoundingBox().inflate(16),
+                    plane -> plane.preservedSeat(player.getUUID()) != null);
+            if (planes.size() == 1) {
+                Ac130Entity plane = planes.getFirst();
+                vehicleReturn = new VehicleReturn(player.level().dimension().identifier(), plane.getUUID(),
+                        plane.preservedSeat(player.getUUID()));
+            }
+        }
         if (vehicleReturn == null || !player.level().dimension().identifier().equals(vehicleReturn.dimensionId())) {
             return;
         }
         Entity entity = findEntityByUUID((ServerLevel) player.level(), vehicleReturn.vehicleUuid());
         if (!(entity instanceof VehicleEntity vehicle) || vehicle.isRemoved() || player.isPassenger()) {
+            return;
+        }
+        if (vehicle instanceof Ac130Entity plane
+                && !plane.canReturnToSeat(player, vehicleReturn.seatIndex())) {
+            vehicle.forgetSeatAssignment(player);
             return;
         }
         vehicle.rememberSeatAssignment(player, vehicleReturn.seatIndex());

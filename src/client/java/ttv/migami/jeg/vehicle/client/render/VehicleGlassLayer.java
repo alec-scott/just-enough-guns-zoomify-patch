@@ -5,7 +5,6 @@ import com.geckolib.renderer.base.RenderPassInfo;
 import com.geckolib.renderer.layer.GeoRenderLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
 import ttv.migami.jeg.vehicle.client.resource.DefaultVehicleResource;
 import ttv.migami.jeg.vehicle.client.resource.TextureCoverage;
@@ -40,7 +39,7 @@ final class VehicleGlassLayer<T extends VehicleEntity> extends GeoRenderLayer<T,
         TextureCoverage coverage = TextureCoverage.of(glass);
         float partialTick = net.minecraft.util.Mth.clamp(passInfo.renderState().ageInTicks - vehicle.tickCount, 0.0F, 1.0F);
         AircraftLights.InteriorLamp lamp = AircraftLights.interiorLamp(vehicle, partialTick);
-        collector.submitCustomGeometry(passInfo.poseStack(), RenderTypes.entityTranslucent(drawn), (pose, buffer) -> {
+        collector.submitCustomGeometry(passInfo.poseStack(), VehicleMesh.glassType(passInfo, drawn, camera.distanceToSqr(vehicle.position()) < 32.0D * 32.0D), (pose, buffer) -> {
             PoseStack glassPose = new PoseStack();
             glassPose.last().set(pose);
             // The lamp placed by this draw's own pose (the model's root), as the main pass does.

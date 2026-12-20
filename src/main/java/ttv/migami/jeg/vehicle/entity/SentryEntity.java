@@ -1,6 +1,7 @@
 package ttv.migami.jeg.vehicle.entity;
 
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -15,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.init.ModSounds;
+import ttv.migami.jeg.outpost.Outposts;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleWeaponInfo;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
@@ -27,6 +29,29 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
  */
 public final class SentryEntity extends AutoDefenceEntity {
     public static final String ID = "sentry";
+    public static final String OUTPOST_TAG = "jeg_outpost_sentry";
+
+    @Override
+    protected void addPassenger(Entity passenger) {
+        super.addPassenger(passenger);
+        // Capturing a camp sentry permanently hands control to its new crew, even on a brief mount.
+        if (passenger instanceof Player && this.entityTags().contains(OUTPOST_TAG)) {
+            ttv.migami.jeg.outpost.OutpostReplacements.lost(this, true);
+            this.removeTag(OUTPOST_TAG);
+            this.cancelOrder();
+        }
+    }
+
+    @Override
+    public boolean canSee(Entity entity) {
+        return super.canSee(entity);
+    }
+
+    /** A pillager outpost's sentry, still in its crew's hands (not captured). */
+    public boolean outpostOwned() {
+        return this.entityTags().contains(OUTPOST_TAG);
+    }
+
     public static final Identifier MG_WEAPON = Reference.id("vehicle_sentry_machine_gun");
     public static final double SEARCH_RANGE = 48.0D;
     /** It looks down a wall at the ground before it. */
@@ -37,6 +62,13 @@ public final class SentryEntity extends AutoDefenceEntity {
     public SentryEntity(EntityType<? extends VehicleEntity> type, Level level) {
         super(type, level);
         this.setVehicleData(Reference.id(ID));
+    }
+
+    @Override
+    public void tick() {
+        if (this.level() instanceof ServerLevel level && this.outpostOwned() && this.orderedTarget() != null
+                && !Outposts.canUseOutpostGun(level, this)) this.cancelOrder();
+        super.tick();
     }
 
     @Override
@@ -56,9 +88,12 @@ public final class SentryEntity extends AutoDefenceEntity {
      * front of a parked truck stops on the truck's hull unharmed (the user, 2026-12-03).
      */
     @Override
-    protected void configureVehicleRound(BulletEntity bullet, VehicleWeaponInfo weapon) {
+    protected void configureDefenceRound(BulletEntity bullet, VehicleWeaponInfo weapon) {
         bullet.setNoBlockDamage();
-        bullet.setSparesFriendlyVehicles();
+        // An outpost's sentry fires on players' vehicles, which a base sentry's rounds spare.
+        if (!this.outpostOwned()) {
+            bullet.setSparesFriendlyVehicles();
+        }
     }
 
     /** Its rounds spare a friendly vehicle and those riding it ({@link #configureVehicleRound}). */

@@ -41,6 +41,7 @@ public final class VehicleSoundHelper {
             Map.entry("plz05", Reference.id("vehicle.plz05.engine")),
             Map.entry("yx100", Reference.id("vehicle.yx100.engine")),
             Map.entry("speedboat", Reference.id("vehicle.speedboat.engine")),
+            Map.entry("ac130", Reference.id("vehicle.ac130.engine")),
             Map.entry("tom6", Reference.id("vehicle.tom6.engine"))
     );
 
@@ -171,7 +172,11 @@ public final class VehicleSoundHelper {
     /** The engine loop's pitch before Doppler: idle low, full power at the recording's own pitch. */
     public static float aircraftEnginePitch(VehicleEntity vehicle) {
         if (vehicle.isJet()) {
-            return 0.62F + 0.38F * net.minecraft.util.Mth.clamp(vehicle.jetSpool(), 0.0F, 1.0F);
+            float spool = net.minecraft.util.Mth.clamp(vehicle.jetSpool(), 0.0F, 1.0F);
+            if ("ac130".equals(vehicle.vehicleDataId().getPath())) {
+                return .91F + .09F * spool;
+            }
+            return 0.62F + 0.38F * spool;
         }
         return net.minecraft.util.Mth.clamp(0.35F + helicopterRpm(vehicle) * 0.65F, 0.35F, 1.12F);
     }

@@ -101,6 +101,7 @@ loom {
 
 dependencies {
     // Not Enough Animations (in the yftm pack): compiled against for its animation API, used only when it is installed.
+    clientCompileOnly "maven.modrinth:iris:sZbVsl2Q"
     clientCompileOnly "maven.modrinth:MPCX6s5C:K6FD58uq"
     clientCompileOnly "maven.modrinth:4I1XuqiY:zh2AVI88" // Entity Model Features 3.3.12
     clientCompileOnly "maven.modrinth:BVzZfTc1:2bcqPrsv" // Entity Texture Features 7.2.6
@@ -117,6 +118,10 @@ fabricApi {
         enableClientGameTests = true
         eula = true
     }
+}
+
+dependencies {
+    gametestCompileOnly "maven.modrinth:iris:sZbVsl2Q"
 }
 
 // A playable client with the yftm pack's mods, shader pack and Fresh Animations (everything -PwithPack gives the game
@@ -420,6 +425,8 @@ if (withPack) {
             "scalablelux"          : "maven.modrinth:Ps1zyz6x:ToW8oIIq", // 0.3.0-alpha.0.2
             "voxy-server-side"     : "maven.modrinth:84zcagOb:agN2JvPt",
             // Sound, inventory and input.
+            "ambientsounds"        : "maven.modrinth:fM515JnW:DKPRMIAu", // 6.3.6
+            "creativecore"         : "maven.modrinth:OsZiaDHq:atlpYjof", // 2.14.16
             "soundphysics"         : "maven.modrinth:qyVF9oeo:y3vsp51g", // 1.5.1
             "inventoryprofilesnext": "maven.modrinth:O7RBXm3n:lOBWkkzv", // 2.3.8
             "libipn"               : "maven.modrinth:onSQdWhM:94nbGWNs", // 6.9.0

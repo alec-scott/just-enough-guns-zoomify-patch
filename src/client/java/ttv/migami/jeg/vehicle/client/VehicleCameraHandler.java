@@ -19,6 +19,9 @@ public final class VehicleCameraHandler {
         if (player == null || !(player.getVehicle() instanceof VehicleEntity vehicle)) {
             return fov;
         }
+        if (vehicle.isPortCrewStation(vehicle.getSeatIndex(player))) {
+            return ttv.migami.jeg.vehicle.client.overlay.Ac130Sensor.fov(Minecraft.getInstance(), fov);
+        }
         if (isTailCameraActive(vehicle)) {
             return Math.min(TAIL_CAMERA_MAX_FOV, fov * TAIL_CAMERA_FOV_SCALE);
         }
@@ -64,6 +67,7 @@ public final class VehicleCameraHandler {
         return player != null
                 && player.getVehicle() == vehicle
                 && Minecraft.getInstance().options.getCameraType().isMirrored()
+                && !vehicle.isPortCrewStation(vehicle.getSeatIndex(player))
                 && !(vehicle instanceof ChinookEntity)
                 && (vehicle.vehicleData().defaults().vehicleType() == ttv.migami.jeg.vehicle.data.subdata.VehicleType.HELICOPTER
                         || vehicle.isJet() || vehicle.hasHullCamera())
@@ -81,6 +85,7 @@ public final class VehicleCameraHandler {
         if (seatIndex < 0 || seatIndex >= seats.size() || seats.get(seatIndex).driver()) {
             return false;
         }
+        if (vehicle.isPortCrewStation(seatIndex)) return true;
         for (int i = 0; i < vehicle.vehicleData().defaults().weapons().size(); i++) {
             if (vehicle.canPassengerUseVehicleWeapon(player, i)) {
                 return true;

@@ -19,8 +19,10 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import ttv.migami.jeg.Config;
+import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.util.LargeVehicles;
+import ttv.migami.jeg.vehicle.util.PillagerVehicleDamage;
 
 /**
  * A base defence that can fire on its own (the HPJ-11, the sentry; fleet plan sections 5 and 6). Manual, its operator
@@ -51,6 +53,17 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
     private int passedOverUntil;
     private static final int HOLD_BEFORE_SWITCH = 20;
     private static final int PASS_OVER_TICKS = 60;
+
+    /**
+     * Server: a target its crew has ordered it onto (a pillager outpost's sentry and flak), engaged whether or not it is on
+     * automatic and whatever {@link #targetPriority} says, until {@link #orderedUntil}; and how many rounds the order
+     * allows (-1: no limit).
+     */
+    @Nullable
+    private Entity ordered;
+    private int orderedUntil;
+    private int orderedRounds;
+    private boolean pillagerCrewOrder;
 
     protected AutoDefenceEntity(EntityType<? extends VehicleEntity> type, Level level) {
         super(type, level);
@@ -103,7 +116,7 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         // Anything it may engage is never "friendly" (an enemy helicopter is a vehicle too: the HPJ-11 held its fire on it).
         for (Entity entity : this.level().getEntities(this, new AABB(from, to).inflate(1.5D),
                 entity -> friendly(entity) && this.targetPriority(entity) < 0 && !this.carriesTarget(entity)
-                        && !this.roundsSpare(entity))) {
+                        && !this.roundsSpare(entity) && !this.partOfOrder(entity))) {
             Vec3 centre = entity.getBoundingBox().getCenter();
             double t = Mth.clamp(centre.subtract(from).dot(path) / length2, 0.0D, 1.0D);
             double reach = 0.6D + Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5D;
@@ -137,6 +150,134 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
             }
         }
         return false;
+    }
+
+    // ---- Orders (an outpost crew's).
+
+    /**
+     * Server: engage {@code target} for the next {@code ticks}, firing at most {@code rounds} (-1: no limit), on
+     * automatic or not. Renewing the order on the same target keeps its slew and resets the round count.
+     */
+    public void orderTarget(Entity target, int ticks, int rounds) {
+        this.pillagerCrewOrder = false;
+        this.ordered = target;
+        this.orderedUntil = this.tickCount + Math.max(1, ticks);
+        this.orderedRounds = rounds;
+    }
+
+    public void orderPillagerCrewFire(Entity target, int ticks, int rounds) {
+        this.orderTarget(target, ticks, rounds);
+        this.pillagerCrewOrder = true;
+    }
+
+    public void cancelOrder() {
+        this.pillagerCrewOrder = false;
+        this.ordered = null;
+    }
+
+    /** Server: the ordered target while the order stands and it is still there, or null. */
+    @Nullable
+    public Entity orderedTarget() {
+        if (this.ordered != null && (this.tickCount >= this.orderedUntil || !this.ordered.isAlive() || this.ordered.isRemoved()
+                || this.ordered.level() != this.level())) {
+            this.cancelOrder();
+        }
+        return this.ordered;
+    }
+
+    /** The ordered target, whatever it rides or carries (its own aircraft and crew never hold the line of fire). */
+    private boolean partOfOrder(Entity entity) {
+        Entity order = this.orderedTarget();
+        return order != null && (entity == order || entity.getRootVehicle() == order.getRootVehicle());
+    }
+
+    /**
+     * Server: anything other than the ordered target and what it rides in the line: a crew's own people, animals,
+     * vehicles and passers-by all hold the fire (pillagers too, unlike for {@link #friendlyInLine}).
+     */
+    protected boolean orderLineBlocked(Vec3 from, Vec3 to) {
+        Vec3 path = to.subtract(from);
+        double length2 = Math.max(1.0E-6D, path.lengthSqr());
+        for (Entity entity : this.level().getEntities(this, new AABB(from, to).inflate(1.5D),
+                entity -> (entity instanceof net.minecraft.world.entity.LivingEntity || entity instanceof VehicleEntity)
+                        && entity.isAlive() && !entity.isSpectator() && !this.partOfOrder(entity))) {
+            Vec3 centre = entity.getBoundingBox().getCenter();
+            double t = Mth.clamp(centre.subtract(from).dot(path) / length2, 0.0D, 1.0D);
+            double reach = 0.6D + Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5D;
+            if (from.add(path.scale(t)).distanceToSqr(centre) <= reach * reach) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Server: fits a round fired under orders (a flak round's fuze). */
+    protected void configureOrderedRound(BulletEntity bullet, Entity target) {
+    }
+
+    /** Server: the order's engagement this tick. */
+    private void engageOrder(Entity order) {
+        this.target = order;
+        this.entityData.set(DATA_TRACKED, order.getId());
+        if (this.orderedRounds == 0) {
+            return;
+        }
+        float[] lay = this.lead(order);
+        if (lay == null || -lay[1] < this.minAutoElevation(order)) {
+            return;
+        }
+        float yawError = Mth.wrapDegrees(this.turretYaw() - lay[0]);
+        float pitchError = this.turretPitch() - lay[1];
+        if (Math.abs(yawError) > this.fireTolerance() || Math.abs(pitchError) > this.fireTolerance()) {
+            return;
+        }
+        Vec3 muzzle = this.barrelPoint(this.muzzleRest(), 1.0F);
+        Vec3 aim = order.getBoundingBox().getCenter();
+        if (!this.canSee(order) || this.orderLineBlocked(muzzle, aim)) {
+            return;
+        }
+        this.orderingRound = order;
+        try {
+            if (this.fireUnmanned(0, this.barrelDirection())) {
+                this.sinceFired = 0;
+                if (this.orderedRounds > 0) {
+                    this.orderedRounds--;
+                }
+            }
+        } finally {
+            this.orderingRound = null;
+        }
+    }
+
+    /** Server: set while a round is fired under orders, so {@link #configureVehicleRound} can hand it to the order. */
+    @Nullable
+    private Entity orderingRound;
+
+    @Override
+    protected void configureVehicleRound(BulletEntity bullet, ttv.migami.jeg.vehicle.data.subdata.VehicleWeaponInfo weapon) {
+        super.configureVehicleRound(bullet, weapon);
+        this.configureDefenceRound(bullet, weapon);
+        if (this.orderingRound != null) {
+            if (this.pillagerCrewOrder && this.orderingRound == this.orderedTarget() && bullet.getOwner() == this) {
+                bullet.setAttack(ttv.migami.jeg.vehicle.util.PillagerPlayerDamage.ordered(this));
+                bullet.scaleDamage(PillagerVehicleDamage.SCALE);
+            }
+            this.configureOrderedRound(bullet, this.orderingRound);
+        }
+    }
+
+    /** What each defence does to its rounds, ordered or not (no block damage, a fuze). */
+    protected void configureDefenceRound(BulletEntity bullet, ttv.migami.jeg.vehicle.data.subdata.VehicleWeaponInfo weapon) {
+    }
+
+    /**
+     * How fast the target is moving, blocks a tick: its motion, or how far it moved since the last tick when that is
+     * more (a player's aircraft is flown on their client; the server's motion for it can lag behind).
+     */
+    protected static Vec3 observedVelocity(Entity target) {
+        Vec3 velocity = target.getDeltaMovement();
+        Vec3 moved = new Vec3(target.getX() - target.xo, target.getY() - target.yo, target.getZ() - target.zo);
+        return moved.lengthSqr() > velocity.lengthSqr() ? moved : velocity;
     }
 
     // ---- State.
@@ -217,6 +358,11 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         this.sinceFired++;
         if (this.tickCount % 40 == 0) {
             this.allowedInChunk = this.firstAutoInChunk();
+        }
+        Entity order = this.orderedTarget();
+        if (order != null) {
+            this.engageOrder(order);
+            return;
         }
         if (!this.engagesOnItsOwn()) {
             if (this.target != null || this.entityData.get(DATA_TRACKED) >= 0) {
@@ -388,7 +534,7 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
     protected float[] lead(Entity target) {
         Vec3 muzzle = this.barrelPoint(this.muzzleRest(), 1.0F);
         Vec3 aim = target.getBoundingBox().getCenter();
-        Vec3 velocity = target.getDeltaMovement();
+        Vec3 velocity = observedVelocity(target);
         for (int i = 0; i < 3; i++) {
             double time = aim.distanceTo(muzzle) / Math.max(0.5D, this.roundSpeed());
             aim = target.getBoundingBox().getCenter().add(velocity.scale(time));
@@ -402,6 +548,11 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
     @Override
     @Nullable
     protected float[] turretAutoLay() {
+        Entity order = this.orderedTarget();
+        if (order != null) {
+            float[] lay = this.lead(order);
+            return lay == null ? null : new float[]{lay[0], Math.min(lay[1], -this.minAutoElevation(order))};
+        }
         if (!this.engagesOnItsOwn() || this.target == null) {
             return null;
         }

@@ -1,5 +1,6 @@
 package ttv.migami.jeg.entity;
 
+import ttv.migami.jeg.vehicle.util.PillagerPlayerDamage;
 import ttv.migami.jeg.gun.VehicleGunBlockDamage;
 import java.util.ArrayList;
 import java.util.List;
@@ -75,7 +76,18 @@ import ttv.migami.jeg.network.NetworkHandler;
 import ttv.migami.jeg.particle.ColoredFlareOption;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
-public class BulletEntity extends Projectile {
+public class BulletEntity extends Projectile implements PillagerPlayerDamage.Carrier {
+    public void setAttack(PillagerPlayerDamage attack) {
+        this.attack = attack;
+    }
+
+    private PillagerPlayerDamage attack = PillagerPlayerDamage.NONE;
+
+    @Override
+    public PillagerPlayerDamage attack() {
+        return this.attack;
+    }
+
     private static final EntityDataAccessor<String> DATA_GUN = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> DATA_DAMAGE = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_LIFE = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.INT);
@@ -185,6 +197,7 @@ public class BulletEntity extends Projectile {
     public BulletEntity(Level level, LivingEntity shooter, GunStats stats, Vec3 velocity, float damage, boolean explosiveAmmo) {
         this(ModEntities.BULLET.get(), level);
         this.setOwner(shooter);
+        this.attack = PillagerPlayerDamage.shot(shooter);
         this.setPos(shooter.getX(), shooter.getEyeY() - 0.1, shooter.getZ());
         this.entityData.set(DATA_GUN, stats.id().toString());
         this.entityData.set(DATA_DAMAGE, damage);
@@ -209,6 +222,7 @@ public class BulletEntity extends Projectile {
     public BulletEntity(Level level, net.minecraft.world.entity.Entity owner, GunStats stats, Vec3 velocity, float damage) {
         this(ModEntities.BULLET.get(), level);
         this.setOwner(owner);
+        this.attack = PillagerPlayerDamage.shot(owner);
         this.setPos(owner.getX(), owner.getY() + 1.0D, owner.getZ());
         this.entityData.set(DATA_GUN, stats.id().toString());
         this.entityData.set(DATA_DAMAGE, damage);
@@ -235,6 +249,186 @@ public class BulletEntity extends Projectile {
         this.proximityFuze = radius;
     }
 
+    /** Entity id the fuze bursts on alone (a flak round laid on one aircraft), or -1: any air threat. */
+    private int fuzeTargetId = -1;
+    /** Server tick of the round's life at which it bursts by its time fuze wherever it is (flak), or -1: none. */
+    private int airburstAt = -1;
+
+    /**
+     * The fuze bursts beside this entity only, never beside anything else in the air (an outpost's flak engages one
+     * player's aircraft and must not burst beside its own helicopter).
+     */
+    public void setFuzeTarget(net.minecraft.world.entity.Entity target) {
+        this.fuzeTargetId = target.getId();
+    }
+
+    /**
+     * A time fuze: the round bursts after {@code ticks} of flight wherever it is, as flak set to the target's range does,
+     * hurting the fuze target if it is within the fuze's reach and leaving a smoke puff either way.
+     */
+    public void setAirburstAfter(int ticks) {
+        this.airburstAt = Math.max(1, ticks);
+    }
+
+    /** Blocks from the muzzle at which the time fuze bursts the round (the aircraft's predicted range); 0 for none. */
+    private double airburstRange;
+    private Vec3 fuzeOrigin;
+
+    /** Sets the time fuze to burst exactly {@code blocks} from the muzzle: a near miss bursts beside the aircraft, not past it. */
+    public void setAirburstRange(double blocks) {
+        this.airburstRange = Math.max(1.0D, blocks);
+    }
+
+    /** Flak trace for play-tests (-Djeg.flakTrace=true): each burst's miss distance and whether it hurt. */
+    private static final boolean FLAK_TRACE = Boolean.getBoolean("jeg.flakTrace");
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("jeg-flak");
+
+    /** Scales the round's damage (an outpost crew's fire is lighter than a player's at the same gun). */
+    public void scaleDamage(float scale) {
+        this.entityData.set(DATA_DAMAGE, this.entityData.get(DATA_DAMAGE) * scale);
+    }
+
+    /**
+     * Share of a vehicle round's blast (a rocket's or an autocannon's: vanilla's explosion and its own splash) that reaches
+     * entities; the direct hit is DATA_DAMAGE, scaled on its own.
+     */
+    private float blastScale = 1.0F;
+
+    /** Scales a vehicle round's blast damage to entities, set when it is fired (a pillager crew's fire, PillagerVehicleDamage). */
+    public void scaleBlast(float scale) {
+        this.blastScale *= scale;
+    }
+
+    public float blastScale() {
+        return this.blastScale;
+    }
+
+    /**
+     * {@code base}, but the explosion's damage to entities is scaled by {@code scale}: blocks, knockback and which entities
+     * it reaches are unchanged.
+     */
+    public static net.minecraft.world.level.ExplosionDamageCalculator scaleEntityDamage(
+            net.minecraft.world.level.ExplosionDamageCalculator base, float scale) {
+        return scaleEntityDamage(base, scale, PillagerPlayerDamage.NONE, null);
+    }
+
+    public static net.minecraft.world.level.ExplosionDamageCalculator scaleEntityDamage(
+            net.minecraft.world.level.ExplosionDamageCalculator calculator, float scale, PillagerPlayerDamage attack, Entity direct) {
+        if (scale == 1.0F && attack == PillagerPlayerDamage.NONE) {
+            return calculator;
+        }
+        var base = calculator != null ? calculator : direct == null ? new net.minecraft.world.level.ExplosionDamageCalculator()
+                : new net.minecraft.world.level.EntityBasedExplosionDamageCalculator(direct);
+        return new net.minecraft.world.level.ExplosionDamageCalculator() {
+            @Override
+            public java.util.Optional<Float> getBlockExplosionResistance(net.minecraft.world.level.Explosion explosion,
+                    net.minecraft.world.level.BlockGetter level, BlockPos pos, BlockState state, net.minecraft.world.level.material.FluidState fluid) {
+                return base.getBlockExplosionResistance(explosion, level, pos, state, fluid);
+            }
+
+            @Override
+            public boolean shouldBlockExplode(net.minecraft.world.level.Explosion explosion, net.minecraft.world.level.BlockGetter level,
+                    BlockPos pos, BlockState state, float power) {
+                return base.shouldBlockExplode(explosion, level, pos, state, power);
+            }
+
+            @Override
+            public boolean shouldDamageEntity(net.minecraft.world.level.Explosion explosion, net.minecraft.world.entity.Entity entity) {
+                return base.shouldDamageEntity(explosion, entity);
+            }
+
+            @Override
+            public float getKnockbackMultiplier(net.minecraft.world.entity.Entity entity) {
+                return base.getKnockbackMultiplier(entity);
+            }
+
+            @Override
+            public float getEntityDamageAmount(net.minecraft.world.level.Explosion explosion, net.minecraft.world.entity.Entity entity, float exposure) {
+                float amount = base.getEntityDamageAmount(explosion, entity, exposure) * scale;
+                if (!attack.applies(entity)) return amount;
+                return attack.limit(entity, net.minecraft.world.level.Explosion.getDefaultDamageSource(explosion.level(), direct), amount);
+            }
+        };
+    }
+
+    private boolean fuzeSees(net.minecraft.world.entity.Entity entity) {
+        return this.fuzeTargetId >= 0 ? entity.getId() == this.fuzeTargetId
+                : ttv.migami.jeg.vehicle.util.AirDefenceTargets.isThreat(entity);
+    }
+
+    /** How far a flak burst's crack carries, blocks (vanilla: 16 per unit of volume). */
+    public static final float FLAK_BURST_VOLUME = 4.0F;
+
+    /**
+     * Server: the flak burst, a quick orange flash in a dark puff that hangs, and its crack: a sharp, high bang with a
+     * duller thump under it, heard out to {@link #FLAK_BURST_VOLUME} x 16 blocks (a near miss is loud in the cockpit).
+     */
+    private static void burstPuff(ServerLevel level, Vec3 at) {
+        ttv.migami.jeg.vehicle.projectile.NavalFlak.standardBurst(level, at);
+        flakBursts++;
+    }
+
+    /** Checks only: flak bursts so far (each one a puff and a crack). */
+    public static int flakBursts;
+    /** Flak bursts that hurt their aircraft (a fuze's own hit, or a time burst within reach), for tests. */
+    public static int flakHits;
+
+    /** A flak round: one set to burst by time or range. Its burst wears down the hull and nothing else (no jolt to the crew). */
+    public boolean isFlakBurst() {
+        return this.airburstAt >= 0 || this.airburstRange > 0.0D;
+    }
+
+    /** Server: the time fuze's burst; true when it burst (the round is gone). */
+    private boolean tickAirburst(ServerLevel level, int ticksLived) {
+        if (this.airburstAt < 0 || ticksLived < this.airburstAt) {
+            return false;
+        }
+        Vec3 at = this.position();
+        if (this.level().getEntity(this.fuzeTargetId) instanceof net.minecraft.world.entity.Entity target && target.isAlive()) {
+            double reach = this.proximityFuze + 1.0D + Math.max(target.getBbWidth(), target.getBbHeight()) * 0.5D;
+            if (target.getBoundingBox().getCenter().distanceToSqr(at) <= reach * reach
+                    && attack.hurt(target, this.damageSources().thrown(this, this.getOwner()), this.entityData.get(DATA_DAMAGE))) {
+                flakHits++;
+            }
+        }
+        burstPuff(level, at);
+        this.discard();
+        return true;
+    }
+
+    /** Server: the range fuze; bursts where this tick's path crosses the set range from the muzzle. */
+    private boolean tickRangeBurst(ServerLevel level, Vec3 from, Vec3 to) {
+        if (this.fuzeOrigin == null) {
+            this.fuzeOrigin = from;
+        }
+        double before = from.distanceTo(this.fuzeOrigin);
+        double after = to.distanceTo(this.fuzeOrigin);
+        if (after < this.airburstRange) {
+            return false;
+        }
+        double t = after - before > 1.0E-6D ? Mth.clamp((this.airburstRange - before) / (after - before), 0.0D, 1.0D) : 1.0D;
+        Vec3 at = from.add(to.subtract(from).scale(t));
+        boolean hurt = false;
+        double miss = -1.0D;
+        if (this.level().getEntity(this.fuzeTargetId) instanceof net.minecraft.world.entity.Entity target && target.isAlive()) {
+            double reach = this.proximityFuze + 1.0D + Math.max(target.getBbWidth(), target.getBbHeight()) * 0.5D;
+            miss = target.getBoundingBox().getCenter().distanceTo(at);
+            if (miss <= reach) {
+                hurt = attack.hurt(target, this.damageSources().thrown(this, this.getOwner()), this.entityData.get(DATA_DAMAGE));
+                if (hurt) {
+                    flakHits++;
+                }
+            }
+            if (FLAK_TRACE) {
+                LOGGER.info("[flak] range burst {} blocks out, {} from target (reach {}), hurt {}",
+                        String.format("%.1f", this.airburstRange), String.format("%.2f", miss), String.format("%.2f", reach), hurt);
+            }
+        }
+        burstPuff(level, at);
+        this.discard();
+        return true;
+    }
+
     /** Server: the fuze looks along this tick's path; true when it burst (the round is gone). */
     private boolean tickProximityFuze(ServerLevel level, Vec3 from, Vec3 to) {
         net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(from, to).inflate(this.proximityFuze + 2.0D);
@@ -242,7 +436,7 @@ public class BulletEntity extends Projectile {
         double length2 = Math.max(1.0E-6D, path.lengthSqr());
         net.minecraft.world.entity.Entity hit = null;
         double hitT = Double.MAX_VALUE;
-        for (net.minecraft.world.entity.Entity entity : level.getEntities(this, box, ttv.migami.jeg.vehicle.util.AirDefenceTargets::isThreat)) {
+        for (net.minecraft.world.entity.Entity entity : level.getEntities(this, box, this::fuzeSees)) {
             Vec3 centre = entity.getBoundingBox().getCenter();
             double t = Mth.clamp(centre.subtract(from).dot(path) / length2, 0.0D, 1.0D);
             double reach = this.proximityFuze + Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5D;
@@ -255,12 +449,22 @@ public class BulletEntity extends Projectile {
             return false;
         }
         Vec3 burst = from.add(path.scale(hitT));
-        level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION, burst.x, burst.y, burst.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        if (this.airburstAt >= 0 || this.airburstRange > 0.0D) {
+            burstPuff(level, burst);
+        } else {
+            level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION, burst.x, burst.y, burst.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
         if (hit instanceof ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity missile) {
             missile.shootDown();
         } else {
             // The burst's fragments count as the round's own hit (its armour piercing against the target's armour).
-            hit.hurtServer(level, this.damageSources().thrown(this, this.getOwner()), this.entityData.get(DATA_DAMAGE) * 1.5F);
+            boolean hurt = attack.hurt(hit, this.damageSources().thrown(this, this.getOwner()), this.entityData.get(DATA_DAMAGE) * 1.5F);
+            if (hurt && (this.airburstAt >= 0 || this.airburstRange > 0.0D)) {
+                flakHits++;
+            }
+            if (FLAK_TRACE && this.fuzeTargetId >= 0) {
+                LOGGER.info("[flak] proximity burst on {}, hurt {}", hit.getType().toShortString(), hurt);
+            }
         }
         this.discard();
         return true;
@@ -430,6 +634,12 @@ public class BulletEntity extends Projectile {
         Vec3 nextPos = currentPos.add(motion);
         boolean legacyBulletClass = shouldSendBulletTrail(gunStats);
         if (this.proximityFuze > 0.0D && this.level() instanceof ServerLevel fuzeLevel && this.tickProximityFuze(fuzeLevel, currentPos, nextPos)) {
+            return;
+        }
+        if (this.airburstAt >= 0 && this.level() instanceof ServerLevel burstLevel && this.tickAirburst(burstLevel, ticksLived)) {
+            return;
+        }
+        if (this.airburstRange > 0.0D && this.level() instanceof ServerLevel rangeLevel && this.tickRangeBurst(rangeLevel, currentPos, nextPos)) {
             return;
         }
         if (this.helicopterGunRound && !this.noBlockDamage && this.level() instanceof ServerLevel serverLevel && this.getOwner() != null) {
@@ -609,11 +819,7 @@ public class BulletEntity extends Projectile {
                 } else {
                     hitEntity.hurt(source, this.entityData.get(DATA_DAMAGE));
                 }
-                if (hitEntity instanceof LivingEntity living) {
-                    living.igniteForSeconds(5);
-                } else {
-                    hitEntity.igniteForSeconds(5);
-                }
+                attack.ignite(hitEntity, 5);
             }
             this.discard();
             return;
@@ -655,7 +861,7 @@ public class BulletEntity extends Projectile {
 
                 boolean hurt = this.hurtWithLightKnockback(living, source, damage);
                 if (hurt && this.entityData.get(DATA_EXPLOSIVE_AMMO)) {
-                    living.igniteForSeconds(2);
+                    attack.ignite(living, 2);
                 }
                 if (hurt && livingOwner instanceof ServerPlayer shooter) {
                     NetworkHandler.sendHitMarker(shooter, living, isCriticalHit(result, living));
@@ -695,7 +901,7 @@ public class BulletEntity extends Projectile {
             }
 
             // 1.20.1 parity: allow shotgun pellets from players to apply within the same tick.
-            if (owner instanceof Player) {
+            if (owner instanceof Player && !attack.applies(entity)) {
                 entity.invulnerableTime = 0;
             }
         }
@@ -710,7 +916,7 @@ public class BulletEntity extends Projectile {
      */
     private boolean hurtWithLightKnockback(LivingEntity living, DamageSource source, float damage) {
         Vec3 motionBefore = living.getDeltaMovement();
-        boolean hurt = living.hurtServer((ServerLevel) this.level(), source, damage);
+        boolean hurt = attack.hurt(living, source, damage);
         if (hurt) {
             Vec3 path = this.getDeltaMovement().multiply(1.0D, 0.0D, 1.0D);
             double resistance = Mth.clamp(living.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0D, 1.0D);
@@ -727,7 +933,7 @@ public class BulletEntity extends Projectile {
             living.setDeltaMovement(motionBefore.add(nudge));
             living.hurtMarked = true;
             if (this.flame) {
-                living.igniteForSeconds(FLAME_SECONDS);
+                attack.ignite(living, FLAME_SECONDS);
             }
         }
         return hurt;
@@ -1055,6 +1261,8 @@ public class BulletEntity extends Projectile {
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
+        attack.save(output);
+        output.putFloat("DamageScale", blastScale);
         output.putString("GunId", this.entityData.get(DATA_GUN));
         output.putFloat("Damage", this.entityData.get(DATA_DAMAGE));
         output.putInt("Life", this.entityData.get(DATA_LIFE));
@@ -1071,6 +1279,8 @@ public class BulletEntity extends Projectile {
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
+        attack = PillagerPlayerDamage.load(level(), input);
+        blastScale = input.getFloatOr("DamageScale", 1.0F);
         this.entityData.set(DATA_GUN, input.getStringOr("GunId", Reference.id("assault_rifle").toString()));
         this.entityData.set(DATA_DAMAGE, input.getFloatOr("Damage", this.entityData.get(DATA_DAMAGE)));
         this.entityData.set(DATA_LIFE, input.getIntOr("Life", this.entityData.get(DATA_LIFE)));
@@ -1157,11 +1367,7 @@ public class BulletEntity extends Projectile {
             if (!this.level().isClientSide()) {
                 if (result instanceof EntityHitResult entityHit && entityHit.getEntity() != null) {
                     Entity hitEntity = entityHit.getEntity();
-                    if (hitEntity instanceof LivingEntity living) {
-                        living.igniteForSeconds(6);
-                    } else {
-                        hitEntity.igniteForSeconds(6);
-                    }
+                    attack.ignite(hitEntity, 6);
                 }
                 igniteArea(BlockPos.containing(result.getLocation()));
             }
@@ -1197,12 +1403,12 @@ public class BulletEntity extends Projectile {
                 if (isVehicleRocket(id)) {
                     // Drawn by clients like a missile's blast, scaled to the rocket's smaller warhead.
                     sendVehicleRocketBlast((ServerLevel) this.level(), power);
-                    this.level().explode(this, null, blocks, this.getX(), this.getY(), this.getZ(), explosionPower, false,
+                    this.level().explode(this, null, scaleEntityDamage(blocks, this.blastScale, attack, this), this.getX(), this.getY(), this.getZ(), explosionPower, false,
                             ExplosionInteraction.TNT, ParticleTypes.SMOKE, ParticleTypes.SMOKE,
                             net.minecraft.util.random.WeightedList.of(), net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE);
                 } else {
                     // The realistic blast, not the classic JEG burst (the user's review, 2026-11-18).
-                    ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode((ServerLevel) this.level(), this, blocks, this.position(),
+                    ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode((ServerLevel) this.level(), this, scaleEntityDamage(blocks, this.blastScale, attack, this), this.position(),
                             explosionPower, false, ExplosionInteraction.TNT, this.getDeltaMovement());
                 }
                 ttv.migami.jeg.vehicle.projectile.DistantTerrainRefresh.afterBlast();
@@ -1221,7 +1427,7 @@ public class BulletEntity extends Projectile {
                                 return true;
                             }
                             float damage = applyBallisticArmor(living, entityHit, directDamage, stats, id.equals(ROCKET_LAUNCHER_ID));
-                            boolean hurt = living.hurtServer((ServerLevel) this.level(), source, damage);
+                            boolean hurt = attack.hurt(living, source, damage);
                             if (hurt && owner instanceof ServerPlayer shooter) {
                                 NetworkHandler.sendHitMarker(shooter, living, isCriticalHit(entityHit, living));
                             }
@@ -1245,7 +1451,13 @@ public class BulletEntity extends Projectile {
                         ? ExplosionInteraction.TNT
                         : ExplosionInteraction.NONE;
                 if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
-                    this.level().explode(this, pos.x, pos.y, pos.z, vehicleCannonExplosionPower(id), interaction);
+                    if (this.blastScale == 1.0F && attack == PillagerPlayerDamage.NONE) {
+                        this.level().explode(this, pos.x, pos.y, pos.z, vehicleCannonExplosionPower(id), interaction);
+                    } else {
+                        this.level().explode(this, net.minecraft.world.level.Explosion.getDefaultDamageSource(this.level(), this),
+                                scaleEntityDamage(new net.minecraft.world.level.EntityBasedExplosionDamageCalculator(this), this.blastScale, attack, this),
+                                pos.x, pos.y, pos.z, vehicleCannonExplosionPower(id), false, interaction);
+                    }
                     ttv.migami.jeg.vehicle.projectile.DistantTerrainRefresh.afterBlast();
                 } else if (isAutocannonAp(id)) {
                     // The 2A42's AP feed: a solid penetrator, no burst (2026-11-19: with both feeds bursting alike the
@@ -1260,8 +1472,10 @@ public class BulletEntity extends Projectile {
                     }
                 } else {
                     // An autocannon's HE: a small realistic burst, not the classic JEG one (review, 2026-11-18).
-                    ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode((ServerLevel) this.level(), this, null, pos,
-                            vehicleCannonExplosionPower(id), false, interaction, this.getDeltaMovement());
+                    ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode((ServerLevel) this.level(), this,
+                            this.blastScale == 1.0F && attack == PillagerPlayerDamage.NONE ? null
+                                    : scaleEntityDamage(new net.minecraft.world.level.EntityBasedExplosionDamageCalculator(this), this.blastScale, attack, this),
+                            pos, vehicleCannonExplosionPower(id), false, interaction, this.getDeltaMovement());
                 }
 
                 if (result instanceof EntityHitResult entityHit) {
@@ -1270,11 +1484,11 @@ public class BulletEntity extends Projectile {
                         DamageSource source = this.damageSources().explosion(this, owner instanceof LivingEntity living ? living : null);
                         if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
                             // Twenty rounds a second: each one must land, not just one in every half-second hurt cooldown.
-                            hitEntity.invulnerableTime = 0;
+                            if (!attack.applies(hitEntity)) hitEntity.invulnerableTime = 0;
                         }
                         if (hitEntity instanceof LivingEntity living) {
                             float directDamage = applyBallisticArmor(living, entityHit, stats.damage(), stats, false);
-                            boolean hurt = living.hurtServer((ServerLevel) this.level(), source, directDamage);
+                            boolean hurt = attack.hurt(living, source, directDamage);
                             if (hurt && owner instanceof ServerPlayer shooter) {
                                 NetworkHandler.sendHitMarker(shooter, living, isCriticalHit(entityHit, living));
                             }
@@ -1377,9 +1591,9 @@ public class BulletEntity extends Projectile {
             float damage = vehicleCannonBlastDamage(id) * scale;
             if (damage > 0.5F) {
                 if (id.equals(VEHICLE_GAU8_CANNON_ID)) {
-                    target.invulnerableTime = 0;
+                    if (!attack.applies(target)) target.invulnerableTime = 0;
                 }
-                target.hurt(source, damage);
+                attack.hurt(target, source, damage * this.blastScale);
             }
         }
     }
@@ -1414,7 +1628,7 @@ public class BulletEntity extends Projectile {
             }
 
             if (damage > 0.5F) {
-                target.hurt(this.damageSources().explosion(this, owner instanceof LivingEntity living ? living : null), damage);
+                attack.hurt(target, this.damageSources().explosion(this, owner instanceof LivingEntity living ? living : null), damage);
             }
         }
     }
@@ -1439,7 +1653,7 @@ public class BulletEntity extends Projectile {
             float scale = 1.0F - (float) (effectiveDistance / radius);
             float damage = vehicleRocketBlastDamage(id) * scale;
             if (damage > 0.5F) {
-                target.hurt(source, damage);
+                attack.hurt(target, source, damage * this.blastScale);
             }
         }
     }

@@ -18,6 +18,11 @@ public interface CabinVehicle {
 
     CabinLayout cabinLayout();
 
+    /** Sheltered volumes in cabin coordinates, including any separately enclosed stations. */
+    default List<AABB> cabinWeatherVolumes() {
+        return List.of(this.cabinLayout().inside());
+    }
+
     /** The structure people collide with now (floor, walls, roof, the ramp at its present angle), not the placed blocks. */
     List<AABB> cabinShell();
 

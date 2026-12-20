@@ -245,8 +245,21 @@ public final class FabricClientBootstrap {
 
         KeyBindings.init();
         ParticleFactoryRegistry.init();
+        ttv.migami.jeg.vehicle.client.Ac130Airshow.init();
         net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
                 .registerReloadListener(ttv.migami.jeg.vehicle.client.resource.DefaultVehicleResource.reloadListener());
+        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
+                .registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+                    @Override
+                    public net.minecraft.resources.Identifier getFabricId() {
+                        return ttv.migami.jeg.Reference.id("ac130_sensor_pass");
+                    }
+
+                    @Override
+                    public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager manager) {
+                        ttv.migami.jeg.vehicle.client.overlay.Ac130SensorPass.reset();
+                    }
+                });
         UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack held = player.getItemInHand(hand);
             if (held.getItem() instanceof GunItem) {
@@ -321,10 +334,12 @@ public final class FabricClientBootstrap {
         EntityRendererRegistry.register(ModEntities.BMP2.get(), Bmp2Renderer::new);
         EntityRendererRegistry.register(ModEntities.BULLDOZER.get(), ttv.migami.jeg.vehicle.client.render.BulldozerRenderer::new);
         EntityRendererRegistry.register(ModEntities.MI28.get(), Mi28Renderer::new);
+        EntityRendererRegistry.register(ModEntities.AC130.get(), ttv.migami.jeg.vehicle.client.render.Ac130Renderer::new);
         EntityRendererRegistry.register(ModEntities.TOM6.get(), Tom6Renderer::new);
         EntityRendererRegistry.register(ModEntities.LASER_TOWER.get(), LaserTowerRenderer::new);
         EntityRendererRegistry.register(ModEntities.SENTRY.get(), ttv.migami.jeg.vehicle.client.render.SentryRenderer::new);
         EntityRendererRegistry.register(ModEntities.HPJ11.get(), Hpj11Renderer::new);
+        EntityRendererRegistry.register(ModEntities.FLAK.get(), ttv.migami.jeg.vehicle.client.render.FlakCannonRenderer::new);
         EntityRendererRegistry.register(ModEntities.MORTAR.get(), ttv.migami.jeg.vehicle.client.render.MortarRenderer::new);
         // A round at 200 m/s is a blur nobody sees: it is heard and its blast is drawn (MissileBlastPayload).
         EntityRendererRegistry.register(ModEntities.MORTAR_ROUND.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
@@ -423,6 +438,7 @@ public final class FabricClientBootstrap {
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            ttv.migami.jeg.vehicle.client.overlay.Ac130Sensor.disconnect();
             ttv.migami.jeg.vehicle.client.audio.HelicopterEngineAudio.clear(client);
             ttv.migami.jeg.vehicle.client.audio.JetAudio.clear(client);
             ttv.migami.jeg.vehicle.client.audio.FarAircraftAudio.clear(client);

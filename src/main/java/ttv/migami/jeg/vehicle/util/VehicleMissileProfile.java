@@ -42,9 +42,7 @@ public record VehicleMissileProfile(
     );
 
     private static final Map<Identifier, VehicleMissileProfile> PROFILES = Map.of(
-            // The TOW (design/tow/BRIEF.md): steered along the launcher's sight line by wire (VehicleMissileEntity
-            // .steerLineOfSight); SBW's 600 on a vehicle it strikes, 60 to the living within 6 blocks, ~4 blocks a tick,
-            // 400 ticks.
+            // Both wire-guided TOW launchers use 70% of the original vehicle and living damage.
             Reference.id("vehicle_tow_missile"), new VehicleMissileProfile(
                     GuidanceMode.DIRECT,
                     TargetMode.SURFACE_VEHICLE,
@@ -53,8 +51,8 @@ public record VehicleMissileProfile(
                     0.3D,
                     4.0F,
                     6.0D,
-                    600.0F,
-                    60.0F
+                    420.0F,
+                    42.0F
             ),
             Reference.id("vehicle_bmp2_missile"), new VehicleMissileProfile(
                     GuidanceMode.WIRE_GUIDED,

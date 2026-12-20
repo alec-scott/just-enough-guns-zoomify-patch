@@ -10,6 +10,11 @@
   "allow_free_cam": true,
   "has_decoy": true,
   "container_type": "medium",
+  "weather_cover": [
+    [-0.18, 0.15, 0.25, 1.42, 2.0313, 2.35],
+    [-0.4, 0.7, -2.0275, 1.65, 3.3238, 1.75],
+    [-1.25, 0.8087, -2.0275, 0.4, 3.3238, 1.95]
+  ],
   "seats": [
     {
       "index": 0,
@@ -121,15 +126,23 @@
     "z": -4.2
   },
   "collision_level": "heavy",
+  "breakable_parts": {
+    "wheels_left": {"durability": 85, "effect": "pull", "remaining": 0.6, "at": [1.1, 0.99, 0.01], "bones": []},
+    "wheels_right": {"durability": 85, "effect": "pull", "remaining": 0.6, "at": [-1.1, 0.99, 0.01], "bones": []},
+    "engine": {"durability": 95, "effect": "speed", "remaining": 0.5, "at": [-0.66, 1.66, 2.44], "bones": []},
+    "turret_drive": {"durability": 70, "effect": "traverse", "remaining": 0.45, "at": [0.16, 3.32, -1.01], "bones": []},
+    "gun": {"durability": 50, "effect": "fire_rate", "weapon_slots": [0], "remaining": 0.5, "at": [0.18, 3.12, -0.67], "bones": []},
+    "launcher": {"durability": 45, "effect": "fire_rate", "weapon_slots": [1], "remaining": 0.65, "at": [-1.12, 3.09, -0.92], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0, "y": 1.2578, "z": 0.2018, "half_width": 1.2569, "half_height": 0.6657, "half_depth": 3.2011},
     {"part": "body", "x": 0.0, "y": 1.6093, "z": 0.203, "half_width": 1.3161, "half_height": 0.422, "half_depth": 3.1925},
-    {"part": "main_engine", "x": -0.6581, "y": 1.4218, "z": 2.4378, "half_width": 0.6581, "half_height": 0.2345, "half_depth": 0.9578},
-    {"part": "wheel_left", "x": 1.0954, "y": 0.498, "z": 0.0105, "half_width": 0.1574, "half_height": 0.4889, "half_depth": 2.2551},
-    {"part": "wheel_right", "x": -1.0954, "y": 0.498, "z": 0.0105, "half_width": 0.1574, "half_height": 0.4889, "half_depth": 2.2551},
-    {"part": "turret", "x": 0.1642, "y": 2.5641, "z": -1.0094, "half_width": 1.1947, "half_height": 0.7597, "half_depth": 0.9962, "follows": "turret"},
-    {"part": "turret", "x": 0.177, "y": 2.6981, "z": -0.6723, "half_width": 0.2429, "half_height": 0.4225, "half_depth": 1.0583, "follows": "barrel"},
-    {"part": "turret", "x": -1.117, "y": 2.6635, "z": -0.9238, "half_width": 0.2239, "half_height": 0.4301, "half_depth": 0.8047, "follows": "barrel"}
+    {"breakable": "engine", "part": "main_engine", "x": -0.6581, "y": 1.4218, "z": 2.4378, "half_width": 0.6581, "half_height": 0.2345, "half_depth": 0.9578},
+    {"breakable": "wheels_left", "part": "wheel_left", "x": 1.0954, "y": 0.498, "z": 0.0105, "half_width": 0.1574, "half_height": 0.4889, "half_depth": 2.2551},
+    {"breakable": "wheels_right", "part": "wheel_right", "x": -1.0954, "y": 0.498, "z": 0.0105, "half_width": 0.1574, "half_height": 0.4889, "half_depth": 2.2551},
+    {"breakable": "turret_drive", "part": "turret", "x": 0.1642, "y": 2.5641, "z": -1.0094, "half_width": 1.1947, "half_height": 0.7597, "half_depth": 0.9962, "follows": "turret"},
+    {"breakable": "gun", "part": "turret", "x": 0.177, "y": 2.6981, "z": -0.6723, "half_width": 0.2429, "half_height": 0.4225, "half_depth": 1.0583, "follows": "barrel"},
+    {"breakable": "launcher", "part": "turret", "x": -1.117, "y": 2.6635, "z": -0.9238, "half_width": 0.2239, "half_height": 0.4301, "half_depth": 0.8047, "follows": "barrel"}
   ],
   "wheels": {
     "roll": [

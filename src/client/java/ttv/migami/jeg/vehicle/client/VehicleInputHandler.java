@@ -15,6 +15,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.network.ClientNetworkHandler;
+import ttv.migami.jeg.vehicle.client.overlay.Ac130Sensor;
 import ttv.migami.jeg.vehicle.client.screen.VehicleScreen;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleInput;
@@ -108,6 +109,7 @@ public final class VehicleInputHandler {
     public static void tick(Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.getConnection() == null || !(player.getVehicle() instanceof VehicleEntity vehicle)) {
+            Ac130Sensor.tick(minecraft, null, false);
             VehicleClientState.clear();
             autoForward = false;
             jetCruise = -1.0F;
@@ -152,14 +154,18 @@ public final class VehicleInputHandler {
 
         double mouseX = minecraft.mouseHandler.xpos();
         double mouseY = minecraft.mouseHandler.ypos();
-        if (minecraft.screen != null) {
+        boolean freeLook = KeyBindings.vehicleFreeLookDown();
+        // The first sample after release still includes the last part of the head turn.
+        boolean leavingCockpitLook = !freeLook && vehicle instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity
+                && VehicleCameraHandler.isFreeLookActive(vehicle) && PilotHeadLook.applies(player, vehicle);
+        if (minecraft.screen != null || leavingCockpitLook) {
             VehicleClientState.syncMousePosition(mouseX, mouseY);
         } else {
             VehicleClientState.setMousePosition(mouseX, mouseY);
         }
-        boolean freeLook = KeyBindings.vehicleFreeLookDown();
         boolean seekPressed = KeyBindings.VEHICLE_SEEK.consumeClick();
-        boolean seek = KeyBindings.VEHICLE_SEEK.isDown() || vehicle.isA10Vehicle() && seekPressed;
+        boolean seek = KeyBindings.VEHICLE_SEEK.isDown()
+                || (vehicle.isA10Vehicle() || vehicle instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity) && seekPressed;
         boolean aircraftControls = isAircraftDriver(player, vehicle);
         // Zoomed in a jet the mouse turns the targeting pod's view, not the jet.
         boolean podView = vehicle.isJet() && minecraft.options.keyUse.isDown() && vehicle.canPassengerUseSelectedVehicleWeapon(player);
@@ -206,7 +212,9 @@ public final class VehicleInputHandler {
         }
         boolean towPressed = false;
         while (KeyBindings.VEHICLE_TOW.consumeClick()) towPressed = true;
-        if (towPressed && vehicle.hasTowKeyAction() && vehicle.takesTowKeyFrom(player)) {
+        boolean tow = towPressed && vehicle.hasTowKeyAction() && vehicle.takesTowKeyFrom(player);
+        Ac130Sensor.tick(minecraft, vehicle, towPressed && !tow);
+        if (tow) {
             net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new ttv.migami.jeg.vehicle.network.SupportModulePayload(vehicle.getId(), -3));
         }
         if (KeyBindings.VEHICLE_CHANGE_SEAT.consumeClick()) {
@@ -398,7 +406,6 @@ public final class VehicleInputHandler {
         }
         minecraft.getTutorial().onMouse(turnX, turnY);
         if (VehicleCameraHandler.isFreeLookActive(vehicle) && PilotHeadLook.applies(player, vehicle)) {
-            // A helicopter pilot looks about within the cockpit: the head turns against the airframe, not the world.
             PilotHeadLook.turn(player, vehicle, turnX, turnY);
             player.setYRot(vehicle.getYRot() + PilotHeadLook.yaw());
             player.setXRot(vehicle.cameraPitch(1.0F) + vehicle.cockpitViewDown() + PilotHeadLook.pitch());

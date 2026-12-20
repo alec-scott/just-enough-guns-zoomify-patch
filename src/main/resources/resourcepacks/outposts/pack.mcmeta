@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "JEG pillager outposts: replaces newly generated pillager outposts with the 48x48 JEG compound",
+    "min_format": [101, 1],
+    "max_format": [101, 1]
+  }
+}

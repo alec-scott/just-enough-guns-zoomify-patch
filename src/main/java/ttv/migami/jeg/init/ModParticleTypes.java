@@ -35,6 +35,9 @@ public class ModParticleTypes {
     /** A smoke shell's screen: the flare's big puff in grey, lit by the world (not full bright), long-lived. */
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> SMOKE_SCREEN =
             REGISTER.register("smoke_screen", () -> FabricParticleTypes.simple(true));
+    /** A flak shell's burst: a near-black puff that hangs a few seconds (BulletEntity.burstPuff). */
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> FLAK_PUFF =
+            REGISTER.register("flak_puff", () -> FabricParticleTypes.simple(true));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> FLARE_SMOKE =
             REGISTER.register("flare_smoke", FabricParticleTypes::simple);
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> FLARE =

@@ -18,6 +18,7 @@ import ttv.migami.jeg.vehicle.projectile.FarFlight;
  * {@code <sound>.fire_interior} instead, when the gun has one.
  */
 public record GunReportPayload(Vec3 muzzle, String sound, float loudness, int gunId) implements CustomPacketPayload {
+    public static final String AC130_CREW_RELOAD = "vehicle.ac130.crew_reload/";
     public static final Type<GunReportPayload> TYPE = new Type<>(Reference.id("gun_report"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, GunReportPayload> STREAM_CODEC = StreamCodec.of(

@@ -31,7 +31,9 @@ import ttv.migami.jeg.vehicle.util.VehicleWeaponStats;
  * howitzer and the Type-63), and the mortar and TOW set up, and the HPJ-11 and a sentry at the end of the row. East of
  * it a lake (3 deep, its surface level with the ground) with a sand beach one block high at its far end, and the
  * speedboat on it. West of the row, on a runway south: the bush plane, A-10, AH-6 and Mi-28; north of the lake the BD-40.
- * Behind the armour, at z -14: the 4x4 pickup and its 12.7 mm, rocket and TOW technicals.
+ * Behind the armour, at z -14: the 4x4 pickup and its 12.7 mm, rocket and TOW technicals, the LAV-AD and the flak gun.
+ * West of the bush plane: the CH-47 and AC-130. Every vehicle has breakable parts; the player carries a repair tool
+ * and kits.
  * The whole fleet, for the user's test of every vehicle together (2026-11-18). Every vehicle is charged and its hold
  * carries full stacks of
  * each ammunition its weapons take. The player carries a spyglass (the observer), mortar rounds, a spare mortar and
@@ -62,7 +64,7 @@ public class ArmourSandboxSetupClientGameTest implements FabricClientGameTest {
             for (String command : new String[]{
                     "defaultgamemode creative", "gamemode creative @a", "time set noon", "weather clear 1000000",
                     "gamerule advance_weather false", "gamerule spawn_mobs false", "gamerule keep_inventory true",
-                    "gamerule spawn_radius 0", "difficulty peaceful", "forceload add -130 -40 100 420",
+                    "gamerule spawn_radius 0", "difficulty peaceful", "forceload add -200 -40 100 420",
                     "setworldspawn 0 -60 -12", "tp @a 0 -60 -12 0 0"}) {
                 server.runOnServer(s -> DozerSandboxSetupClientGameTest.run(s, command));
             }
@@ -118,7 +120,11 @@ public class ArmourSandboxSetupClientGameTest implements FabricClientGameTest {
                 {ModEntities.PICKUP.get(), 4.5D, -14.5D}, {ModEntities.PICKUP_HMG.get(), 12.5D, -14.5D},
                 {ModEntities.PICKUP_ROCKET.get(), 20.5D, -14.5D}, {ModEntities.PICKUP_TOW.get(), 28.5D, -14.5D},
                 // The LAV-AD (2026-12-03), at the end of that row.
-                {ModEntities.LAVAD.get(), 37.5D, -14.5D}};
+                {ModEntities.LAVAD.get(), 37.5D, -14.5D},
+                // Part damage fleet rollout (2026-12-17): the flak gun at the end of that row, and the CH-47 and AC-130
+                // west of the bush plane on the runway.
+                {ModEntities.FLAK.get(), 46.5D, -14.5D}, {ModEntities.CH47.get(), -146.5D, 0.5D},
+                {ModEntities.AC130.get(), -180.5D, 0.5D}};
         for (Object[] entry : others) {
             @SuppressWarnings("unchecked")
             EntityType<? extends VehicleEntity> type = (EntityType<? extends VehicleEntity>) entry[0];
@@ -153,6 +159,9 @@ public class ArmourSandboxSetupClientGameTest implements FabricClientGameTest {
         var player = server.getPlayerList().getPlayers().getFirst();
         player.getInventory().clearContent();
         player.getInventory().add(new ItemStack(net.minecraft.world.item.Items.SPYGLASS));
+        // Breakable parts: a repair tool and kits to mend them.
+        player.getInventory().add(new ItemStack(ModItems.REPAIR_TOOL.get()));
+        player.getInventory().add(new ItemStack(ModItems.REPAIR_KIT.get(), 16));
         player.getInventory().add(new ItemStack(ModItems.MORTAR_ROUND.get(), 64));
         player.getInventory().add(new ItemStack(ModItems.MORTAR_ROUND.get(), 64));
         player.getInventory().add(new ItemStack(ModItems.TOW.get()));

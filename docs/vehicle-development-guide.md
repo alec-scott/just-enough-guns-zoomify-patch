@@ -162,6 +162,120 @@ Read these before designing anything; reuse them rather than writing parallel sy
 
 ## 3. Hitbox: fit it to the vehicle
 
+### Breakable parts
+
+Add a top-level `breakable_parts` object and reference each profile from one or more existing `obb` boxes.
+Keep `part` for armour selection. This fragment shows one AH-6 tail box.
+
+```json
+{
+  "breakable_parts": {
+    "tail_rotor": {
+      "durability": 23, "effect": "yaw", "remaining": 0.55,
+      "at": [0.35, 2.35, -6.2], "bones": ["tailPropeller"]
+    }
+  },
+  "obb": [
+    {"part": "sub_engine", "breakable": "tail_rotor", "x": 0.1875, "y": 2.09375, "z": -6.15625,
+     "half_width": 0.3125, "half_height": 0.40625, "half_depth": 0.40625}
+  ]
+}
+```
+
+- Use up to 16 profiles with stable IDs matching `[a-z0-9_]+`. Unknown references and effects are ignored.
+  Without a valid link, the vehicle retains its existing hit behaviour.
+- `durability` counts hull damage after armour and the global modifier. A linked hit uses the profile in place
+  of the legacy part multiplier. The first linked box containing the impact wins an overlap. Put specific boxes
+  first and allow for the 0.05-block projectile clip margin. Flak bursts do no part damage.
+- `at` is a smoke and flame origin in hull-local blocks. Optional `bones` lists case-sensitive GeckoLib names.
+  Breaking hides their subtrees. Leave the list empty to retain the geometry and show smoke and flame alone.
+  Hidden geometry retains collision. Check both sides and the lower-detail models in the pack.
+- `remaining` is a multiplier strictly between 0 and 1. Reductions to the same control multiply. Helicopters
+  consume `lift` and `yaw`. Jets consume `thrust`, `roll`, `pitch` and `yaw`. Land vehicles and boats consume
+  `speed` (drive power, through `mobilityMultiplier`) and `steer` (steering input). Land vehicles also consume
+  `pull`: a dragging wheel or track takes drive power like `speed` and adds a steady steer toward its side. The side
+  comes from the sign of the profile's `at` x, where +x is the hull's left. The pull fades in up to 0.15 blocks a
+  tick, so a parked or pivoting hull doesn't creep. Turrets consume `traverse`, which scales `traverse_rate` and
+  `elevation_rate`. It works only on slew-limited mounts. A hand-swung mount, such as the pickup HMG or the TOW,
+  takes `fire_rate` instead. A broken part divides the next player or AI cooldown by its `remaining` factor.
+  Set `weapon_slots` to zero-based indices in `weapons`. An absent or empty list covers all slots. On the
+  LAV-AD, the gun covers `[0]` and the launcher covers `[1]`. The mortar uses slot 0 for its separate reload.
+  A broken tube changes the post-shot delay from 60 to 120 ticks.
+- Mob drivers counter-steer within the remaining steering range while moving, including in reverse.
+- When an outbound wheeled vehicle stalls beside a sentry, the driver centers an idle powered turret at its damage-adjusted traverse rate. A target takes priority. The driver projects the current collision box onto the cross lane and holds a parallel heading if the box already reaches across the lane. Keep the rear clear through the turn. Check departure and parking on both layouts and run OutpostWeapons to cover target acquisition during recovery.
+  Check both directions with one side broken. Player drivers feel the full pull.
+- At half wear the HUD marks the part amber and the server plays a light tap at `at`. At full wear the
+  indicator turns red and a break sound plays there. A hit crossing both thresholds plays only the break.
+  Check both views with the engine running. Use static one-shots under `sounds/vehicle/part`.
+- The ground, boat and gun effects (`speed`, `steer`, `pull`, `traverse`, `fire_rate`) never fall below 30%, and
+  the combined pull is capped at 45% of full lock, so no set of broken parts leaves a vehicle uncontrollable. Both
+  sides broken cancel the pull and leave the drag. The helicopter and jet effects have no floor.
+- Handling-critical parts (tracks, wheels, engine, rotors, control surfaces, turret drives) get more durability than
+  gun parts. The family tests check this. Fleet guide: tracks and wheels about 30% of hull health, engines about
+  32%, turret drives about 22%, guns about 15%. No part exceeds 60%.
+- Link existing `obb` boxes rather than adding new ones, because new boxes change collision and hit shape. Any box
+  can carry a link, including `body` boxes (the AH-6 tail). A vehicle with `obb_deployed` (the FSV-6, the howitzer)
+  needs the same links on its deployed boxes. Linking any box switches the vehicle to fitted hits
+  (`preciseHitbox`), so fit the boxes first.
+- Hide bones only where a real piece would come away and nothing floats: a thrown track (`track_left`, which holds
+  the procedural links), a fender, a tail rotor, two rotor blades. Don't hide wheels, barrels or whole turrets.
+  Hidden geometry keeps its collision, so a "lost" turret or barrel would still stop shots and blocks. Smoke, fire
+  and sparks at `at` are the damage you see everywhere else.
+
+| Aircraft | Profile | Durability | Remaining control |
+| --- | --- | ---: | --- |
+| AH-6 | tail_rotor | 23 | 55% yaw |
+| AH-6 | rotor | 35 | 42% climb and rotor lift |
+| A-10 | aileron_left, aileron_right | 30 each | 72% roll per side |
+| A-10 | elevators | 49 | 55% pitch |
+| A-10 | engine_left, engine_right | 63 each | 62% target spool per engine |
+
+The rest of the fleet (2026-12-17) follows. Durability is hull damage, and the percentage is what remains when the
+part breaks.
+
+| Vehicle | Parts (durability, effect remaining) |
+| --- | --- |
+| Mi-28 | rotor 50 lift 45% (hides two blades); tail_rotor 32 yaw 55% (hides it); cannon 22 fire rate 50% |
+| CH-47 | rotor_front 70 yaw 55%; rotor_rear 80 lift 50%; engine_left, engine_right 55 lift 78% each |
+| AC-130 | engine_1 to engine_4 105 thrust 78% each; aileron_left, aileron_right 120 roll 72%; elevators 140 pitch 60%; rudder 120 yaw 60% |
+| TOM-6 | engine 42 thrust 50%; wings 40 roll 60%; elevators 30 pitch 60%; rudder 25 yaw 60% |
+| Pickup, technicals | wheels_left, wheels_right 40 to 42 pull 60%; engine 46 to 48 speed 50%; HMG 26 fire rate 50%; rocket and TOW launcher_drive 30 traverse 45%, launcher 26 to 30 fire rate 50% |
+| LAV-150 | steering 70 steer 50%; wheels_left, wheels_right 75 pull 60% (hide the rear fender); engine 85 speed 50%; turret_drive 65 traverse 45%; gun 45 fire rate 50% |
+| LAV-25, LAV-AD | wheels 85 pull 60%; engine 95 speed 50%; turret_drive 70 traverse 45%; gun 50 fire rate 50%; LAV-AD launcher 45 fire rate 65% |
+| FSV-6 | steering (front axle) 75 steer 50%; wheels_left, wheels_right 80 pull 60%; engine 90 speed 50%; same links when deployed |
+| BMP-2, PLZ-05, YX-100 | track_left, track_right 30% of hull, pull 50% (thrown: belt hidden); engine speed 50%; turret_drive traverse 45%; gun fire rate 50% |
+| BD-40 | track_left, track_right 78 pull 50% (belts kept: they carry the running gear); engine 85 speed 50% |
+| Speedboat | outboard 60 speed 45%; gun_mount 45 traverse 45%; gun 35 fire rate 50% |
+| Sentry | mount 20 traverse 45%; gun 16 fire rate 50% |
+| HPJ-11, flak | mount 75 or 55 traverse 45%; radar 50 or 36 fire rate 60%; gun 60 or 44 fire rate 55% |
+| Howitzer | carriage 35 traverse 45%; gun 30 fire rate 50% (both states) |
+| Mortar | tube 12 (visible only) |
+| Mk42 | turret_drive 90 traverse 45%; fire_control 50 fire rate 70%; gun 70 fire rate 50% |
+| BL-132 | turret_drive 100 traverse 45%; director 55 fire rate 75%; guns_left, guns_right 70 fire rate 70% |
+| TOW | sight 12 fire rate 70%; launcher 16 fire rate 50% |
+| Type-63 | mount 25 traverse 45%; tubes 22 fire rate 50% |
+
+Skipped: the laser tower, waveforce tower and light combat vehicle (retired, `RetiredVehicleEntity` turns them
+into a chest on their first tick) and the `test_*` dev fixtures.
+
+The server saves normalized wear under `PartWear_<id>`. Smoke starts at 50% wear. At 100% the part breaks.
+One synced integer changes at these thresholds. The low 16 bits select smoke, the high 16 select broken parts
+in JSON order. Keep that order stable across live data reloads. Handling factors are cached by broken mask.
+The client cycles through active emitters, one every four ticks, with at most five spark particles per break
+event and no debris entities.
+
+Use the repair tool or interact while holding a repair kit. Each tool application removes five percentage
+points of wear from every affected part and each kit removes fifty. Below full wear a part regains its geometry
+and control. Below half wear its smoke stops. Passive hull recovery leaves part wear intact.
+Run the focused test with `-PgameTests=AircraftPartDamage -PwithPack`. Each family has its own test, driven from
+the data: `RotorcraftPartDamage`, `FixedWingPartDamage`, `WheeledPartDamage`, `TrackedPartDamage`,
+`BoatPartDamage` and `DefencePartDamage` (base `PartDamageFamilyTest`). Each test checks the following for every
+part: a shot at one of its boxes reaches it, it holds until its durability, no single hit breaks it, it takes away
+what it says (with the floors and the pull's side), and the tool, a kit and a reload all work. Add a new vehicle to
+its family's list.
+
+### Collision boxes
+
 The `obb` boxes in the vehicle JSON are the vehicle's body for everything:
 - **Blocks:** they stop it against terrain.
 - **Entities:** they push mobs and ram things.
@@ -659,6 +773,8 @@ physically; parts that stop working when hit.
   (render distance - 1) x 16 blocks, up to its tracking range (`VehicleAppearDistanceClientGameTest`: 112, 176 and 208
   blocks at render distance 8, 12 and 16, the same from 0 and 150 blocks up). A new vehicle type needs a
   `clientTrackingRange` in `ModEntities` that covers where it should be seen.
+  For a short-lived effect entity, let the server remove it and synchronize any lifetime-dependent fade.
+  An observer's local entity age can diverge from the server's age under lag or when tracking starts mid-effect.
   Pin it with `VehicleRenderDistanceClientGameTest`.
 - **Server first.** World changes happen on the server only. Respect the world border, spawn protection and
   adventure mode, and call `PlayerBlockBreakEvents.BEFORE`/`AFTER` for every block, so claim mods apply.
@@ -806,6 +922,11 @@ Lessons from the FSV-6 (`design/support/`).
   sub-level (Create Aeronautics, in the pack), which moves real blocks that players can walk on, at the cost of a hard
   dependency that `-PwithPack` does not load. The Chinook does the second with the shared cabin
   (`vehicle/cabin`, `CabinVehicle`). Lessons from its first play-through (2026-11-20, `Ch47RampDoorClientGameTest`):
+  - **A moving roof must provide weather cover.** Vanilla precipitation and rain splashes stop at the world heightmap,
+    which excludes moving cabin geometry. Declare sheltered cabin and cockpit volumes in `CabinVehicle`. The client
+    clips rain and snow against those volumes in the drawn pose, suppresses splashes underneath, and plays rain on the
+    roof from inside. Leave weather outside the volume so it still shows through glass and open ramps. Exercise
+    both the interior and exterior in rain with shaders on and off (`Ch47RainClientGameTest` checks column clipping).
   - **Movement aboard collides with the cabin only, not the world.** Count feet as aboard (`cabinAboard`) only where
     the cabin has something under them. A ramp's aboard zone ran 0.3 m past its lip. People stepping on there had no
     floor, fell, and were let go inside the ground. When someone is taken aboard, set them on the tread they stand in
@@ -1315,6 +1436,61 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
   nothing, and the HPJ-11's rounds burst on an AH-6 for no damage.
 - **A remote gun's flash** is the medium one (`_hmg`, `_rws`, `_ciws`, `vehicle_sentry_*`): the cannon flare or the full
   machine-gun flash filled the operator's camera.
+- **An AI crew gives orders; it doesn't fake the shot.** A pillager outpost's sentry once played a dispenser sound and
+  rolled dice for damage. A crew now lays the gun on a target with `AutoDefenceEntity.orderTarget(target, ticks,
+  rounds)`, and the gun fires its own rounds through `fireUnmanned`, manual or automatic, with the order's round budget
+  (the sentry's 4-round bursts). Under orders the line check is `orderLineBlocked`, which holds fire for anything alive
+  or any vehicle that isn't the target or what it rides, pillagers included. A gun's own round setup goes in
+  `configureDefenceRound`; `configureVehicleRound` is the base's hook that also passes ordered rounds to
+  `configureOrderedRound` (the outpost sentry's half damage, the flak's fuze locked to its target).
+- **Lead a player's aircraft by how far it moved** (`AutoDefenceEntity.observedVelocity`). A player's aircraft is flown
+  on their client, and the server's motion for it can lag. Taking the larger of motion and position change since the last
+  tick puts the lead where it will be.
+- **A flak round bursts by time as well as proximity** (`BulletEntity.setAirburstAfter`, `setFuzeTarget`). It is set
+  to the target's range, so a near miss still leaves its puff beside the aircraft. A fuze locked to one aircraft never
+  bursts beside the outpost's own helicopter. Each burst (`BulletEntity.burstPuff`) is a small orange flash in a dark
+  puff, plus a crack heard out to 64 blocks: a high `GENERIC_EXPLODE` with a lower one under it. This is two server
+  sounds, not a `MissileBlastPayload`, which is far too heavy at five bursts a second. `OutpostWeaponsClientGameTest`
+  pins the flak's targets, damage per burst, time to first hit, that most rounds burst, and that a player 21 blocks
+  off hears them.
+- **A soft smoke particle needs the translucent layer.** On 26.1 a particle built on `ExplodeParticle` is drawn
+  opaque unless its `getLayer()` returns `SingleQuadParticle.Layer.TRANSLUCENT`. The `big_smoke` sprites then show as
+  hard dark squares: the flak's first puff did (2026-12-15). Return the translucent layer and fade alpha over the
+  particle's life in `tick()`. The flak's `FLAK_PUFF` does this (`FlareSmokeParticle.FlakProvider`). Check any new
+  smoke effect in the pack with shaders on.
+- **A placed vehicle's box takes in its turret and barrels.** `VehicleEntity.makeBoundingBox` is the envelope of
+  every OBB, turret parts included, so a gun placed with its barrels over a block (the airfield lookout's lamp) fails
+  `noCollision` and never spawns. It fails silently, retrying every 200 ticks. The box turns with the hull, not with
+  the turret. Face a structure-placed gun out over open air. Where the box still clips (the flak's reaches 1.51
+  blocks behind it, and from the block's centre it touched the lamp's corner by 0.006), shift it off the centre
+  (`OutpostVehicles.place`'s `shiftX`, `FLAK_SET_OUT`). Log the pad's blocks and entities when a placement test
+  fails.
+
+### AI crews firing a vehicle's own weapons
+
+A pillager outpost's driver fires the vehicle it drives through `VehicleEntity.outpostCrewEngage(target, ticks)`, the
+vehicle's ordinary fire path with its rounds, rockets, shells, missiles, reports and reloads. Any vehicle a new AI crews
+should go the same way, not a particle line and a damage roll.
+- **One crewman works every gun.** The pickups' guns are in the bed (seat 2). The yard sends one guard, so the driver
+  stands in at an empty gun seat (`outpostDriverStandsIn`, checked by `weaponUsableBySeat`). A player in the bed takes
+  the gun back.
+- **Pick the weapon for the target** (`outpostWeaponFor`). Use AP, a missile or the main gun on a vehicle; a machine gun
+  or HE on a man. Never countermeasures or smoke. An anti-aircraft missile is only for what flies.
+- **Aim every tick, not every order.** The order (about 14 ticks, renewed while the target is in sight) only sets the
+  target. `tickOutpostFire` leads it, lays the driver's eyes and the turret, and releases the trigger when blocks or the
+  outpost's own people and vehicles are in the line. It adds a fixed aim error of up to 2.5° per order. Without that a
+  12.7 mm at full rate never missed.
+- **An AI aircraft must turn its nose on a target well outside its gun range.** `shouldFaceTargetForNoseWeapon` set
+  the AH-6's nose-first turn to 42-82 blocks. At 82-90 it fell back to the slow stick turn, hung around the boundary and
+  never lined up (0 shots in a whole sortie). It is now 42-120, so it turns, then closes in. Count shots per asset
+  (`outpostCrewShots`) when you add an aircraft; a sortie that flies but never fires passes a flight-only test.
+- **Flak hits the hull, not the crew.** `VehicleEntity.hurtServer` skips the passenger leak and `hurtMarked` for a flak
+  burst (`BulletEntity.isFlakBurst`). Each burst through an open cabin set off vanilla's hurt tilt and flash, which threw
+  the pilot's camera about (user, 2026-12-15). The flak's spread is 10 degrees; `OutpostWeapons` pins at most half the
+  bursts hitting, since 3-10 hits in 24-29 bursts varied run to run.
+- **Give an AI crew a load.** An outpost vehicle spawns with an empty hold, so `outpostCrewEngage` puts one magazine (or
+  40 rounds) in when the weapon has none, as JEG's raid crews get theirs (`addAmmoForAi`). An outpost crew's bullets hit
+  at half damage (`OUTPOST_CREW_DAMAGE_SCALE`). Rockets, shells and missiles hit at full damage.
 
 ### Fixed-wing aircraft other than the A-10
 
@@ -1333,6 +1509,12 @@ reach and in sight, led at the round's speed, laid through the turret's own slew
   points on a smaller airframe hit the ground in mid-air, or miss a wingtip that is in a tree.
 - Spoken warnings are each jet's own recordings: `VehicleSoundHelper.jetOwnSound` keeps the A-10's "pull up" out of
   other cockpits, while generic sounds (wind, runway roll, the stall horn) fall back to the A-10's.
+- A gunship's orbit is left-hand, with the centre off the port beam where its guns are. Check the sign in Minecraft
+  yaw: `outward + 90` is clockwise and puts the centre to starboard (the AC-130's scenic circle had this until
+  2026-12-13, so the lock was out of arc all the way round). `Ac130GunLockClientGameTest` pins port-to-centre.
+- A jet that keeps flying between seats (`keepsJetFlyingBetweenSeats`) flies on `handoverJetInput()` while the
+  pilot's seat is empty. The default is straight on; the AC-130 returns its orbit controller there, so the circle
+  keeps flying while the pilot is at the guns.
 
 ### Far enemy contacts for aircraft (2026-12-07)
 
@@ -1517,8 +1699,30 @@ the server or the client. Its crew still sees and locks it, without any chunk be
 - **Feel.** Give each weapon recoil, tracers, impact debris and reload sounds, and heat or cooling if real.
 - **Aim.** The aim marker sits on the real bore, and the bore is tested against the model.
 - **Test every weapon at range,** not only the one changed. yftm.13 fixed missiles but not helicopter rockets.
+- **Several gunners on one vehicle fire together only with per-seat triggers** (the AC-130H, 2026-12-12). By default
+  the vehicle has one trigger (`weaponControllerId`): the last seat to press takes it, so a second gunner holding fire
+  is ignored and a release cuts the other off. Override `independentSeatTriggers()` to give each armed seat its own
+  trigger, through its own weapon slot's cooldown, magazine and reload. Players only: a mob in a gun seat never fires.
+  `onSeatWeaponFired(seat, weapon)` is where the vehicle syncs per-station state (recoil, spinners), since
+  `DATA_WEAPON_FIRING` holds one value. The CH-47's door guns are a candidate. On a jet this also takes the station guns
+  off the fixed-gun path, which fires every jet gun along the nose.
+- **A crew-served mount's arc is `clampWeaponAim`.** The server clamps every shot with it, and the client draws the
+  barrels and the HUD's bore marker from the same clamp, so the marker, the muzzle and the round agree. Clamp in the
+  hull's frame (`poseRotation`), not the world's, so a banked aircraft's arc banks with it.
+- **Small parts vanish from area-ranked LODs.** A face budget that keeps the largest cubes first dropped every gun
+  barrel of the AC-130H at every distance (and its rudder hinge before that). Choose barrels, lenses and hinges
+  explicitly, outside the ranking, and diff bone, cube and face counts per LOD after every regeneration
+  (`design/ac130/guns/lod_diff.py`).
+- **Aim an imported gun with two bare bones above it** at its trunnion: traverse about the vertical, then elevation
+  about the fore-aft axis. A bore that rests in that plane is then laid exactly by the two angles, and the source's own
+  rest rotation stays untouched (`design/ac130/lods.py add_gun_aim`, signs measured with `guns/gun_rig.py`).
+- **A gun report from a moving vehicle is Doppler-shifted** (`GunReportAudio.doppler`, 2026-12-12): c / (c - v.r)
+  with the gun's velocity when it fired, against the listener's, at the speed-of-sound delay. A gun standing still
+  plays at exactly its own pitch, so the ground vehicles' reports are unchanged.
 
 ## 7. Sound
+
+Loops: no digital silence or dropouts; check the wrap seam.
 
 **Armoured vehicles share one engine audio (fleet plan Phase 0.1, 0.2).** A vehicle listed in `GroundVehicleSounds`
 (loudness idle and flat out, tracked, enclosed cab) is heard through `GroundVehicleAudio`: idle and working loops
@@ -1712,6 +1916,9 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
 
 ## 8. Lights and HUD
 
+- **Update a zoomed sight from the HUD.** A focused camera can hide the local vehicle and skip its renderer. Project the
+  bore or predicted impact from the current camera when drawing the sight, as `Ac130Sensor` does. In the pack, check that
+  the marker and arc warning update when the aim crosses the mount limits or the gunner switches weapons while zoomed.
 - **Lights** go in `AircraftLights` at the real lamp positions in model pixels. Put the searchlight lens on a real
   lamp, never floating in mid-air.
 - **Reverse lamps vs brake lamps.** Backing up must not brighten the brake lamps: `AircraftLights.flash` lights `BRAKE`
@@ -1995,6 +2202,12 @@ plain inventory. The FSV-6's support console (`SupportFitScreen`) is the example
 - **Test it with the mouse.** Give the screen a lookup (`keyCentre(slot)`), move the cursor there in the test,
   `pressMouse`, and assert the menu that opened on the server (`SupportInteriorClientGameTest.clickConsole`).
 
+### Outpost vehicle movement
+
+Check the engine type of the vehicle occupying each bay. The plains `yx100` slot can hold a wheeled LAV-150. Allow room for its turning arc in both directions. Tracked vehicles can brake and pivot at a tight corner after checking the swept footprint. Keep the terrain grid and collision sweeps consistent through the south gate, where dirt paths sit 1/16 block below the road. Run `-PgameTests=OutpostAirfieldPursuit -PwithPack` for gate clearance, queue order and reverse parking at both sites.
+
+For a temporary aircraft pilot, reserve the seat through `boardOutpostDriver` and scope enemy tags to the controller call. The vehicle tag prevents player boarding, and `configureCrew` clears equipment and disables mob AI. Restore the guard before returning control to the yard. Allow for cold startup, level the hull above the pad, and wait for ground contact and rotor shutdown before dismounting. Run `-PgameTests=OutpostHelicopterSortie -PwithPack` to check the AH-6 round trip.
+
 ## 9. Tests
 
 When the Lead enables dual mode, use `gradle` for lane a and `gradle-b` for lane b. From the project directory in PowerShell:
@@ -2165,3 +2378,25 @@ Follow `CLAUDE.md`, which sets the test commands, JDK and pack versions. For a v
   `IMPLEMENTATION_STATUS.md` (what was verified, how, and what was not).
 - In the report to the user, say what each run covered and what it did not: listening, the dedicated server's own
   mods, and multiplayer.
+
+### Mixed aircraft models and crew-view checks
+
+Use the same LOD selection for GeckoLib bones and attached mesh parts. Compare the combined face count at each distance, including glass. A mesh can still be rendering its full-resolution parts after GeckoLib has switched to a simpler model.
+
+For aircraft with passenger stations, record the seat index before capturing each first-person and chase pair. An emulated F3+B that presses the physical B key can also queue the pack's change-seat action. Toggle the debug entry directly when capturing through mcpfabric. Check the pilot index again before measuring flight.
+
+### Weather cover for enclosed seats
+
+Declare roofed compartments with `weather_cover`, a JSON array of boxes in the hitbox coordinate frame. Each box uses `[minX, minY, minZ, maxX, maxY, maxZ]`. Include the compartment and its fixed cockpit cameras, leaving doorless stations outside. Omit the field for open vehicles. Walk-in vehicles also supply their full rooms through `cabinWeatherVolumes()`.
+
+Build weather glass from the vanilla entity pipeline definition. Copying a live pipeline can retain the extended Iris vertex format after shaders switch off, crashing on missing tangent and mid-texture attributes. Register the shared `vehicle_weather_glass` pipeline through the optional Iris compatibility class for translucent entity lighting and entity shadows.
+
+### Remote-driver position interpolation
+
+A moving player driver sends position and velocity every two server ticks. Packet arrival can vary by a client tick. Easing to each position over a fixed number of steps can leave a jet stationary when the target expires or change a ground vehicle's speed when a late target replaces the previous one. For nearby moving jet, land and boat observer states, VehicleEntity carries the packet velocity for up to five ticks, matching the vanilla packet suppression window, and eases one sixteenth of the position error each tick. A stop cancels prediction. Errors of six blocks or more reset both render endpoints immediately.
+
+Use VehicleInterpolationClientGameTest to exercise the remote-player receiver with one delayed packet in every eight ticks. For live captures, measure three-frame position residuals against entity tick plus render partial tick. Record the number of contiguous boundaries above 0.05 blocks and the maximum. Record which packet path drives the fixture, since a villager chase can use vanilla movement packets. Mount a remote player on the observing client during warm-up and verify the driver on every frame. Compare the rendered position with the latest received state. Check for prolonged holds and jumps inside a single tick too, since a large correction can fall outside the three-frame boundary measurement.
+
+### Fixed-wing ground spool
+
+Optional aircraft.ground_spool_up and aircraft.ground_spool_down are fractions of the remaining gap to target spool per physics tick, in (0, 1]. Defaults are 0.05 and 0.075. The AC-130 uses 0.013 and 0.036 for a longer takeoff roll. The starter below idle and the airborne response are independent. Check cold rotation, warm taxi, stopping and runway margin before reusing these values.

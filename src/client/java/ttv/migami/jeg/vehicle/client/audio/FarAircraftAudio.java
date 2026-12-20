@@ -131,6 +131,13 @@ public final class FarAircraftAudio {
         return far == null ? 0.0F : far.gun.volume();
     }
 
+    /** The latest tracked motion of an aircraft beyond entity range (zero when untracked or stale), for gun Doppler. */
+    static Vec3 motion(int entityId) {
+        Far far = AIRCRAFT.get(entityId);
+        Track latest = far == null ? null : far.tracks.peekFirst();
+        return latest == null || tick - latest.tick > STALE_TICKS ? Vec3.ZERO : latest.motion;
+    }
+
     private record Track(long tick, Vec3 position, Vec3 motion, float loudness, float pitch, boolean gunFiring) {}
 
     private record Heard(Vec3 position, Vec3 motion, float loudness, float pitch, boolean gunFiring) {}

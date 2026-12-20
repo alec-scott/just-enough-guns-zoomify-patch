@@ -2,7 +2,11 @@ package ttv.migami.jeg.vehicle.entity;
 
 import java.util.List;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -58,8 +62,100 @@ public final class Mk42Entity extends ShellGunEntity {
     /** The report's loudness on the aircraft distance curve: a 5-inch gun, above the mortar's 2.5. */
     public static final float REPORT_LOUDNESS = 2.8F;
 
+    /** A pillager outpost's own gun ({@code jeg_outpost_vehicle}); a player taking the seat captures it. */
+    public static final String OUTPOST_TAG = "jeg_outpost_vehicle";
+    /** How far off the commanded lay the gun may be and still fire, degrees. */
+    private static final float LAID = 1.0F;
+
+    /** Server: what an outpost gunner is laying on, for the shell's drop. Transient. */
+    @Nullable private Entity layTarget;
+    private float commandYaw;
+    private float commandPitch;
+    private boolean outOfReach;
+
     public Mk42Entity(EntityType<? extends VehicleEntity> type, Level level) {
         super(type, level, ID, 1);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.level() instanceof net.minecraft.server.level.ServerLevel level && this.outpostOwned() && this.isAlive()) {
+            ttv.migami.jeg.outpost.OutpostDefences.tickGun(level, this);
+        }
+    }
+
+    public boolean outpostOwned() {
+        return this.entityTags().contains(OUTPOST_TAG);
+    }
+
+    /** Server: lay for {@code target}'s range (the shell's drop) on the next orders, or plain line of sight when null. */
+    public void layFor(@Nullable Entity target) {
+        this.layTarget = target;
+    }
+
+    /**
+     * The elevation, degrees above level, that puts a shell {@code horizontal} blocks out and {@code rise} up on the low
+     * path, or NaN out of reach. No drag, so the vacuum solution holds (the tick steps add well under a block here).
+     */
+    public static double elevationFor(ShellBallistics ballistics, double horizontal, double rise) {
+        double v2 = ballistics.muzzleVelocity() * ballistics.muzzleVelocity();
+        double g = ballistics.gravity();
+        double root = v2 * v2 - g * (g * horizontal * horizontal + 2.0D * rise * v2);
+        if (root < 0.0D || horizontal < 1.0E-3D) {
+            return Double.NaN;
+        }
+        return Math.toDegrees(Math.atan((v2 - Math.sqrt(root)) / (g * horizontal)));
+    }
+
+    /** An AI crew lays the mount at its own train and elevation rates, and on a ranged target allows for the drop. */
+    @Override
+    public void setAiTurretAim(float yaw, float pitch) {
+        if (this.level().isClientSide()) {
+            return;
+        }
+        float wanted = pitch;
+        this.outOfReach = false;
+        Entity target = this.layTarget;
+        if (target != null && target.isAlive() && target.level() == this.level()) {
+            Vec3 muzzle = this.muzzle(1.0F);
+            Vec3 to = target.getRootVehicle().getBoundingBox().getCenter().subtract(muzzle);
+            double horizontal = Math.sqrt(to.x * to.x + to.z * to.z);
+            double sight = Math.toDegrees(Math.atan2(to.y, horizontal));
+            double elevation = elevationFor(BALLISTICS, horizontal, to.y);
+            if (Double.isNaN(elevation)) {
+                this.outOfReach = true;
+            } else {
+                // Keep the crew's error and lead, measured from the line of sight it was given.
+                wanted = (float) (pitch + sight - elevation);
+            }
+        }
+        wanted = Mth.clamp(wanted, -this.maxElevation(), -this.minElevation());
+        var turret = this.vehicleData().defaults().turret();
+        float train = turret.traverseRate() * this.partAuthority(ttv.migami.jeg.vehicle.data.subdata.OBBInfo.Effect.TRAVERSE);
+        float elevate = turret.elevationRate() > 0.0F ? turret.elevationRate() : train;
+        this.commandYaw = Mth.wrapDegrees(yaw);
+        this.commandPitch = wanted;
+        super.setAiTurretAim(Mth.approachDegrees(this.turretYaw(), this.commandYaw, train),
+                Mth.approach(this.turretPitch(), wanted, elevate));
+    }
+
+    /** An AI crew fires only once the gun is laid where it was ordered, and never on a target out of reach. */
+    @Override
+    public void setAiWeaponControl(LivingEntity controller, boolean fire, boolean seek) {
+        boolean laid = !this.outOfReach && Math.abs(Mth.wrapDegrees(this.turretYaw() - this.commandYaw)) <= LAID
+                && Math.abs(this.turretPitch() - this.commandPitch) <= LAID;
+        super.setAiWeaponControl(controller, fire && laid, seek);
+    }
+
+    @Override
+    protected void addPassenger(Entity passenger) {
+        super.addPassenger(passenger);
+        if (passenger instanceof Player && this.outpostOwned() && !this.level().isClientSide()) {
+            ttv.migami.jeg.outpost.OutpostReplacements.lost(this, true);
+            this.removeTag(OUTPOST_TAG);
+            this.layTarget = null;
+        }
     }
 
     @Nullable

@@ -1,5 +1,8 @@
 package ttv.migami.jeg.entity.ai;
 
+import ttv.migami.jeg.outpost.Outposts;
+import net.minecraft.world.entity.monster.illager.Pillager;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -310,7 +313,12 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             GunStats stats = gunItem.getStats();
 
             double distanceToTarget = this.shooter.distanceToSqr(target.getX(), target.getY(), target.getZ());
-            boolean canSeeTarget = this.shooter.getSensing().hasLineOfSight(target) || BulletPenetrationHelper.hasLineOfSightThroughPenetrable(this.shooter, target);
+            boolean defendingPost = false;
+            if (this.shooter instanceof Pillager guard && target instanceof ServerPlayer player && Outposts.isGuard(guard)) {
+                if (!Outposts.canFireAt(guard, player)) return;
+                defendingPost = true;
+            }
+            boolean canSeeTarget = defendingPost || this.shooter.getSensing().hasLineOfSight(target) || BulletPenetrationHelper.hasLineOfSightThroughPenetrable(this.shooter, target);
             boolean sawTargetPreviously = this.seeTime > 0;
 
             if (canSeeTarget != sawTargetPreviously) {
@@ -368,7 +376,9 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             }
 
             if (!this.isReloading && !this.isPanicked) {
-                boolean shouldUseBuildPursuit = !canSeeTarget || this.shouldUseZbbBreakAndBuild((ServerLevel) this.shooter.level(), target);
+                // A guard can shoot a visible pilot even when no walking route reaches the aircraft.
+                boolean shouldUseBuildPursuit = !defendingPost && (!canSeeTarget
+                        || this.shouldUseZbbBreakAndBuild((ServerLevel) this.shooter.level(), target));
                 if (!shouldUseBuildPursuit) {
                     this.resetTerrainStateForVisibleTarget();
                 } else {
@@ -3065,12 +3075,14 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
                 NetworkHandler.sendGunFireFx(serverLevel, this.shooter.getId(), random.nextFloat());
             }
 
+            var attack = ttv.migami.jeg.vehicle.util.PillagerPlayerDamage.shot(this.shooter);
             for (int i = 0; i < pellets; i++) {
                 Vec3 direction = computeDirection(this.shooter, origin, target, random, stats);
                 Vec3 muzzle = origin.add(direction.scale(0.35F));
 
                 if (grenadeLauncher) {
                     GrenadeEntity grenade = new GrenadeEntity(this.shooter.level(), this.shooter, 2.0F, 40, true);
+                    grenade.setAttack(attack);
                     grenade.initialisePosition(muzzle);
                     Vec3 launchVelocity = direction.scale(stats.projectileSpeed() * 0.8F);
                     grenade.setDeltaMovement(launchVelocity);
@@ -3078,6 +3090,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
                 } else {
                     Vec3 velocity = direction.scale(stats.projectileSpeed());
                     BulletEntity bullet = new BulletEntity(this.shooter.level(), this.shooter, stats, velocity);
+                    bullet.setAttack(attack);
                     bullet.initialisePosition(muzzle);
                     this.shooter.level().addFreshEntity(bullet);
                     if (this.shooter.level() instanceof ServerLevel serverLevel && GunItem.isBulletClassWeapon(stats.id())) {

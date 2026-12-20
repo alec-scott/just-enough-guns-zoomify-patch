@@ -6,10 +6,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.vehicle.data.subdata.SeatInfo;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
+import ttv.migami.jeg.vehicle.entity.Ac130Entity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**
- * A helicopter pilot's head in first person (the user, 2026-11-26: "you should be able to move your head around in the
+ * A pilot's head in first person (the user, 2026-11-26: "you should be able to move your head around in the
  * pilot seat"). The mouse flies the aircraft, so the head turns while free look (C) is held: the mouse turns it within
  * the cockpit, as far as the seat's limits, and it turns, pitches and banks with the airframe as a head would. Before,
  * free look held the view at a world heading, so in a turn the cockpit swung round a fixed view, and letting go snapped
@@ -28,10 +29,12 @@ public final class PilotHeadLook {
     private PilotHeadLook() {
     }
 
-    /** Whether this player's view is a helicopter pilot's, pinned to the airframe unless they look about. */
+    /** Whether this pilot's view is pinned to the airframe unless they look about. */
     public static boolean applies(LocalPlayer player, VehicleEntity vehicle) {
+        boolean levelHelicopter = vehicle.vehicleData().defaults().vehicleType() == VehicleType.HELICOPTER
+                && vehicle.keepsCameraLevel();
         if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()
-                || vehicle.vehicleData().defaults().vehicleType() != VehicleType.HELICOPTER || !vehicle.keepsCameraLevel()) {
+                || !(levelHelicopter || vehicle instanceof Ac130Entity)) {
             return false;
         }
         SeatInfo seat = seatOf(player, vehicle);

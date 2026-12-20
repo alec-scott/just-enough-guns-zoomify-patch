@@ -33,6 +33,7 @@ import ttv.migami.jeg.client.render.gun.GunMuzzleTracker;
 import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.item.GunItem;
 import ttv.migami.jeg.network.BulletTrailPayload;
+import ttv.migami.jeg.vehicle.projectile.ShellEntity;
 
 /**
  * 1.20.x-style bullet trail renderer.
@@ -105,9 +106,10 @@ public final class BulletTrailRenderer {
                 TRAILS.put(entityId, state);
                 state.origin = payload.positions()[i];
                 state.vehicleRound = payload.vehicleRound();
+                state.shellSegment = state.vehicleRound && payloadColor == ShellEntity.AC130_TRACER && payload.life() == 2;
                 // A vehicle's own gun already fires from its muzzle; a hand-held gun fires from the eye and is moved onto
                 // the gun, also for passengers shooting out of a helicopter.
-                state.muzzleOffset = state.vehicleRound ? drawnVehicleMuzzleOffset(mc, payload.shooterId(), state.origin)
+                state.muzzleOffset = state.shellSegment ? Vec3.ZERO : state.vehicleRound ? drawnVehicleMuzzleOffset(mc, payload.shooterId(), state.origin)
                         : muzzleOffset(mc, payload.shooterId(), state, payload.offhand());
                 lastTracerStart = state.origin.add(state.muzzleOffset);
                 RECENT_TRACER_STARTS.addLast(lastTracerStart);
@@ -196,6 +198,11 @@ public final class BulletTrailRenderer {
         while (iterator.hasNext()) {
             TrailState trail = iterator.next();
             trail.age++;
+            // Shell segments are clipped by the server each tick, even beyond client chunk range.
+            if (trail.shellSegment) {
+                if (trail.age >= trail.maxAge) iterator.remove();
+                continue;
+            }
             if (trail.ended) {
                 // It was drawn reaching the impact for a tick; now it is gone.
                 iterator.remove();
@@ -274,9 +281,7 @@ public final class BulletTrailRenderer {
     }
 
     private static boolean isHeavy(TrailState trail) {
-        // Only the GAU-8's. yftm.19 drew the helicopters' guns this way too, finer; the user found that a visible step
-        // back from their own animated tracer sprite (2026-11-17), so they are back on renderTrail.
-        return trail.vehicleRound && (trail.color & 0xFFFFFF) == GAU8_TRACER_COLOUR;
+        return trail.shellSegment || (trail.vehicleRound && (trail.color & 0xFFFFFF) == GAU8_TRACER_COLOUR);
     }
 
     /**
@@ -319,6 +324,7 @@ public final class BulletTrailRenderer {
             for (int layer = 0; layer < 2; layer++) {
                 boolean glow = layer == 0;
                 double scale = glow ? HEAVY_GLOW_HALF_WIDTH_SCALE : HEAVY_CORE_HALF_WIDTH_SCALE;
+                if (trail.shellSegment) scale *= 1.8D;
                 Vec3 headSide = side.scale(tracerHalfWidth(headDistance) * scale);
                 Vec3 tailSide = side.scale(tracerHalfWidth(tail.length()) * scale);
                 int red = 255;
@@ -337,6 +343,7 @@ public final class BulletTrailRenderer {
             right = right.lengthSqr() < 1.0E-6D ? new Vec3(1.0D, 0.0D, 0.0D) : right.normalize();
             Vec3 up = right.cross(toCamera).normalize();
             double size = Mth.clamp(headDistance * TRACER_HEAD_SIZE_PER_BLOCK, TRACER_HEAD_MIN_SIZE, TRACER_HEAD_MAX_SIZE) * HEAVY_HEAD_SIZE_SCALE;
+            if (trail.shellSegment) size = Math.max(size, headDistance * 0.008D);
             Vec3 r = right.scale(size);
             Vec3 u = up.scale(size);
             int alpha = (int) (230 * nearFade);
@@ -667,6 +674,7 @@ public final class BulletTrailRenderer {
         float size = 0.05F;
         double gravity;
         int shooterId = -1;
+        boolean shellSegment;
         boolean trailVisible = true;
         long lastUpdateTick;
         /** Reached what stopped it: drawn up to that point for one tick, then removed. */

@@ -20,14 +20,18 @@
   "dismount": {"x": 1.35, "y": 0.1, "z": 0.0},
   "collision_level": "medium",
   "turret": {"render_pivot_y": 1.45},
+  "breakable_parts": {
+    "rotor": {"durability": 35, "effect": "lift", "remaining": 0.42, "at": [0, 3.6, -0.4], "bones": ["wing2", "wing4"]},
+    "tail_rotor": {"durability": 23, "effect": "yaw", "remaining": 0.55, "at": [0.35, 2.35, -6.2], "bones": ["tailPropeller"]}
+  },
   "obb": [
     {"part": "body", "x": 0.0, "y": 1.86875, "z": -0.15625, "half_width": 1.0625, "half_height": 1.18125, "half_depth": 1.625},
     {"part": "body", "x": 0.0, "y": 1.5, "z": 1.90625, "half_width": 0.875, "half_height": 0.6875, "half_depth": 0.59375},
     {"part": "body", "x": 0.0, "y": 2.3125, "z": -4.1875, "half_width": 0.25, "half_height": 0.3125, "half_depth": 2.25},
-    {"part": "body", "x": -0.125, "y": 2.34375, "z": -6.34375, "half_width": 0.0625, "half_height": 1.15625, "half_depth": 0.40625},
-    {"part": "body", "x": -0.125, "y": 3.5625, "z": -6.65625, "half_width": 1.0, "half_height": 0.25, "half_depth": 0.21875},
-    {"part": "main_engine", "x": 0.0, "y": 3.28125, "z": -0.53125, "half_width": 0.3125, "half_height": 0.40625, "half_depth": 0.84375},
-    {"part": "sub_engine", "x": 0.1875, "y": 2.09375, "z": -6.15625, "half_width": 0.3125, "half_height": 0.40625, "half_depth": 0.40625}
+    {"breakable": "tail_rotor", "part": "body", "x": -0.125, "y": 2.34375, "z": -6.34375, "half_width": 0.0625, "half_height": 1.15625, "half_depth": 0.40625},
+    {"breakable": "tail_rotor", "part": "body", "x": -0.125, "y": 3.5625, "z": -6.65625, "half_width": 1.0, "half_height": 0.25, "half_depth": 0.21875},
+    {"breakable": "rotor", "part": "main_engine", "x": 0.0, "y": 3.28125, "z": -0.53125, "half_width": 0.3125, "half_height": 0.40625, "half_depth": 0.84375},
+    {"breakable": "tail_rotor", "part": "sub_engine", "x": 0.1875, "y": 2.09375, "z": -6.15625, "half_width": 0.3125, "half_height": 0.40625, "half_depth": 0.40625}
   ],
   "weapons": [
     {"weapon": "jeg:light_machine_gun", "ammo": "jeg:rifle_ammo", "energy_cost": 1, "guided": false, "seat": 0, "muzzle": {"x": -1.104, "y": 0.767, "z": 1.836, "mirror": true}},

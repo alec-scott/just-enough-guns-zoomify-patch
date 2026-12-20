@@ -1,9 +1,7 @@
 package ttv.migami.jeg;
 
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -26,10 +24,7 @@ import ttv.migami.jeg.network.NetworkHandler;
 public final class JustEnoughGuns {
     public static final Logger LOGGER = LogManager.getLogger(Reference.MOD_ID);
 
-    public JustEnoughGuns(IEventBus modBus, ModContainer container) {
-        container.registerConfig(ModConfig.Type.CLIENT, Config.CLIENT_SPEC);
-        container.registerConfig(ModConfig.Type.SERVER, Config.SERVER_SPEC);
-
+    public JustEnoughGuns(IEventBus modBus) {
         LOGGER.info("Initializing Just Enough Guns for Minecraft 1.21.10");
 
         // Register mod content first

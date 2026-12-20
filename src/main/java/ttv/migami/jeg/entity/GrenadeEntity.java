@@ -11,16 +11,42 @@ import net.minecraft.world.level.Level.ExplosionInteraction;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import ttv.migami.jeg.vehicle.util.PillagerPlayerDamage;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.init.ModParticleTypes;
 
-public class GrenadeEntity extends TimedThrowableItemProjectile {
+public class GrenadeEntity extends TimedThrowableItemProjectile implements PillagerPlayerDamage.Carrier {
+    public void setAttack(PillagerPlayerDamage attack) {
+        this.attack = attack;
+    }
+
+    private PillagerPlayerDamage attack = PillagerPlayerDamage.NONE;
+
+    @Override
+    public PillagerPlayerDamage attack() {
+        return this.attack;
+    }
+
     private static final double DAMAGE_RADIUS_MULTIPLIER = 2.0D;
     private static final float BALANCED_DAMAGE_FACTOR = 5.0F;
     private static final float EDGE_DAMAGE_FLOOR = 0.35F;
     private static final double FALLOFF_EXPONENT = 0.8D;
+
+    @Override
+    protected void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        attack.save(output);
+        output.putFloat("ExplosionPower", explosionPower);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput input) {
+        super.readAdditionalSaveData(input);
+        attack = PillagerPlayerDamage.load(level(), input);
+        explosionPower = input.getFloatOr("ExplosionPower", explosionPower);
+    }
 
     private float explosionPower = 3.0F;
 
@@ -32,6 +58,7 @@ public class GrenadeEntity extends TimedThrowableItemProjectile {
     public GrenadeEntity(Level level, LivingEntity owner, float explosionPower, int fuseTicks, boolean launched) {
         this(ModEntities.GRENADE.get(), level);
         this.setOwner(owner);
+        this.attack = PillagerPlayerDamage.shot(owner);
         this.setFuse(fuseTicks);
         this.explosionPower = explosionPower;
         this.setLaunched(launched);
@@ -81,7 +108,7 @@ public class GrenadeEntity extends TimedThrowableItemProjectile {
         float visualPower = Math.max(1.2F, this.explosionPower * 0.5F);
         ServerLevel serverLevel = (ServerLevel) this.level();
         // The realistic blast, not the classic JEG burst (the user's review, 2026-11-18).
-        ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode(serverLevel, this, null, this.position(), visualPower, false, interaction,
+        ttv.migami.jeg.vehicle.projectile.RealisticBlast.explode(serverLevel, this, BulletEntity.scaleEntityDamage(null, 1.0F, attack, this), this.position(), visualPower, false, interaction,
                 this.getDeltaMovement());
         this.applyBalancedBlastDamage();
         this.igniteNearby();
@@ -113,7 +140,7 @@ public class GrenadeEntity extends TimedThrowableItemProjectile {
             }
 
             if (damage > 0.5F) {
-                target.hurt(this.damageSources().explosion(this, owner), damage);
+                attack.hurt(target, this.damageSources().explosion(this, owner), damage);
             }
         }
     }

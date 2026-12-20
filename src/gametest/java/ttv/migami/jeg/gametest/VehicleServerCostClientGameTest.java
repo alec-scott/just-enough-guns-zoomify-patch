@@ -103,6 +103,63 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
         }
     }
 
+    // Repeat a short cruise segment within loaded chunks. Reset position outside the measured tick.
+    private static void measureAc130(ServerLevel level, boolean flying, int round) {
+        var plane = ModEntities.AC130.get().create(level, EntitySpawnReason.COMMAND);
+        var pilot = EntityType.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        var memory = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        var cruise = new VehicleInput(false, false, false, false, false, false, false, false, false,
+                false, false, false, -1, false, false, 0, 0, 2.6F, 0);
+        plane.snapTo(32, flying ? 140 : GROUND_Y, -20, 0, 0);
+        level.addFreshEntity(plane);
+        try {
+            if (flying) {
+                pilot.addTag(CREW_TAG);
+                pilot.setNoAi(true);
+                pilot.snapTo(32, 140, -20, 0, 0);
+                level.addFreshEntity(pilot);
+                if (!pilot.startRiding(plane, true, true)) throw new AssertionError("Pilot mount failed");
+            }
+            long[] times = new long[2400];
+            long bytes = 0;
+            int dirty = 0, fields = 0;
+            for (int i = -1200; i < times.length; i++) {
+                if (flying) {
+                    if (i % 16 == 0) {
+                        plane.snapTo(32, 140, -20, 0, 0);
+                        plane.setDeltaMovement(0, 0, 2.6);
+                    }
+                    plane.setAiVehicleInput(cruise);
+                }
+                long allocated = memory.getCurrentThreadAllocatedBytes();
+                long start = System.nanoTime();
+                plane.setOldPosAndRot();
+                plane.tickCount++;
+                plane.tick();
+                long elapsed = System.nanoTime() - start;
+                if (i >= 0) {
+                    bytes += memory.getCurrentThreadAllocatedBytes() - allocated;
+                    times[i] = elapsed;
+                    if (plane.onGround() == flying || plane.isRemoved()
+                            || flying && (plane.jetSpool() < 0.08F || plane.getControllingPassenger() != pilot))
+                        throw new AssertionError("Invalid AC-130 cost sample");
+                }
+                var changes = plane.getEntityData().packDirty();
+                if (i >= 0 && changes != null) {
+                    dirty++;
+                    fields += changes.size();
+                }
+            }
+            Stats stats = Stats.of(times, times.length);
+            LOG.info("[ac130-cost] {} round={} n={} medianUs={} p95Us={} bytesPerTick={} dirtyTicks={} fields={}",
+                    flying ? "flight" : "parked", round, times.length, stats.median(), stats.p95(),
+                    bytes / times.length, dirty, fields);
+        } finally {
+            pilot.discard();
+            plane.discard();
+        }
+    }
+
     @Override
     public void runTest(ClientGameTestContext context) {
         StringBuilder failures = new StringBuilder();
@@ -119,6 +176,18 @@ public class VehicleServerCostClientGameTest implements FabricClientGameTest {
             server.runCommand("fill -70 " + (GROUND_Y - 1) + " -70 70 " + (GROUND_Y - 1) + " 70 stone");
             server.runCommand("tp @a 0 " + (GROUND_Y + 1) + " 0");
             context.waitTicks(20);
+            if ("ac130".equals(System.getProperty("jeg.serverCost.kinds"))) {
+                server.runCommand("tick freeze");
+                for (int i = 0; i <= 5; i++) {
+                    int round = i; // Drop round zero for JIT warmup.
+                    server.runOnServer(mc -> {
+                        measureAc130(mc.overworld(), false, round);
+                        measureAc130(mc.overworld(), true, round);
+                    });
+                }
+                server.runCommand("tick unfreeze");
+                return;
+            }
             hook(server);
 
             // ---- A. Isolated tick cost, the types interleaved over A_ROUNDS rounds.

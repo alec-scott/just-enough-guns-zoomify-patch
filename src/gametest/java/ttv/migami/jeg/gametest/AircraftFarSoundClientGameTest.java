@@ -57,7 +57,7 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
                 server.runCommand(String.format(Locale.ROOT, "forceload add %d -8 %d 8", distance - 8, distance + 8));
             }
             context.waitTicks(40);
-            for (String vehicle : new String[]{"a10", "ah6"}) {
+            for (String vehicle : System.getProperty("jeg.aircraftSound.kinds", "a10,ah6").split(",")) {
                 this.listen(context, server, vehicle, report, failures);
             }
         } finally {
@@ -70,7 +70,8 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
     }
 
     private void listen(ClientGameTestContext context, TestServerContext server, String vehicle, StringBuilder report, StringBuilder failures) {
-        boolean jet = vehicle.equals("a10");
+        boolean jet = !vehicle.equals("ah6");
+        boolean armed = !vehicle.equals("ac130");
         String id = server.computeOnServer(minecraftServer -> {
             var level = minecraftServer.overworld();
             var type = (EntityType<?>) net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(Reference.id(vehicle));
@@ -93,6 +94,17 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
         // Engines up: the jet's spool from cold, the helicopter's hot start.
         this.hold(context, server, id, jet, DISTANCES[0], false, jet ? 200 : 60);
 
+        if (jet) {
+            context.runOnClient(mc -> {
+                if (!(mc.level.getEntity(entityId) instanceof VehicleEntity plane)) {
+                    throw new AssertionError("Missing nearby aircraft after warmup");
+                }
+                // Three complete wraps at 40 horizontal and 99 vertical blocks, just over six sound ticks.
+                String state = JetAudio.describe(plane);
+                if (parse(state, "delay=") != 7) throw new AssertionError("Unexpected wrapped delay " + state);
+            });
+        }
+
         List<Heard> heard = new ArrayList<>();
         for (int distance : DISTANCES) {
             // Long enough for the sound from 1100 blocks to arrive (64 ticks) and for the fades to settle.
@@ -107,12 +119,12 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
             report.append(serverState);
         }
         float gunFar = 0.0F;
-        if (jet) {
+        if (armed && jet) {
             this.hold(context, server, id, true, 600, false, 40);
             this.hold(context, server, id, true, 600, true, 70);
             gunFar = this.sample(context, true, entityId, 600).gun();
             this.hold(context, server, id, true, 600, false, 5);
-        } else {
+        } else if (armed) {
             // The helicopter's gun loop, 120 blocks off and 99 up: caught as it starts, its volume read while it fires.
             java.util.concurrent.atomic.AtomicReference<net.minecraft.client.resources.sounds.SoundInstance> loop = new java.util.concurrent.atomic.AtomicReference<>();
             net.minecraft.client.sounds.SoundEventListener listener = (sound, events, range) -> {
@@ -127,6 +139,12 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
             context.runOnClient(mc -> mc.getSoundManager().removeListener(listener));
             this.hold(context, server, id, false, 120, false, 5);
         }
+        if (jet) {
+            this.hold(context, server, id, true, DISTANCES[0], false, 30);
+            context.runOnClient(mc -> {
+                if (!audioMap("HISTORY").containsKey(entityId)) throw new AssertionError("Missing returned jet history");
+            });
+        }
         server.runOnServer(minecraftServer -> {
             VehicleEntity aircraft = aircraft(minecraftServer, id);
             aircraft.ejectPassengers();
@@ -134,13 +152,23 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
         });
         context.waitTicks(40);
 
+        if (jet) context.runOnClient(mc -> {
+            for (String field : List.of("HISTORY", "LAST_SPOOL", "LAST_DISTANCE", "LAST_GEAR", "AIRBORNE",
+                    "LAST_VERTICAL", "FLYBY_COOLDOWN", "ENGINES", "IDLES", "COCKPITS", "ROLLS", "DISTANT_ENGINES")) {
+                if (audioMap(field).containsKey(entityId)) throw new AssertionError("Removed jet retained by " + field);
+            }
+            for (Object key : audioMap("AC130_TRANSITIONS").keySet()) {
+                if (((VehicleEntity) key).getId() == entityId) throw new AssertionError("Removed jet retained transition");
+            }
+        });
+
         for (Heard h : heard) {
             report.append(String.format(Locale.ROOT, "%s at %4d blocks: %s near %.3f, distant %.3f, far %.3f -> %.3f%n", vehicle, h.distance(),
                     h.entity() ? "entity" : "tracked", h.near(), h.distant(), h.far(), h.total()));
         }
         int gunDistance = jet ? 600 : 120;
-        report.append(String.format(Locale.ROOT, "%s gun heard %d blocks off at %.3f%n", vehicle, gunDistance, gunFar));
-        if (gunFar < 0.05F) {
+        if (armed) report.append(String.format(Locale.ROOT, "%s gun heard %d blocks off at %.3f%n", vehicle, gunDistance, gunFar));
+        if (armed && gunFar < 0.05F) {
             failures.append(String.format(Locale.ROOT, "the %s's gun was not heard %d blocks off%n", vehicle, gunDistance));
         }
         float previous = Float.MAX_VALUE;
@@ -206,6 +234,16 @@ public class AircraftFarSoundClientGameTest implements FabricClientGameTest {
             return vehicle;
         }
         throw new AssertionError("the aircraft disappeared");
+    }
+
+    private static java.util.Map<?, ?> audioMap(String name) {
+        try {
+            var field = JetAudio.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (java.util.Map<?, ?>) field.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static float parse(String state, String key) {

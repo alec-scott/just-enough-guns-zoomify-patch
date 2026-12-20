@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import ttv.migami.jeg.client.render.BlastDistortion;
+import ttv.migami.jeg.vehicle.client.overlay.Ac130SensorPass;
 
 /**
  * Runs the blast shock-front distortion on the finished level image: after renderLevel (a shader pack's composites and
@@ -20,11 +21,13 @@ public abstract class GameRendererBlastDistortionMixin {
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V"))
     private void jeg$keepLevelDepth(DeltaTracker deltaTracker, CallbackInfo ci) {
         BlastDistortion.keepLevelDepth();
+        Ac130SensorPass.keepDepth();
     }
 
     @Inject(method = "render(Lnet/minecraft/client/DeltaTracker;Z)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;tryTakeScreenshotIfNeeded()V"))
     private void jeg$blastDistortion(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
         BlastDistortion.run();
+        Ac130SensorPass.run();
     }
 }

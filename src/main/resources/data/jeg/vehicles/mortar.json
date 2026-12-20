@@ -15,9 +15,12 @@
   "third_person_camera": {"x": 0.0, "y": 1.8, "z": -3.2},
   "dismount": {"x": 0.9, "y": 0.0, "z": -0.8},
   "collision_level": "light",
+  "breakable_parts": {
+    "tube": {"durability": 12, "effect": "fire_rate", "remaining": 0.5, "at": [-0.01, 1.35, 0.66], "bones": []}
+  },
   "obb": [
     {"part": "body", "x": 0.0, "y": 0.075, "z": 0.0001, "half_width": 0.2546, "half_height": 0.075, "half_depth": 0.2546},
-    {"part": "turret", "x": -0.0094, "y": 0.6746, "z": 0.6568, "half_width": 0.3403, "half_height": 0.6746, "half_depth": 0.7537}
+    {"breakable": "tube", "part": "turret", "x": -0.0094, "y": 0.6746, "z": 0.6568, "half_width": 0.3403, "half_height": 0.6746, "half_depth": 0.7537}
   ],
   "weapons": [],
   "has_decoy": false,

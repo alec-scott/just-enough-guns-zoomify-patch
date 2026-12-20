@@ -1,4 +1,13 @@
 {
+  "vehicle.part.damage": {"sounds": [{"name": "jeg:vehicle/part/damage", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.shear": {"sounds": [{"name": "jeg:vehicle/part/shear", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.tear": {"sounds": [{"name": "jeg:vehicle/part/tear", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.track": {"sounds": [{"name": "jeg:vehicle/part/track", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.tyre": {"sounds": [{"name": "jeg:vehicle/part/tyre", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.engine": {"sounds": [{"name": "jeg:vehicle/part/engine", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.grind": {"sounds": [{"name": "jeg:vehicle/part/grind", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.clunk": {"sounds": [{"name": "jeg:vehicle/part/clunk", "stream": false, "attenuation_distance": 32}]},
+  "vehicle.part.spark": {"sounds": [{"name": "jeg:vehicle/part/spark", "stream": false, "attenuation_distance": 32}]},
   "item.finger_gun": {
     "subtitle": "subtitle.jeg.fire",
     "sounds": [
@@ -2118,6 +2127,89 @@
       }
     ]
   },
+  "vehicle.ac130.crew.radio_1": {"sounds": ["jeg:vehicle/ac130/crew/radio_1"]},
+  "vehicle.ac130.crew.radio_2": {"sounds": ["jeg:vehicle/ac130/crew/radio_2"]},
+  "vehicle.ac130.crew.radio_3": {"sounds": ["jeg:vehicle/ac130/crew/radio_3"]},
+  "vehicle.ac130.crew.radio_4": {"sounds": ["jeg:vehicle/ac130/crew/radio_4"]},
+  "vehicle.ac130.crew.radio_5": {"sounds": ["jeg:vehicle/ac130/crew/radio_5"]},
+  "vehicle.ac130.crew.radio_6": {"sounds": ["jeg:vehicle/ac130/crew/radio_6"]},
+  "vehicle.ac130.engine": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine"}]
+  },
+  "vehicle.ac130.engine_cockpit": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_cockpit"}]
+  },
+  "vehicle.ac130.engine_distant": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_distant"}]
+  },
+  "vehicle.ac130.engine_idle": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_idle"}]
+  },
+  "vehicle.ac130.engine_idle_cockpit": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_idle_cockpit"}]
+  },
+  "vehicle.ac130.engine_shutdown": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_shutdown"}]
+  },
+  "vehicle.ac130.engine_shutdown_cockpit": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_shutdown_cockpit"}]
+  },
+  "vehicle.ac130.engine_start": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_start"}]
+  },
+  "vehicle.ac130.engine_start_cockpit": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/engine_start_cockpit"}]
+  },
+  "vehicle.ac130.apu": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/apu"}]},
+  "vehicle.ac130.apu_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/apu_cockpit"}]},
+  "vehicle.ac130.cabin": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/cabin"}]},
+  "vehicle.ac130.climb": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/climb"}]},
+  "vehicle.ac130.climb_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/climb_cockpit"}]},
+  "vehicle.ac130.cockpit_flight": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/cockpit_flight"}]},
+  "vehicle.ac130.descent": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/descent"}]},
+  "vehicle.ac130.descent_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/descent_cockpit"}]},
+  "vehicle.ac130.feather": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/feather"}]},
+  "vehicle.ac130.feather_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/feather_cockpit"}]},
+  "vehicle.ac130.flaps": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/flaps"}]},
+  "vehicle.ac130.flaps_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/flaps_cockpit"}]},
+  "vehicle.ac130.gear": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/gear"}]},
+  "vehicle.ac130.gear_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/gear_cockpit"}]},
+  "vehicle.ac130.lock": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/lock"}]},
+  "vehicle.ac130.lock_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/lock_cockpit"}]},
+  "vehicle.ac130.taxi": {"sounds": [{"name": "jeg:vehicle/ac130/taxi/taxi", "stream": false}]},
+  "vehicle.ac130.taxi_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/taxi/taxi_cockpit", "stream": false}]},
+  "vehicle.ac130.tread": {"sounds": [{"name": "jeg:vehicle/ac130/taxi/tread", "stream": false}]},
+  "vehicle.ac130.tread_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/taxi/tread_cockpit", "stream": false}]},
+  "vehicle.ac130.brake": {"sounds": [{"name": "jeg:vehicle/ac130/taxi/brake", "stream": false}]},
+  "vehicle.ac130.brake_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/taxi/brake_cockpit", "stream": false}]},
+  "vehicle.ac130.runup": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/runup"}]},
+  "vehicle.ac130.runup_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/runup_cockpit"}]},
+  "vehicle.ac130.runway_roll": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/runway_roll"}]},
+  "vehicle.ac130.runway_roll_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/runway_roll_cockpit"}]},
+  "vehicle.ac130.stall_warning": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/stall_warning"}]},
+  "vehicle.ac130.strut": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/strut"}]},
+  "vehicle.ac130.strut_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/strut_cockpit"}]},
+  "vehicle.ac130.surface": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/surface"}]},
+  "vehicle.ac130.surface_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/surface_cockpit"}]},
+  "vehicle.ac130.takeoff": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/takeoff"}]},
+  "vehicle.ac130.takeoff_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/takeoff_cockpit"}]},
+  "vehicle.ac130.tyre": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/tyre"}]},
+  "vehicle.ac130.tyre_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/tyre_cockpit"}]},
+  "vehicle.ac130.touchdown": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/touchdown"}]},
+  "vehicle.ac130.touchdown_cockpit": {"sounds": [{"name": "jeg:vehicle/ac130/airframe/touchdown_cockpit"}]},
+  "vehicle.ac130.flyby": {
+    "subtitle": "subtitle.jeg.vehicle.engine",
+    "sounds": [{"name": "jeg:vehicle/ac130/flyby"}]
+  },
   "vehicle.tom6.engine": {
     "subtitle": "subtitle.jeg.vehicle.engine",
     "sounds": [
@@ -3212,5 +3304,410 @@
   "vehicle.movement.splash": {
     "subtitle": "subtitle.jeg.vehicle.movement.splash",
     "sounds": [{ "name": "jeg:vehicle/movement/splash", "stream": false }]
+  },
+  "vehicle.ac130.gun_20.fire": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_fire",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.fire_interior": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_fire_interior",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_interior_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_interior_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_interior_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_interior_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_interior_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_interior_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_interior_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_interior_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_interior_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_interior_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_interior_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_interior_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_fire_distant",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_distant_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_distant_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_distant_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_distant_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.start_distant_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_start_distant_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_distant_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_distant_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_distant_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_distant_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_20.stop_distant_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/20_stop_distant_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_interior_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_interior_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_interior": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_interior_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_interior_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_interior_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_interior_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_interior_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_distant_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_distant_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_distant_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_distant_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_distant_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_40.fire_distant_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/40_fire_distant_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_interior_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_interior_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_interior": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_interior_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_interior_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_interior_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_interior_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_interior_3",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_distant_1": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_distant_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_distant": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_distant_1",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_distant_2": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_distant_2",
+        "stream": false
+      }
+    ]
+  },
+  "vehicle.ac130.gun_105.fire_distant_3": {
+    "subtitle": "subtitle.jeg.vehicle.fire",
+    "sounds": [
+      {
+        "name": "jeg:vehicle/ac130/guns/105_fire_distant_3",
+        "stream": false
+      }
+    ]
   }
 }

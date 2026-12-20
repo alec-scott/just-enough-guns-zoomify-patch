@@ -1,0 +1,383 @@
+{
+  "layout": "jeg:outpost/yard_highland",
+  "version": 1,
+  "frame": "template local: x east, y up, z south; floor y=0, feet y=1; rotate and translate with the placed start piece",
+  "size": [
+    48,
+    25,
+    48
+  ],
+  "centre": [
+    24,
+    1,
+    24
+  ],
+  "gate": {
+    "opening": {
+      "x": [
+        18,
+        29
+      ],
+      "y": [
+        1,
+        4
+      ],
+      "z": 45
+    },
+    "faces": "south",
+    "axis_x": 24
+  },
+  "approach": {
+    "demo_player_feet": [
+      24,
+      1,
+      64
+    ],
+    "looks": "north",
+    "lane": {
+      "x": [
+        18,
+        27
+      ],
+      "z": [
+        13,
+        47
+      ]
+    }
+  },
+  "alert_lamp": {
+    "pos": [
+      24,
+      5,
+      45
+    ],
+    "block": "minecraft:redstone_lamp",
+    "switch": [
+      24,
+      5,
+      44
+    ]
+  },
+  "alert_bell": {
+    "pos": [
+      17,
+      1,
+      47
+    ],
+    "block": "minecraft:bell",
+    "attachment": "floor",
+    "ring_from": [
+      17,
+      1,
+      48
+    ]
+  },
+  "guard_feet": [
+    [
+      19,
+      1,
+      34
+    ],
+    [
+      29,
+      1,
+      34
+    ],
+    [
+      16,
+      1,
+      19
+    ],
+    [
+      32,
+      1,
+      19
+    ]
+  ],
+  "tower": {
+    "bounds": [
+      [
+        18,
+        0,
+        1
+      ],
+      [
+        30,
+        24,
+        13
+      ]
+    ],
+    "door": [
+      24,
+      1,
+      11
+    ],
+    "deck_y": 15,
+    "loot_chest": [
+      25,
+      16,
+      6
+    ]
+  },
+  "bays": [
+    {
+      "id": "pickup_a",
+      "kind": "pickup",
+      "pos": [
+        6,
+        1,
+        40
+      ],
+      "facing": "north",
+      "min": [
+        4,
+        1,
+        37
+      ],
+      "max": [
+        8,
+        4,
+        43
+      ],
+      "entry": [
+        6,
+        1,
+        36
+      ]
+    },
+    {
+      "id": "pickup_b",
+      "kind": "pickup",
+      "pos": [
+        14,
+        1,
+        40
+      ],
+      "facing": "north",
+      "min": [
+        12,
+        1,
+        37
+      ],
+      "max": [
+        16,
+        4,
+        43
+      ],
+      "entry": [
+        14,
+        1,
+        36
+      ]
+    },
+    {
+      "id": "tank",
+      "kind": "tank",
+      "pos": [
+        34,
+        1,
+        25
+      ],
+      "facing": "south",
+      "min": [
+        30,
+        1,
+        21
+      ],
+      "max": [
+        38,
+        6,
+        29
+      ],
+      "entry": [
+        34,
+        1,
+        31
+      ],
+      "overhang": {
+        "min": [
+          32,
+          1,
+          30
+        ],
+        "max": [
+          36,
+          3,
+          30
+        ]
+      }
+    }
+  ],
+  "route_loop": [
+    [
+      6,
+      1,
+      16
+    ],
+    [
+      42,
+      1,
+      16
+    ],
+    [
+      42,
+      1,
+      34
+    ],
+    [
+      6,
+      1,
+      34
+    ]
+  ],
+  "route_lane": [
+    [
+      24,
+      1,
+      47
+    ],
+    [
+      24,
+      1,
+      34
+    ],
+    [
+      24,
+      1,
+      24
+    ],
+    [
+      24,
+      1,
+      16
+    ]
+  ],
+  "road_width": 8,
+  "buildings": {
+    "bunks": [
+      [
+        3,
+        0,
+        3
+      ],
+      [
+        15,
+        4,
+        11
+      ]
+    ],
+    "store": [
+      [
+        33,
+        0,
+        3
+      ],
+      [
+        44,
+        5,
+        11
+      ]
+    ],
+    "workshop": [
+      [
+        30,
+        0,
+        37
+      ],
+      [
+        44,
+        5,
+        44
+      ]
+    ],
+    "supply_island": [
+      [
+        10,
+        0,
+        21
+      ],
+      [
+        15,
+        4,
+        30
+      ]
+    ],
+    "tank_pad": [
+      [
+        30,
+        0,
+        21
+      ],
+      [
+        38,
+        6,
+        29
+      ]
+    ]
+  },
+  "interior": "field_camp_highland",
+  "start": "jeg:outpost/yard_highland",
+  "variant": 3,
+  "variant_name": "highland",
+  "sentry": {
+    "id": "sentry",
+    "kind": "sentry",
+    "pos": [
+      29,
+      1,
+      29
+    ],
+    "facing": "south",
+    "min": [
+      28,
+      1,
+      28
+    ],
+    "max": [
+      30,
+      4,
+      30
+    ]
+  },
+  "vehicle_spots": {
+    "pickup_a": {
+      "pos": [
+        6,
+        1,
+        40
+      ],
+      "facing": "north"
+    },
+    "pickup_b": {
+      "pos": [
+        14,
+        1,
+        40
+      ],
+      "facing": "north"
+    },
+    "tank": {
+      "pos": [
+        34,
+        1,
+        25
+      ],
+      "facing": "south"
+    }
+  },
+  "main_width": 10,
+  "turning_areas": [
+    [
+      16,
+      13,
+      29,
+      26
+    ],
+    [
+      16,
+      31,
+      29,
+      44
+    ]
+  ]
+}

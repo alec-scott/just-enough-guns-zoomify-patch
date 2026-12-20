@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -31,6 +32,8 @@ import ttv.migami.jeg.vehicle.util.ShellBallistics;
 public class Mk42ClientGameTest implements FabricClientGameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("jeg-gametest");
     private static final double GROUND = -60.0D;
+    private static final int MAX_AI_SLEW_TICKS = 120;
+    private static final float AI_AIM_TOLERANCE = 0.01F;
     private int gunId = -1;
 
     @Override
@@ -76,12 +79,13 @@ public class Mk42ClientGameTest implements FabricClientGameTest {
         Vec3 gunRest = new Vec3(0.0D, 2.16D, 5.0D);
         Vec3 houseRear = new Vec3(0.0D, 2.0D, -2.6D);
         for (float yaw : new float[] {0.0F, 90.0F, 180.0F}) {
-            server.runOnServer(s -> {
-                gun(s).setAiTurretAim(yaw, 0.0F);
-            });
-            context.waitTicks(3);
+            this.slewAiTurretTo(context, server, yaw, 0.0F);
             String result = server.computeOnServer(s -> {
                 Mk42Entity gun = gun(s);
+                check(Math.abs(Mth.wrapDegrees(gun.turretYaw() - yaw)) <= AI_AIM_TOLERANCE,
+                        "expected turret yaw " + yaw + " (wrapped) before geometry check, actual " + gun.turretYaw());
+                check(Math.abs(gun.turretPitch()) <= AI_AIM_TOLERANCE,
+                        "expected turret pitch 0.0 before geometry check, actual " + gun.turretPitch());
                 Vec3 gunNow = gun.barrelPoint(gunRest, 1.0F);
                 Vec3 gunThen = gun.position().add(gunRest.x, gunRest.y, gunRest.z);
                 Vec3 rearThen = gun.position().add(houseRear);
@@ -104,9 +108,54 @@ public class Mk42ClientGameTest implements FabricClientGameTest {
                 check(!Boolean.parseBoolean(r[2]), "turned 90 degrees, the gunhouse's old rear edge is empty and must miss");
             }
         }
-        server.runOnServer(s -> gun(s).setAiTurretAim(0.0F, 0.0F));
+        this.slewAiTurretTo(context, server, 0.0F, 0.0F);
         context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
         context.waitTicks(5);
+    }
+
+    private void slewAiTurretTo(ClientGameTestContext context, TestServerContext server, float targetYaw, float targetPitch) {
+        float[] current = server.computeOnServer(s -> {
+            Mk42Entity gun = gun(s);
+            return new float[] {gun.turretYaw(), gun.turretPitch()};
+        });
+        float initialYawError = Math.abs(Mth.wrapDegrees(current[0] - targetYaw));
+        int ticks = 0;
+        while (Math.abs(Mth.wrapDegrees(current[0] - targetYaw)) > AI_AIM_TOLERANCE
+                || Math.abs(current[1] - targetPitch) > AI_AIM_TOLERANCE) {
+            check(ticks < MAX_AI_SLEW_TICKS, "Mk42 AI turret slew timed out after " + ticks + " ticks toward yaw "
+                    + targetYaw + " pitch " + targetPitch + " (at yaw " + current[0] + ", pitch " + current[1] + ")");
+            float prevYaw = current[0];
+            float prevPitch = current[1];
+            float[] stepped = server.computeOnServer(s -> {
+                Mk42Entity gun = gun(s);
+                gun.setAiTurretAim(targetYaw, targetPitch);
+                return new float[] {gun.turretYaw(), gun.turretPitch()};
+            });
+            float stepYaw = Math.abs(Mth.wrapDegrees(stepped[0] - prevYaw));
+            float stepPitch = Math.abs(stepped[1] - prevPitch);
+            check(stepYaw <= 2.05F, "Mk42 AI traverse step exceeded bounded 2.0 deg/tick rate: " + stepYaw);
+            check(stepPitch <= 1.30F, "Mk42 AI elevation step exceeded bounded 1.25 deg/tick rate: " + stepPitch);
+            context.waitTick();
+            current = server.computeOnServer(s -> {
+                Mk42Entity gun = gun(s);
+                return new float[] {gun.turretYaw(), gun.turretPitch()};
+            });
+            ticks++;
+        }
+        if (initialYawError >= 80.0F) {
+            check(ticks >= 40, "Mk42 AI slew across " + initialYawError + " degrees must advance over real ticks, took " + ticks);
+        }
+        context.waitTicks(2);
+        float[] settled = server.computeOnServer(s -> {
+            Mk42Entity gun = gun(s);
+            return new float[] {gun.turretYaw(), gun.turretPitch()};
+        });
+        check(Math.abs(Mth.wrapDegrees(settled[0] - targetYaw)) <= AI_AIM_TOLERANCE,
+                "Mk42 turret yaw must reach " + targetYaw + " (wrapped), actual " + settled[0]);
+        check(Math.abs(settled[1] - targetPitch) <= AI_AIM_TOLERANCE,
+                "Mk42 turret pitch must reach " + targetPitch + ", actual " + settled[1]);
+        LOGGER.info("[mk42] slewed to target yaw {} pitch {} -> actual yaw {} pitch {} in {} ticks",
+                targetYaw, targetPitch, settled[0], settled[1], ticks);
     }
 
     /** A 45-degree HE shot with the real keys: through unloaded terrain to about 3.7 km, where the HUD said. */

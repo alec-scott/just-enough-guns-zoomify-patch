@@ -225,8 +225,21 @@ public final class VehicleDataManager {
                 .withNoFirstPersonSeats(parseIntList(object, "no_first_person_seats"))
                 .withStandingSeats(parseIntList(object, "standing_seats"))
                 .withGripSeats(parseIntList(object, "grip_seats"))
+                .withWeatherCover(parseWeatherCover(object))
                 .withFloorSeats(parseIntList(object, "floor_seats"))
                 .withMass(getDouble(object, "mass", Double.NaN));
+    }
+
+    private static List<net.minecraft.world.phys.AABB> parseWeatherCover(JsonObject object) {
+        if (!object.has("weather_cover")) return List.of();
+        var rooms = new java.util.ArrayList<net.minecraft.world.phys.AABB>();
+        for (var element : GsonHelper.getAsJsonArray(object, "weather_cover")) {
+            var box = element.getAsJsonArray();
+            if (box.size() != 6) throw new JsonSyntaxException("weather_cover needs six coordinates per box");
+            rooms.add(new net.minecraft.world.phys.AABB(box.get(0).getAsDouble(), box.get(1).getAsDouble(),
+                    box.get(2).getAsDouble(), box.get(3).getAsDouble(), box.get(4).getAsDouble(), box.get(5).getAsDouble()));
+        }
+        return rooms;
     }
 
     private static DefaultVehicleData fallbackFor(Identifier id) {
@@ -394,7 +407,16 @@ public final class VehicleDataManager {
                 getDouble(object, "flap_stall_factor", d.flapStallFactor()),
                 getDouble(object, "flap_speed_factor", d.flapSpeedFactor()),
                 List.copyOf(points),
-                object.has("wing_camera") ? parseTriple(GsonHelper.getAsJsonArray(object, "wing_camera")) : d.wingCamera());
+                object.has("wing_camera") ? parseTriple(GsonHelper.getAsJsonArray(object, "wing_camera")) : d.wingCamera(),
+                positiveFraction(object, "ground_spool_up", d.groundSpoolUp()),
+                positiveFraction(object, "ground_spool_down", d.groundSpoolDown()),
+                positiveFraction(object, "rollout_brake_factor", d.rolloutBrakeFactor()));
+    }
+
+    private static double positiveFraction(JsonObject object, String name, double fallback) {
+        double rate = getDouble(object, name, fallback);
+        if (!(rate > 0 && rate <= 1)) throw new JsonSyntaxException(name + " must be in (0, 1]");
+        return rate;
     }
 
     private static double[] parseTriple(JsonArray array) {
@@ -493,6 +515,36 @@ public final class VehicleDataManager {
         if (array.isEmpty()) {
             return fallback;
         }
+        List<OBBInfo.Breakable> parts = new java.util.ArrayList<>();
+        Map<String, Integer> slots = new HashMap<>();
+        JsonObject profiles = getObject(object, "breakable_parts");
+        if (profiles != null) {
+            for (var entry : profiles.entrySet()) {
+                if (parts.size() == 16 || !entry.getKey().matches("[a-z0-9_]+")) continue;
+                try {
+                    JsonObject profile = entry.getValue().getAsJsonObject();
+                    float durability = getFloat(profile, "durability", 0);
+                    float remaining = getFloat(profile, "remaining", 1);
+                    var effect = OBBInfo.Effect.valueOf(getString(profile, "effect", "").toUpperCase(java.util.Locale.ROOT));
+                    if (!Float.isFinite(durability) || durability <= 0 || !(remaining > 0 && remaining < 1)) continue;
+                    JsonArray at = profile.getAsJsonArray("at");
+                    if (at == null || at.size() != 3) continue;
+                    List<String> bones = new java.util.ArrayList<>();
+                    if (profile.has("bones")) {
+                        for (JsonElement bone : profile.getAsJsonArray("bones")) bones.add(bone.getAsString());
+                    }
+                    List<Integer> weaponSlots = new java.util.ArrayList<>();
+                    if (profile.has("weapon_slots")) {
+                        for (JsonElement slot : profile.getAsJsonArray("weapon_slots")) weaponSlots.add(slot.getAsInt());
+                    }
+                    parts.add(new OBBInfo.Breakable(entry.getKey(), durability, effect, remaining,
+                            at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(), List.copyOf(bones), List.copyOf(weaponSlots)));
+                    slots.put(entry.getKey(), parts.size() - 1);
+                } catch (RuntimeException invalid) {
+                    JustEnoughGuns.LOGGER.warn("Ignoring invalid breakable part {}", entry.getKey());
+                }
+            }
+        }
         java.util.ArrayList<OBBInfo.Box> boxes = new java.util.ArrayList<>();
         for (JsonElement boxElement : array) {
             JsonObject box = boxElement.getAsJsonObject();
@@ -505,10 +557,12 @@ public final class VehicleDataManager {
                     getDouble(box, "half_width", 0.5D),
                     getDouble(box, "half_height", 0.5D),
                     getDouble(box, "half_depth", 0.5D),
-                    getEnum(box, "follows", OBBInfo.Follows.class, OBBInfo.Follows.HULL)
+                    getEnum(box, "follows", OBBInfo.Follows.class, OBBInfo.Follows.HULL),
+                    slots.getOrDefault(getString(box, "breakable", ""), -1)
             ));
         }
-        return new OBBInfo(List.copyOf(boxes));
+        return boxes.stream().anyMatch(box -> box.breakable() >= 0)
+                ? new OBBInfo(List.copyOf(boxes), List.copyOf(parts)) : new OBBInfo(List.copyOf(boxes));
     }
 
     private static List<VehicleWeaponInfo> parseWeapons(JsonObject object, List<VehicleWeaponInfo> fallback) {

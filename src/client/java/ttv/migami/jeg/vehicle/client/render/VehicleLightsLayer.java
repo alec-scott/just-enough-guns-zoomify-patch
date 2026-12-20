@@ -144,6 +144,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         boolean aircraft = vehicle.isJet()
                 || vehicle.vehicleData().defaults().vehicleType() == ttv.migami.jeg.vehicle.data.subdata.VehicleType.HELICOPTER;
         boolean shaders = ttv.migami.jeg.client.compat.ShaderPacks.inUse();
+        boolean ac130 = vehicle.vehicleDataId().getPath().equals("ac130");
 
         boolean litLenses = DefaultVehicleResource.hasGlowTexture(vehicle);
         // Each light's glow and the light it casts, in the camera-relative frame the model is drawn in.
@@ -223,7 +224,9 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 boolean flashing = light.kind() == AircraftLights.Kind.BEACON || light.kind() == AircraftLights.Kind.STROBE;
                 float sparkle = flashing ? flash : 0.0F;
                 float streak = flashing || cabinLamp || jumpLight || occupant ? 0.0F : STEADY_STREAK;
-                glows.add(new Glow(at, size, r, g, b, shown, !occupant, sparkle, streak));
+                boolean rangeFlash = !occupant && ac130 && (light.kind() == AircraftLights.Kind.STROBE
+                        || (light.kind() == AircraftLights.Kind.BEACON && Math.abs(light.x()) > 320.0F));
+                glows.add(new Glow(at, size, r, g, b, shown, !occupant, sparkle, streak, rangeFlash));
             } else if (light.kind() == AircraftLights.Kind.BRAKE && flash > TAIL_LEVEL) {
                 // The texture's red lens is the tail lamp; braking lights the lens itself (with no halo its red block
                 // never lit, the user's report, 2026-12-03).
@@ -408,7 +411,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
                 // it was a white ball under the nose (the user's review, 2026-11-19).
                 float lensSize = shaders ? lensBeam.lensSize * 0.45F : lensBeam.lensSize;
                 drawn.add(new Glow(lensBeam.lens, lensSize, lensBeam.r, lensBeam.g, lensBeam.b, lensBeam.lensAlpha, !occupant,
-                        0.0F, occupant ? 0.0F : STEADY_STREAK));
+                        0.0F, occupant ? 0.0F : STEADY_STREAK, false));
             }
             for (int part = 0; part < LAMP_PARTS.length; part++) {
                 int which = part;
@@ -448,10 +451,16 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
     }
 
     private record Glow(Vector3f at, float size, float r, float g, float b, float alpha, boolean pullForward, float sparkle,
-                        float streak) {
+                        float streak, boolean rangeFlash) {
     }
 
     private record LitLens(Vector3f[] corners, float r, float g, float b, float alpha) {
+    }
+
+    private static float lampHalfSize(float size, float distance, boolean rangeFlash) {
+        float half = Math.max(size * 0.7F, distance * 0.006F);
+        // The soft textures' bright centers occupy only a fraction of the quad.
+        return rangeFlash ? Math.max(half, Math.min((distance - 32.0F) * 0.018F, 4.8F)) : half;
     }
 
     /** One part of a lamp's look ({@link #LAMP_PARTS}), facing the camera, placed and sized as {@link #glow} places a glow. */
@@ -466,7 +475,7 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
             return;
         }
         float distance = glow.at.length();
-        float half = Math.max(glow.size * 0.7F, distance * 0.006F);
+        float half = lampHalfSize(glow.size, distance, glow.rangeFlash);
         Vector3f centre = new Vector3f(glow.at);
         if (glow.pullForward && distance > 0.5F) {
             centre.mul(1.0F - Math.min(0.3F, half * 0.6F) / distance);

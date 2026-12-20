@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import ttv.migami.jeg.client.GunCameraSwayHandler;
+import ttv.migami.jeg.vehicle.client.overlay.Ac130Sensor;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 @Mixin(GameRenderer.class)
@@ -46,7 +47,7 @@ public abstract class VehicleGameRendererMixin {
         } else {
             pitchFactor = (180.0F - yawDelta) / 90.0F;
         }
-        if (vehicle.isJetPodView(entity)) {
+        if (vehicle.isJetPodView(entity) || Ac130Sensor.zoomView(net.minecraft.client.Minecraft.getInstance())) {
             // The targeting pod is stabilised: no roll on its view.
         } else if (!vehicle.keepsCameraLevel()) {
             poseStack.mulPose(Axis.ZP.rotationDegrees(-rollFactor * vehicle.cameraRoll(partialTick) - pitchFactor * vehicle.cameraPitch(partialTick)));

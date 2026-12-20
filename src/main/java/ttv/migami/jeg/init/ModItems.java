@@ -98,17 +98,17 @@ public final class ModItems {
     );
     /** The 105 mm howitzer's rounds, loaded from its crate: high-explosive and smoke. */
     public static final DeferredHolder<Item, Item> SHELL_105MM_HE = REGISTER.register("shell_105mm_he",
-            () -> new Item(baseProperties(Reference.id("shell_105mm_he")).stacksTo(8)));
+            () -> new Item(baseProperties(Reference.id("shell_105mm_he")).stacksTo(64)));
     public static final DeferredHolder<Item, Item> SHELL_105MM_SMOKE = REGISTER.register("shell_105mm_smoke",
-            () -> new Item(baseProperties(Reference.id("shell_105mm_smoke")).stacksTo(8)));
+            () -> new Item(baseProperties(Reference.id("shell_105mm_smoke")).stacksTo(64)));
     /** The Mk42's 5-inch shells, loaded from its hold: armour-piercing and high-explosive (proximity fuzed). */
     public static final DeferredHolder<Item, Item> SHELL_5IN_AP = REGISTER.register(
             "shell_5in_ap",
-            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_ap")).stacksTo(16), "tooltip.jeg.naval_shell")
+            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_ap")).stacksTo(64), "tooltip.jeg.naval_shell")
     );
     public static final DeferredHolder<Item, Item> SHELL_5IN_HE = REGISTER.register(
             "shell_5in_he",
-            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_he")).stacksTo(16), "tooltip.jeg.naval_shell")
+            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_he")).stacksTo(64), "tooltip.jeg.naval_shell")
     );
     /**
      * The Mk42's cluster shell (18 bomblets near the target) and incendiary (bursts over the target, setting the ground
@@ -116,11 +116,11 @@ public final class ModItems {
      */
     public static final DeferredHolder<Item, Item> SHELL_5IN_CM = REGISTER.register(
             "shell_5in_cm",
-            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_cm")).stacksTo(16), "tooltip.jeg.naval_shell")
+            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_cm")).stacksTo(64), "tooltip.jeg.naval_shell")
     );
     public static final DeferredHolder<Item, Item> SHELL_5IN_GS = REGISTER.register(
             "shell_5in_gs",
-            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_gs")).stacksTo(16), "tooltip.jeg.naval_shell")
+            () -> new DescribedAmmoItem(baseProperties(Reference.id("shell_5in_gs")).stacksTo(64), "tooltip.jeg.naval_shell")
     );
     public static final DeferredHolder<Item, Item> REPAIR_KIT = REGISTER.register(
             "repair_kit",

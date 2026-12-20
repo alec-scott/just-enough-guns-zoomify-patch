@@ -1,12 +1,12 @@
 package ttv.migami.jeg.vehicle.client;
 
-import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import ttv.migami.jeg.vehicle.entity.Ac130Entity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.util.LargeVehicles;
 
@@ -36,6 +36,9 @@ public final class LargeVehiclePick {
             }
             AABB box = vehicle.getBoundingBox().inflate(vehicle.getPickRadius());
             Vec3 at = box.contains(eye) ? eye : box.clip(eye, end).orElse(null);
+            if (at == null && vehicle instanceof Ac130Entity plane) {
+                at = plane.cockpitHit(eye, end, partialTick);
+            }
             if (at != null && eye.distanceToSqr(at) < best) {
                 best = eye.distanceToSqr(at);
                 picked = new EntityHitResult(vehicle, at);

@@ -20,6 +20,17 @@ public final class VehicleData {
     private java.util.List<Integer> standingSeats = java.util.List.of();
     private java.util.List<Integer> gripSeats = java.util.List.of();
     private java.util.List<Integer> floorSeats = java.util.List.of();
+    private java.util.List<net.minecraft.world.phys.AABB> weatherCover = java.util.List.of();
+
+    public java.util.List<net.minecraft.world.phys.AABB> weatherCover() {
+        return this.weatherCover;
+    }
+
+    VehicleData withWeatherCover(java.util.List<net.minecraft.world.phys.AABB> boxes) {
+        this.weatherCover = java.util.List.copyOf(boxes);
+        return this;
+    }
+
     private double mass = Double.NaN;
 
     public VehicleData(DefaultVehicleData defaults) {

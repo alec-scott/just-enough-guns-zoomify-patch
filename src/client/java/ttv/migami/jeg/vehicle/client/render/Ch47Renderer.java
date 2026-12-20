@@ -13,7 +13,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.vehicle.cabin.CabinClient;
-import ttv.migami.jeg.vehicle.cabin.CabinMath;
 import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
@@ -189,8 +188,9 @@ public final class Ch47Renderer extends AbstractVehicleGeoRenderer<ChinookEntity
         var skin = paint == null ? SKIN_TEXTURE
                 : ttv.migami.jeg.vehicle.client.resource.VehiclePaintTextures.painted(SKIN_TEXTURE, paint, "ch47");
         // Its windows clear (the skin paints them near-black; the user, 2026-12-03: "make the glass clear for the chinook").
-        VehicleMesh.get(SKIN_MESH).attach(pass, skin, ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.styled(skin,
-                ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.GlassStyle.CLEAR), near);
+        var glass = ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.styled(skin,
+                ttv.migami.jeg.vehicle.client.resource.VehicleGlassTextures.GlassStyle.CLEAR);
+        VehicleMesh.get(SKIN_MESH).attach(pass, skin, glass, near);
         Map<BlockPos, BlockState> grid = CabinClient.grid(chinook.getId());
         if (grid.isEmpty()) {
             return;

@@ -88,6 +88,10 @@ public final class DefaultVehicleResource {
 
     private static String vehiclePath(VehicleEntity vehicle) {
         String path = vehicle.vehicleDataId().getPath();
+        if ("flak".equals(path)) {
+            // The flak cannon is built on the HPJ-11's mount and drawn with its model, texture and rest pose.
+            return "hpj11";
+        }
         return path == null || path.isBlank() ? FALLBACK : path;
     }
 
@@ -132,7 +136,7 @@ public final class DefaultVehicleResource {
         return null;
     }
 
-    private static int lodLevel(VehicleEntity vehicle) {
+    public static int lodLevel(VehicleEntity vehicle) {
         if (Minecraft.getInstance().player == null || PREVIEWS.contains(vehicle)) {
             return 0;
         }

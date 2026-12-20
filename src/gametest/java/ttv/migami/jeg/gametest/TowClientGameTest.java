@@ -99,7 +99,7 @@ public class TowClientGameTest implements FabricClientGameTest {
                 return true;
             });
             LOGGER.info("[tow] BMP-2 {} -> destroyed {}", bmpBefore, bmpGone);
-            check(bmpGone, "a TOW must destroy a BMP-2 it strikes (SBW's 600)");
+            check(bmpGone, "a direct TOW hit must destroy a BMP-2 with " + bmpBefore + " starting health");
             server.runCommand("kill @e[type=jeg:bmp2]");
 
             // 4. Steering: fire straight ahead, then turn 12 degrees right; the missile follows the new line.

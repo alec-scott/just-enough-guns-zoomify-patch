@@ -2,6 +2,10 @@
   "replace": false,
   "values": [
     {
+      "id": "jeg:ac130",
+      "required": false
+    },
+    {
       "id": "jeg:truck",
       "required": false
     },
@@ -135,6 +139,10 @@
     },
     {
       "id": "jeg:pickup_tow",
+      "required": false
+    },
+    {
+      "id": "jeg:flak",
       "required": false
     }
   ]

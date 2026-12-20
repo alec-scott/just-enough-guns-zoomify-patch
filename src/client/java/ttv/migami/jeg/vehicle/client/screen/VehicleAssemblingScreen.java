@@ -284,7 +284,7 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     private static final List<String> ORDER = List.of(
             "pickup", "pickup_hmg", "pickup_rocket", "pickup_tow",
             "lav150", "lav25", "lavad", "bmp2", "yx100", "plz05", "truck", "bulldozer",
-            "ah6", "mi28", "ch47", "tom6", "a10",
+            "ah6", "mi28", "ch47", "tom6", "ac130", "a10",
             "speedboat",
             "type63", "howitzer", "mk42", "bl132",
             "sentry", "hpj11");
