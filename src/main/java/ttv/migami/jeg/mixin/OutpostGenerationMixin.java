@@ -23,7 +23,8 @@ abstract class OutpostGenerationMixin {
             target = "Lnet/minecraft/world/level/levelgen/structure/Structure;findValidGenerationPoint(Lnet/minecraft/world/level/levelgen/structure/Structure$GenerationContext;)Ljava/util/Optional;"))
     private Optional<Structure.GenerationStub> jeg$choose(Structure structure, Structure.GenerationContext context,
             Operation<Optional<Structure.GenerationStub>> original, Holder<Structure> selected, ResourceKey<Level> dimension,
-            @Share("keepVanilla") LocalBooleanRef keepVanilla) {
+            @Share("keepVanilla") LocalBooleanRef keepVanilla,
+            @Share("yard") LocalBooleanRef yard) {
         var valid = original.call(structure, context);
         if (valid.isEmpty() || dimension != Level.OVERWORLD || !selected.is(BuiltinStructures.PILLAGER_OUTPOST)) return valid;
         var pool = OutpostGeneration.pool(context);
@@ -33,11 +34,14 @@ abstract class OutpostGenerationMixin {
             keepVanilla.set(true);
             return valid;
         }
+        yard.set(true);
         return Optional.of(OutpostGeneration.yard(context, valid.get().position(), pool));
     }
 
     @Inject(method = "generate", at = @At("RETURN"))
-    private void jeg$mark(CallbackInfoReturnable<StructureStart> result, @Share("keepVanilla") LocalBooleanRef keepVanilla) {
+    private void jeg$mark(CallbackInfoReturnable<StructureStart> result, @Share("keepVanilla") LocalBooleanRef keepVanilla,
+            @Share("yard") LocalBooleanRef yard) {
+        if (yard.get()) OutpostGeneration.markPorts(result.getReturnValue());
         if (keepVanilla.get() && result.getReturnValue().isValid())
             ((OutpostGeneration.Marker)(Object) result.getReturnValue()).jeg$markIntentionalVanilla();
     }

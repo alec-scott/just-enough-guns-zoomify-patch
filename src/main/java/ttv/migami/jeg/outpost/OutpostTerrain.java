@@ -15,10 +15,11 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import ttv.migami.jeg.outpost.OutpostProfile.Battery;
 
 final class OutpostTerrain {
-    record Face(BlockPos origin, Rotation rotation, int relief, boolean shifted) {}
+    record Face(BlockPos origin, Rotation rotation, int relief, boolean shifted, boolean graded) {}
 
     private final ChunkGenerator generator;
     private final LevelHeightAccessor heights;
@@ -77,56 +78,19 @@ final class OutpostTerrain {
         for (var edge : new OutpostRegion[]{OutpostRegion.FOREST, OutpostRegion.JUNGLE, OutpostRegion.BADLANDS}) {
             if (counts[edge.ordinal()] >= 5 && counts[edge.ordinal()] > counts[region.ordinal()]) region = edge;
         }
-        return new OutpostProfile(1, seed, region, max - min, dry, battery);
+        return new OutpostProfile(OutpostProfile.CURRENT, seed, region, max - min, dry, battery);
     }
 
     private static BlockPos at(BlockPos p, Rotation r, int x, int z) {
         return p.offset(new BlockPos(x, 0, z).rotate(r));
     }
 
-    private boolean ocean(BlockPos p) {
-        return biome(p, sea).is(BiomeTags.IS_OCEAN) && height(p) == sea && floor(p) <= sea - 3;
-    }
-
-    Optional<Battery> battery(BlockPos center, int radius) {
-        if (samples() > 2400) return Optional.empty();
-        int attempts = 0;
-        for (int back = radius + 3; back <= 60; back += 4) {
-            for (Rotation r : Rotation.values()) {
-                for (int side : new int[]{0, -24, 24, -48, 48}) {
-                    var p = at(center, r, side, back);
-                    if (!ocean(at(p, r, 0, 56)) || !ocean(at(p, r, -12, 48))
-                            || !ocean(at(p, r, 12, 48)) || !ocean(at(p, r, 0, 36))) continue;
-                    int h = height(p);
-                    if (h < sea + 3 || h > sea + 14 || height(at(p, r, 0, 20)) < sea + 1) continue;
-                    if (++attempts > 3) return Optional.empty();
-                    int min = h, max = h;
-                    boolean fits = true;
-                    for (int x = -5; x <= 5 && fits; x++) {
-                        for (int z = 0; z <= 20; z++) {
-                            var cell = at(p, r, x, z);
-                            int y = height(cell);
-                            min = Math.min(min, y);
-                            max = Math.max(max, y);
-                            if (max - min > 3 || y <= sea || floor(cell) != y) {
-                                fits = false;
-                                break;
-                            }
-                        }
-                    }
-                    if (fits && max + 8 <= heights.getMaxY() && clear(p, r, max + 6))
-                        return Optional.of(new Battery(at(p, r, -5, 0).atY(max - 4), r));
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    private boolean clear(BlockPos p, Rotation r, int deck) {
-        for (int x = -8; x <= 8; x += 2)
-            for (int z = 21; z <= 35; z += 2)
-                if (height(at(p, r, x, z)) > deck) return false;
-        return true;
+    Optional<CoastalTerrain.Fit> battery(BlockPos center, BoundingBox yard, BlockPos origin, Rotation rotation,
+                                         boolean airfield) {
+        return CoastalTerrain.fit(new CoastalTerrain.Sampled(generator, heights, state), center, yard,
+                yard.getXSpan() / 2, CoastalTerrain.yardExits(origin, rotation, airfield),
+                CoastalBatteryLayout.CASEMATES.size(), CoastalTerrain.Rule.GRADED).fit()
+                .map(fit -> fit.withLandings(yard, sea));
     }
 
     static final int MAX_FILL = 6;
@@ -182,6 +146,17 @@ final class OutpostTerrain {
             }
         }
         if (samples() + FINAL_COLUMNS > 4000) return Optional.empty();
+        if (candidates.isEmpty()) {
+            Face best = null;
+            for (var slope : slopes) {
+                if (samples() + 64 > 1400) break;
+                var r = slope.rotation();
+                var origin = at(slope.pivot(), r, -48, -36);
+                var face = CliffTerrain.fit(origin, r, sea, heights.getMaxY(), this::height);
+                if (face != null && (best == null || face.relief() < best.relief())) best = face;
+            }
+            return Optional.ofNullable(best);
+        }
         return candidates.stream().filter(this::clearKnownStrip)
                 .min(Comparator.comparingInt(Face::relief)).flatMap(this::verified);
     }
@@ -236,7 +211,7 @@ final class OutpostTerrain {
                 max = Math.max(max, h);
             }
         }
-        return new Face(origin.atY(y - 1), r, max - min, shifted);
+        return new Face(origin.atY(y - 1), r, max - min, shifted, false);
     }
 
     private Optional<Face> verified(Face face) {

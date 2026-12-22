@@ -1,6 +1,19 @@
 package ttv.migami.jeg.outpost;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
+import ttv.migami.jeg.mixin.OutpostRepairTemplateAccessor;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -28,7 +41,9 @@ import ttv.migami.jeg.outpost.OutpostSites.Site;
 public final class OutpostRepairClientGameTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
+        TestWorldSave save;
         try (var world = context.worldBuilder().create()) {
+            save = world.getWorldSave();
             var server = world.getServer();
             server.runCommand("gamemode creative @a");
             server.runCommand("difficulty peaceful");
@@ -44,8 +59,93 @@ public final class OutpostRepairClientGameTest implements FabricClientGameTest {
                 var restored = reload(level);
                 for (var site : sites.loaded) check(restored.jobs.get(site.origin).lost, "disk loss " + site.variant);
                 System.out.println("OUTPOST REPAIR PASS four rotations, demo, warhead, occupancy, protected blocks, disk");
+                regionalStarts(level, false);
             });
         }
+        try (var world = save.open()) {
+            world.getServer().runOnServer(s -> regionalStarts(s.overworld(), true));
+        }
+        try (var world = save.open()) {
+            world.getServer().runOnServer(s -> {
+                var level = s.overworld();
+                var sites = OutpostSites.get(level);
+                for (int variant : new int[]{Outposts.AIRFIELD, Outposts.CLIFF}) {
+                    for (int fixture = 1; fixture <= (variant == Outposts.AIRFIELD ? 4 : 2); fixture++) {
+                        var origin = new BlockPos(variant * 256, 80, fixture * 256);
+                        check(sites.all.containsKey(origin), "missing registered site before discovery " + origin);
+                    }
+                }
+                regionalStarts(level, true);
+                System.out.println("OUTPOST REGISTERED SITES PASS second reopen and repair plans");
+            });
+        }
+    }
+
+    private static void regionalStarts(ServerLevel level, boolean reopened) {
+        var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.PILLAGER_OUTPOST).value();
+        var sites = OutpostSites.get(level);
+        check(sites.all.get(new BlockPos(-24, -40, -64)).profile.version() == 3, "demo version");
+        for (int variant : new int[]{Outposts.AIRFIELD, Outposts.CLIFF}) {
+            OutpostRepairPlan previous = null;
+            for (int fixture = 1; fixture <= (variant == Outposts.AIRFIELD ? 4 : 2); fixture++) {
+                boolean enclosed = fixture >= 3;
+                int version = enclosed ? fixture - 1 : fixture;
+                var origin = new BlockPos(variant * 256, 80, fixture * 256);
+                var chunk = level.getChunkAt(origin);
+                var pieces = new ArrayList<StructurePiece>();
+                String root = version == 1 ? "jeg:outpost/" : "jeg:outpost/v" + version + "/";
+                if (variant == Outposts.AIRFIELD) {
+                    pieces.add(piece(level, root + "regional/yard_airfield", origin.offset(-16, 0, -32), Rotation.NONE));
+                    String battery = enclosed ? CoastalBatteryLayout.CASEMATES.template().toString() : root + "regional/coast_battery";
+                    pieces.add(piece(level, battery, origin.offset(96, 0, 0), Rotation.CLOCKWISE_90));
+                } else {
+                    pieces.add(piece(level, root + "cliff/yard_cliff", origin, Rotation.NONE));
+                }
+                if (!reopened) {
+                    // Persist the start before discovery, as at the edge of generated terrain.
+                    chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0, new PiecesContainer(pieces)));
+                    continue;
+                }
+                var site = sites.all.get(origin);
+                check(site != null && site.variant == variant && site.profile.version() == version, "discovery " + origin);
+                check(site.profile.battery().isPresent() == (variant == Outposts.AIRFIELD), "battery " + origin);
+                if (variant == Outposts.AIRFIELD) {
+                    var layout = site.profile.batteryLayout().orElseThrow();
+                    check(layout.enclosed() == enclosed && layout.mounts().size() == (enclosed ? 3 : 1), "mounts " + origin);
+                }
+                var plan = OutpostRepair.get(level).plan(level, site);
+                check(plan != previous && plan.hasCore(), "plan cache " + origin);
+                previous = plan;
+                var blueprint = plan.blueprint(site);
+                for (var part : pieces) {
+                    var pool = (PoolElementStructurePiece) part;
+                    var id = ((SinglePoolElement) pool.getElement()).getTemplateLocation();
+                    var template = level.getStructureManager().get(id).orElseThrow();
+                    for (var info : ((OutpostRepairTemplateAccessor) template).jeg$palettes().getFirst().blocks()) {
+                        var pos = pool.getPosition().offset(info.pos().rotate(pool.getRotation()));
+                        var state = info.state().rotate(pool.getRotation());
+                        if (state.isAir() || state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                                || state.is(Blocks.STRUCTURE_VOID) || state.is(Blocks.JIGSAW) || state.is(Blocks.STRUCTURE_BLOCK)) continue;
+                        var expected = state;
+                        if (version == 3 && part == pieces.getFirst()) {
+                            var local = info.pos();
+                            expected = BiomeSkin.remap(site, local.getX(), local.getY(), local.getZ(), state);
+                        }
+                        if (blueprint.remove(pos) != expected || !plan.matches(site, pos, site.decorPending ? state : expected))
+                            throw new AssertionError("wrong repair " + id + " at " + pos);
+                    }
+                }
+                check(blueprint.isEmpty(), "extra repair cells " + origin);
+            }
+        }
+        if (reopened) System.out.println("OUTPOST REPAIR VERSIONS PASS demo, partial starts, cliff, airfield, battery");
+    }
+
+    private static PoolElementStructurePiece piece(ServerLevel level, String id, BlockPos pos, Rotation rotation) {
+        var element = StructurePoolElement.single(id).apply(StructureTemplatePool.Projection.RIGID);
+        var manager = level.getStructureManager();
+        return new PoolElementStructurePiece(manager, element, pos, element.getGroundLevelDelta(), rotation,
+                element.getBoundingBox(manager, pos, rotation), JigsawStructure.DEFAULT_LIQUID_SETTINGS);
     }
 
     static void place(ServerLevel level) {

@@ -1,0 +1,84 @@
+{
+  "PLAINS": {},
+  "OTHER": {},
+  "SNOW": {
+    "G": {"snow_block": 80, "calcite": 12, "andesite": 8},
+    "W": {"white_concrete": 9, "calcite": 1},
+    "C": {"snow_block": 9, "white_concrete": 1},
+    "S": {"spruce_planks": 4, "red_concrete": 1},
+    "F": {"white_wool": 5, "light_gray_wool": 1},
+    "P": {"spruce_planks": 1}
+  },
+  "DESERT": {
+    "G": {"sand": 50, "sandstone": 30, "smooth_sandstone": 20},
+    "W": {"cut_sandstone": 8, "sandstone": 2},
+    "C": {"smooth_sandstone": 8, "cut_sandstone": 2},
+    "S": {"orange_terracotta": 4, "brown_terracotta": 1},
+    "F": {"orange_wool": 4, "white_wool": 1},
+    "P": {"chiseled_sandstone": 1}
+  },
+  "BADLANDS": {
+    "G": {"red_sand": 40, "red_sandstone": 35, "terracotta": 25},
+    "W": {"orange_terracotta": 7, "terracotta": 3},
+    "C": {"red_terracotta": 4, "smooth_red_sandstone": 1},
+    "S": {"yellow_terracotta": 3, "brown_terracotta": 1},
+    "F": {"red_wool": 3, "orange_wool": 1},
+    "P": {"cut_red_sandstone": 1}
+  },
+  "SAVANNA": {
+    "G": {"coarse_dirt": 50, "packed_mud": 30, "yellow_terracotta": 20},
+    "W": {"acacia_planks": 9, "orange_terracotta": 1},
+    "C": {"acacia_planks": 4, "brown_terracotta": 1},
+    "S": {"yellow_terracotta": 1},
+    "F": {"yellow_wool": 5, "orange_wool": 1},
+    "P": {"acacia_planks": 1}
+  },
+  "TAIGA": {
+    "G": {"podzol": 65, "coarse_dirt": 25, "rooted_dirt": 10},
+    "W": {"spruce_planks": 9, "dark_oak_planks": 1},
+    "C": {"dark_oak_planks": 4, "spruce_planks": 1},
+    "S": {"polished_deepslate": 1},
+    "F": {"brown_wool": 5, "gray_wool": 1},
+    "P": {"spruce_planks": 1}
+  },
+  "CHERRY": {
+    "G": {"moss_block": 52, "grass_block": 30, "pink_terracotta": 18},
+    "W": {"cherry_planks": 9, "white_terracotta": 1},
+    "C": {"cherry_planks": 4, "pink_terracotta": 1},
+    "S": {"dark_oak_planks": 1},
+    "F": {"pink_wool": 5, "white_wool": 1},
+    "P": {"cherry_planks": 1}
+  },
+  "MEADOW": {
+    "G": {"grass_block": 70, "moss_block": 20, "coarse_dirt": 10},
+    "W": {"birch_planks": 9, "oak_planks": 1},
+    "C": {"stone_bricks": 6, "cracked_stone_bricks": 1},
+    "S": {"birch_planks": 1},
+    "F": {"white_wool": 4, "light_blue_wool": 1},
+    "P": {"birch_planks": 1}
+  },
+  "MOUNTAIN": {
+    "G": {"stone": 55, "andesite": 30, "cobblestone": 15},
+    "W": {"stone_bricks": 6, "cracked_stone_bricks": 1},
+    "C": {"polished_deepslate": 4, "deepslate_bricks": 1},
+    "S": {"polished_diorite": 1},
+    "F": {"gray_wool": 4, "black_wool": 1},
+    "P": {"chiseled_stone_bricks": 1}
+  },
+  "FOREST": {
+    "G": {"grass_block": 50, "podzol": 25, "rooted_dirt": 25},
+    "W": {"oak_planks": 9, "spruce_planks": 1},
+    "C": {"dark_oak_planks": 4, "oak_planks": 1},
+    "S": {"oak_planks": 1},
+    "F": {"green_wool": 5, "brown_wool": 1},
+    "P": {"oak_planks": 1}
+  },
+  "JUNGLE": {
+    "G": {"moss_block": 55, "packed_mud": 30, "mossy_cobblestone": 15},
+    "W": {"mossy_stone_bricks": 4, "mossy_cobblestone": 1},
+    "C": {"jungle_planks": 4, "mossy_stone_bricks": 1},
+    "S": {"waxed_oxidized_copper": 1},
+    "F": {"lime_wool": 3, "green_wool": 2},
+    "P": {"jungle_planks": 1}
+  }
+}

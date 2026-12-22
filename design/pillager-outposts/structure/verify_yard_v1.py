@@ -34,6 +34,39 @@ LAYOUT = os.path.join(HERE, 'yard_v1.layout.json')
 LEGACY_MD5 = 'bc4b2e588678c160e74ee1c1f21d830c'   # yard_v1 as shipped for existing saves; must never change
 VARIANTS = {'field': 1, 'depot': 2, 'highland': 3, 'airfield': 4}
 SIZE = 48
+REGIONAL = ('regional/yard_field', 'regional/yard_depot', 'regional/yard_highland',
+            'regional/yard_airfield', 'regional/yard_polar', 'regional/yard_kasbah',
+            'regional/yard_stockade', 'cliff/yard_cliff', 'regional/coast_battery')
+HISTORY = {  # yftm.36, 307b39b6
+    'cliff/yard_cliff.nbt': '7a549a6b2e3994c043bf2c2084ff912182c71f14dcc15ba1d0d47f56bc2eb39e',
+    'regional/coast_battery.nbt': '86f3434056f9fc2b65c32f01ca3289c4a159d016b57cb7cdbe8a0761c547ec9f',
+    'regional/yard_airfield.nbt': '05d44df1dcc001c37450f214dee648cf777bcc10cb4b8a1bb0e49883d1085672',
+    'regional/yard_depot.nbt': 'b7992c2350a3df933ea2362fe85ccaaa401986de4448bb54da4c233d9f7c62d2',
+    'regional/yard_field.nbt': '3f69ecfcbf2a560cecffba657bb8d307ae3a07514503cffead5fa002ef11f45d',
+    'regional/yard_highland.nbt': '061a2e6e74e19fbb552aeb21ce835437e7827af84abd58f1ddacf530e4db0f13',
+    'regional/yard_kasbah.nbt': '41f75419fb436a12829d520c3bcc940b5570c5696ccc575b1b695088a49209ae',
+    'regional/yard_polar.nbt': 'fa8bfab306821d2295c6e91f16e0a34070b4039dc9ed4acc8e90d299e27e2041',
+    'regional/yard_stockade.nbt': '7894155f7cfa62ad6413502bd14fa36cc2f9e7e9a4eb764817b42430b5e08fbf',
+    'upgrade/yard_airfield.nbt': '2d53b79ebc36f7cb0a4e1fe03bd8e52e4dc393b5fec75292decc439a316f03f0',
+    'upgrade/yard_depot.nbt': '88613c602c0a3ce1775fb94c2f85fdb24c135082e2cce8843f12cb844242281f',
+    'upgrade/yard_field.nbt': '7e6d59a1092b7202909d47c1d9da17415254ec3d1ada76d8b7a042fcd57f4538',
+    'upgrade/yard_highland.nbt': 'ec3dde140bf5ce151387915619760ec9b9d291d2590950a4a57d6924a2cc4767',
+    'yard_airfield.nbt': '1c75b5d4215737228e1287fbc43a92a412ae83076fe07ec8676fc85bea82c7a8',
+    'yard_depot.nbt': '2fe42e988d23d239232fbe102d9506ae8def81b00196540adf6b4fd4a3f8cb49',
+    'yard_field.nbt': '631dabdf7c256438819bf3a930c5c9dbe09397b6e14856330a08cb3d32f1bdfb',
+    'yard_highland.nbt': '7f9d49c1abfe868d681e42a5342cda78f07389e861da2fe6bb6b09a17f9885e5',
+    'yard_v1.nbt': '91a324021ed28ccefb24be5cf9eacfc89dc893e9a8c7cdc66aa5d63819aef282',
+}
+
+
+def verify_history():
+    upgrades = os.path.join(ROOT, 'src', 'main', 'resources', 'data', 'jeg', 'structure', 'outpost')
+    for name, expected in HISTORY.items():
+        path = os.path.join(upgrades if name.startswith('upgrade/') else STRUCTURES, name)
+        with open(path, 'rb') as f:
+            if hashlib.sha256(f.read()).hexdigest() != expected:
+                raise ValueError(f'Changed .36 template {path}')
+
 
 FACING4 = {'north', 'south', 'east', 'west'}
 ENTITY_RENDERED = {
@@ -529,7 +562,15 @@ def main():
     pool = json.load(open(POOL, encoding='utf-8'))
     elements = pool.get('elements', [])
     check(pool.get('fallback') == 'minecraft:empty', 'jeg_yards fallback is not minecraft:empty')
-    check(sorted(e['element'].get('location') for e in elements) == sorted(f'jeg:outpost/yard_{v}' for v in VARIANTS),
+    verify_history()
+    starts = [f'yard_{v}' for v in VARIANTS] + ['v2/' + path for path in REGIONAL]
+    starts.append('coastal/v1/coast_battery')
+    for entry in elements:
+        location = entry['element']['location']
+        check(location.startswith('jeg:outpost/') and os.path.isfile(os.path.join(
+            STRUCTURES, location.removeprefix('jeg:outpost/') + '.nbt')), f'unresolved {location}')
+        check(entry['element'].get('processors') == {'processors': []}, f'unexpected processors for {location}')
+    check(sorted(e['element'].get('location') for e in elements) == sorted('jeg:outpost/' + p for p in starts),
           f'jeg_yards starts are {[e["element"].get("location") for e in elements]}')
     check(all(e['weight'] == 1 for e in elements), 'jeg_yards catalog entries must have weight 1')
     check(all(e['element'].get('projection') == 'rigid' and e['element'].get('element_type') == 'minecraft:single_pool_element'
@@ -538,7 +579,7 @@ def main():
     for dirpath, _, files in os.walk(os.path.join(PACK, 'data')):
         for f in files:
             data_files.append(os.path.relpath(os.path.join(dirpath, f), PACK).replace(os.sep, '/'))
-    expected = sorted([f'data/jeg/structure/outpost/yard_{v}.nbt' for v in list(VARIANTS) + ['v1']]
+    expected = sorted([f'data/jeg/structure/outpost/{path}.nbt' for path in [*starts, *REGIONAL, 'yard_v1']]
                       + ['data/minecraft/worldgen/template_pool/pillager_outpost/jeg_yards.json'])
     check(sorted(data_files) == expected, f'unexpected pack data files {sorted(data_files)}')
 

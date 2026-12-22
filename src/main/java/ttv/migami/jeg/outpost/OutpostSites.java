@@ -23,12 +23,13 @@ import ttv.migami.jeg.Reference;
 /** Per-level registry. An unloaded UUID still owns its slot. Never infer death from a failed lookup. */
 final class OutpostSites extends SavedData {
     private record Roster(Map<UUID, BlockPos> homes, List<BlockPos> vacancies, List<UUID> responders,
-                          int retries) {
+                          int retries, boolean manualFirearms) {
         static final MapCodec<Roster> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                 Codec.unboundedMap(UUIDUtil.STRING_CODEC, BlockPos.CODEC).fieldOf("homes").forGetter(Roster::homes),
                 BlockPos.CODEC.listOf().optionalFieldOf("vacancies", List.of()).forGetter(Roster::vacancies),
                 UUIDUtil.STRING_CODEC.listOf().optionalFieldOf("responders", List.of()).forGetter(Roster::responders),
-                Codec.INT.optionalFieldOf("recruitAttempts", 0).forGetter(Roster::retries)
+                Codec.INT.optionalFieldOf("recruitAttempts", 0).forGetter(Roster::retries),
+                Codec.BOOL.optionalFieldOf("manualFirearms", false).forGetter(Roster::manualFirearms)
         ).apply(i, Roster::new));
     }
 
@@ -44,7 +45,7 @@ final class OutpostSites extends SavedData {
                 BlockPos.CODEC.fieldOf("origin").forGetter(s -> s.origin),
                 Rotation.CODEC.fieldOf("rotation").forGetter(s -> s.rotation),
                 Roster.CODEC.forGetter(s -> new Roster(s.homes, List.copyOf(s.vacancies), List.copyOf(s.responders),
-                        s.recruitAttempts)),
+                        s.recruitAttempts, s.manualFirearms)),
                 Codec.BOOL.fieldOf("staffed").forGetter(s -> s.staffed),
                 Codec.LONG.fieldOf("alertUntil").forGetter(s -> s.alertUntil),
                 Codec.LONG.fieldOf("readyAt").forGetter(s -> s.readyAt),
@@ -82,6 +83,7 @@ final class OutpostSites extends SavedData {
         final BlockPos center;
         final BlockPos lamp;
         boolean staffed;
+        boolean manualFirearms;
         boolean expandedRoster;
         boolean rosterChecked;
         int recruitAttempts;
@@ -102,7 +104,7 @@ final class OutpostSites extends SavedData {
 
         Site(BlockPos origin, Rotation rotation, Map<UUID, BlockPos> homes, boolean staffed,
              long alertUntil, long readyAt, int variant, Map<String, UUID> assets, boolean decorPending) {
-            this(origin, rotation, new Roster(homes, List.of(), List.of(), 0), staffed, alertUntil, readyAt,
+            this(origin, rotation, new Roster(homes, List.of(), List.of(), 0, false), staffed, alertUntil, readyAt,
                     variant, assets, decorPending, 0, false, Map.of(), 0, 0, new Conversion("", List.of()), OutpostProfile.LEGACY);
         }
 
@@ -125,6 +127,7 @@ final class OutpostSites extends SavedData {
             this.assets = new HashMap<>(assets);
             this.homes = new HashMap<>(roster.homes);
             recruitAttempts = roster.retries;
+            manualFirearms = roster.manualFirearms;
             vacancies = new HashSet<>(roster.vacancies);
             responders = new HashSet<>(roster.responders);
             this.staffed = staffed;
@@ -235,7 +238,7 @@ final class OutpostSites extends SavedData {
     Site register(ServerLevel level, BlockPos origin, Rotation rotation, int variant, boolean fresh, OutpostProfile profile) {
         return all.computeIfAbsent(origin, pos -> {
             setDirty();
-            Site site = new Site(pos, rotation, new Roster(Map.of(), List.of(), List.of(), 0), false,
+            Site site = new Site(pos, rotation, new Roster(Map.of(), List.of(), List.of(), 0, false), false,
                     0, 0, variant, Map.of(), fresh, 0, false, Map.of(), 0, 0, new Conversion("", List.of()), profile);
             if (fresh && variant > 0) site.layoutVersion = OutpostUpgrade.VERSION;
             index(site);

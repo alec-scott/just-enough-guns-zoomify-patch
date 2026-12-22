@@ -28,9 +28,23 @@ abstract class OutpostDecorationMixin implements OutpostGeneration.Decoration {
         return jeg$areas.protects((WorldGenRegion)(Object) this, generatingStep, pos, pool);
     }
 
+    @Override
+    public boolean jeg$blocksTrunk(BlockPos base, int height, int width) {
+        if (generatingStep.targetStatus() != ChunkStatus.FEATURES) return false;
+        if (jeg$areas == null) jeg$areas = new OutpostGeneration.DecorationAreas();
+        return jeg$areas.blocksTrunk((WorldGenRegion)(Object) this, generatingStep, base, height, width);
+    }
+
     @Inject(method = "setBlock", at = @At("HEAD"), cancellable = true)
     private void jeg$shaft(BlockPos pos, BlockState state, int flags, int depth, CallbackInfoReturnable<Boolean> result) {
+        if (generatingStep.targetStatus() != ChunkStatus.FEATURES) return;
         if ((state.is(Blocks.SNOW) || state.is(Blocks.GLOW_LICHEN) || state.is(BlockTags.LEAVES))
-                && jeg$protectCliff(pos, false)) result.setReturnValue(false);
+                && jeg$protectCliff(pos, false)) {
+            result.setReturnValue(false);
+        } else if (state.is(BlockTags.LEAVES)
+                && !state.getValueOrElse(net.minecraft.world.level.block.state.properties.BlockStateProperties.PERSISTENT, true)
+                && jeg$areas.protectsPort((WorldGenRegion)(Object) this, generatingStep, pos)) {
+            result.setReturnValue(false);
+        }
     }
 }

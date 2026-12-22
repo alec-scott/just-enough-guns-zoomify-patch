@@ -249,7 +249,7 @@ public final class Ac130SensorPass {
                 builder.putVec4(0, 0, 0, 0);
             }
             builder.putMat4f(matrix.invert());
-            builder.putVec4(thermal ? 1 : 0, count, mc.level.getGameTime() % 1024, 0);
+            builder.putVec4(thermal ? 1 : 0, count, mc.level.getGameTime() % 1024, Ac130Sensor.zoomView(mc) ? 1 : 0);
         }
         try (var pass = encoder.createRenderPass(() -> "AC130 sensor", main.getColorTextureView(), OptionalInt.empty())) {
             pass.setPipeline(PIPELINE);

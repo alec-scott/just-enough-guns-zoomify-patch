@@ -6,6 +6,7 @@
     "MobAccessor",
     "OutpostCarversMixin",
     "OutpostDecorationMixin",
+    "OutpostTreeMixin",
     "OutpostDripstoneMixin",
     "OutpostGenerationMixin",
     "OutpostGenerationStartMixin",

@@ -7,7 +7,7 @@ from pathlib import Path
 import nbt
 
 ROOT = Path(__file__).resolve().parents[3]
-TARGET = ROOT / 'src/main/resources/resourcepacks/outposts/data/jeg/structure/outpost/cliff/yard_cliff.nbt'
+TARGET = ROOT / 'src/main/resources/resourcepacks/outposts/data/jeg/structure/outpost/v2/cliff/yard_cliff.nbt'
 QA = ROOT / 'build/qa-regional-cliff'
 AIR, WALL, RIB = 'air', 'polished_andesite', 'deepslate_bricks'
 DECK, DARK, LIGHT = 'gray_concrete', 'polished_deepslate', 'sea_lantern'
@@ -167,9 +167,11 @@ def battery(east):
     for i in range(12):
         x = start + direction*i
         box(x, 0, 31, x, 18, 35, RIB)
-        box(x, i+1, 32, x, i+5, 34, AIR)
+        box(x, i+1, 32, x, i+6, 34, AIR)
         box(x, i+1, 32, x, i+1, 34, 'andesite_stairs', facing=facing)
-        put(x, i+5, 33, LIGHT)
+        if i % 4 == 1:
+            for z in (31, 35):
+                put(x, i+3, z, LIGHT)
     if east:
         box(61, 0, 36, 82, 5, 39, RIB)
         box(61, 1, 36, 63, 4, 38, AIR)
@@ -224,7 +226,7 @@ def tower():
         for j in range(6):
             z = 44-j if i % 2 == 0 else 39+j
             y = 6*i+j+1
-            box(x, y, z, x+1, y+3, z, AIR)
+            box(x, y, z, x+1, y+4, z, AIR)
             box(x, y, z, x+1, y, z, 'andesite_stairs', facing='north' if i % 2 == 0 else 'south')
         put(30, 6*i+5, 37, LIGHT)
     box(33, 19, 38, 33, 23, 38, 'ladder', facing='west')
@@ -237,12 +239,132 @@ def tower():
         put(x, 25, 37, LIGHT)
 
 
+def service_gallery():
+    for x in range(33, 64):
+        for z in range(6, 36):
+            if x in (33, 63) or z == 6:
+                put(x, 0, z, DARK if (x+z) % 4 < 2 else AMBER)
+        if x % 5 == 0:
+            box(x, 1, 5, x, 10, 5, DARK)
+            put(x, 3, 5, LIGHT)
+        else:
+            put(x, 1, 5, 'waxed_cut_copper')
+            put(x, 2, 5, WALL)
+            if x % 5 == 2:
+                put(x, 1, 5, ('smithing_table', 'crafting_table', 'cauldron')[x % 3])
+                box(x, 2, 5, x, 3, 5, 'cyan_stained_glass')
+    for x in (32, 64):
+        for z in (9, 13, 19, 22, 27):
+            box(x, 1, z, x, 10, z, DARK)
+            put(x, 3, z, AMBER)
+            put(x, 8, z, LIGHT)
+    for x in (35, 60):
+        box(x, 1, 39, x, 12, 39, DARK)
+        for y in range(1, 13):
+            put(x, y, 39, AMBER if y % 4 in (1, 2) else DARK)
+        for z in range(40, 44):
+            box(x, 1, z, x, 44-z, z, WALL)
+            put(x, 45-z, z, 'polished_andesite_stairs', facing='north')
+        for y in (4, 8, 12):
+            put(x, y, 38, LIGHT)
+    for x in range(36, 60):
+        box(x, 13, 36, x, 15, 36, DARK)
+        put(x, 14, 36, 'iron_bars', east='true', west='true')
+        put(x, 12, 36, WALL if x % 6 else LIGHT)
+        for z in (37, 46):
+            put(x, 0, z, AMBER if x % 4 < 2 else DARK)
+
+
+def revetments():
+    for gun in (14, 82):
+        for d in (-1, 1):
+            x = gun+5*d
+            for z in range(36, 44):
+                if cells.get((x, 1, z), (AIR,))[0] == AIR:
+                    continue
+                put(x, 2, z, 'cyan_terracotta')
+                if z in (40, 43):
+                    put(x, 3, z, LIGHT)
+            x = gun+6*d
+            for z, h in ((45, 10), (46, 5)):
+                box(x, 1, z, x, h, z, DARK)
+                put(x, h+1, z, 'polished_deepslate_stairs', facing='north')
+                put(x, 2, z, AMBER)
+            for z in (38, 41, 43):
+                put(gun+4*d, 7, z, LIGHT)
+            for y in (1, 2, 3, 4, 5, 6):
+                put(gun+5*d, y, 44, AMBER if y % 4 < 2 else DARK)
+        for x in range(gun-4, gun+5):
+            put(x, 7, 44, DARK)
+            put(x, 11, 44, 'chiseled_deepslate')
+            put(x, 12, 44, DARK)
+            put(x, 9, 45, 'polished_andesite_stairs', facing='north', half='top')
+            for z in (45, 46, 47, 48, 49):
+                put(x, 0, z, AMBER if abs(x-gun) == 4 else DECK)
+        for dx, station in ((-3, 'smithing_table'), (-2, 'crafting_table'),
+                            (2, 'cauldron'), (3, 'stonecutter')):
+            put(gun+dx, 1, 42, station)
+        for dx in (-3, 3):
+            put(gun+dx, 13, 32, 'waxed_cut_copper')
+            put(gun+dx, 14, 32, 'grindstone', face='floor', facing='south')
+    for x in (4, 91):
+        for y in range(2, 14):
+            for u in (-1, 0, 1):
+                put(x+u, y, 42, WALL if y in (3, 10) else 'deepslate_tiles')
+            if y in (5, 6, 7, 8):
+                put(x, y, 42, AMBER)
+        box(x-3, 12, 43, x+3, 12, 43, WALL)
+
+
+def control():
+    for y in (8, 9, 14, 15, 20, 21):
+        for x in range(28, 34):
+            put(x, y, 45, DARK if x == 30 else 'cyan_stained_glass')
+        for z in range(39, 43):
+            put(26, y, z, 'cyan_stained_glass')
+    for x in (28, 33):
+        box(x, 1, 46, x, 11, 46, DARK)
+        for y in (2, 8):
+            put(x, y, 46, WHITE)
+    for y in (5, 11, 18, 23):
+        box(28, y, 46, 33, y, 46, DARK)
+        put(30, y, 46, LIGHT)
+    for y in (6, 12, 18):
+        put(30, y, 41, LIGHT if y != 18 else DARK)
+    put(33, 1, 41, 'crafting_table')
+    put(33, 7, 41, 'cartography_table')
+    put(33, 13, 41, 'smithing_table')
+    for x in range(20, 76):
+        for z in range(63, 71):
+            if 44 <= x <= 51:
+                put(x, 0, z, WHITE if x in (44, 51) else DECK)
+            elif z == 68:
+                put(x, 0, z, AMBER if x % 5 else LIGHT)
+        if 42 < x < 53:
+            put(x, 7, 70, AMBER if x % 4 < 2 else DARK)
+            continue
+        put(x, 1, 71, DARK)
+        if x in (20, 42, 53, 75) or x % 6 == 0:
+            put(x, 2, 71, WALL)
+        else:
+            put(x, 2, 71, 'iron_bars', east='true', west='true')
+    for x in (42, 53):
+        for y in (2, 3, 6):
+            put(x, y, 70, AMBER)
+        box(x, 7, 69, x, 7, 71, DARK)
+        put(x, 7, 71, LIGHT)
+
+
+
 def build():
     apron()
     hangar()
     battery(False)
     battery(True)
     tower()
+    service_gallery()
+    revetments()
+    control()
     palette = []
     states = {}
     blocks = []
@@ -311,6 +433,18 @@ def verify(data):
                 for z in range(41, 72):
                     if near <= (z-40.5)*math.tan(math.radians(70)):
                         clear(x, 13, z, x, 16, z)
+        for start, direction in ((32, -1), (64, 1)):
+            for i in range(-1, 13):
+                x = start + direction*i
+                floor = min(i+1, 12)
+                clear(x, floor+1, 32, x, floor+5, 34)
+                if 0 <= i < 12:
+                    assert all(at(x, floor, z) == 'andesite_stairs' for z in (32, 33, 34))
+                    if i % 4 == 1:
+                        assert all(at(x, i+3, z) == LIGHT for z in (31, 35))
+        for (x, y, z), (name, _, _) in cells.items():
+            if name == 'andesite_stairs':
+                clear(x, y+1, z, x, y+4, z)
         routes(at)
         vehicles(at)
         print('rotation', 90*r, 'checked')
@@ -340,7 +474,7 @@ def routes(at):
     for p in [(30, 1, 48), (66, 1, 48), (40, 1, 30), (56, 1, 30),
               (14, 13, 33), (82, 13, 33), (30, 19, 41), (30, 1, 45),
               (14, 13, 41), (82, 13, 41), (4, 15, 40), (91, 15, 40), (30, 24, 41),
-              (12, 1, 20), (25, 1, 20), (76, 1, 19), (14, 1, 41), (82, 1, 41)]:
+              (12, 1, 20), (25, 1, 20), (76, 1, 19), (14, 1, 41), (82, 1, 41), (37, 1, 6), (33, 7, 40), (33, 13, 40)]:
         assert p in seen, (p, at(*p), max(y for _, y, _ in seen))
 
 
@@ -431,4 +565,3 @@ if __name__ == '__main__':
     nbt.write(TARGET, template)
     assert nbt.read(TARGET) == template
     print('COMPLETE', len(cells))
-

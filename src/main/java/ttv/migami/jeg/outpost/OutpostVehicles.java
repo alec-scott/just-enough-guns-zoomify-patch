@@ -26,11 +26,13 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.outpost.OutpostSites.Site;
 import ttv.migami.jeg.vehicle.entity.FlakCannonEntity;
+import ttv.migami.jeg.vehicle.entity.Mk42Entity;
 import ttv.migami.jeg.vehicle.entity.SentryEntity;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
@@ -70,10 +72,12 @@ final class OutpostVehicles {
     static void armLookouts(ServerLevel level, Site site) {
         if (site.assets.containsKey("flak_west") && site.assets.containsKey("flak_east")
                 || !OutpostGuards.canSpawn(level) || !OutpostRepair.operational(level, site)) return;
+        BlockPos west = raisedLookout(level, site, -10) ? site.at(-10, 13, 9) : site.at(-12, 12, 2);
+        BlockPos east = raisedLookout(level, site, 58) ? site.at(58, 13, 9) : site.at(60, 12, 2);
         // A loaded roof can defend itself before the entire garrison has loaded.
         if (level.players().stream().noneMatch(p -> p.isAlive() && !p.isSpectator()
-                && (site.at(-12, 12, 2).closerThan(p.blockPosition(), FLAK_RANGE + 3)
-                || site.at(60, 12, 2).closerThan(p.blockPosition(), FLAK_RANGE + 3)))) return;
+                && (west.closerThan(p.blockPosition(), FLAK_RANGE + 3)
+                || east.closerThan(p.blockPosition(), FLAK_RANGE + 3)))) return;
         deployGuns(level, site, false);
     }
 
@@ -128,12 +132,27 @@ final class OutpostVehicles {
         }
     }
 
+    // Earlier v3 saves share the profile version but lack the iron footing under the raised deck.
+    private static boolean raisedLookout(ServerLevel level, Site site, int x) {
+        BlockPos footing = site.at(x, 11, 9);
+        return site.profile.version() == 3 && level.hasChunkAt(footing)
+                && (level.getBlockState(footing).is(Blocks.IRON_BLOCK)
+                || level.getBlockState(footing.above()).is(Blocks.IRON_BLOCK));
+    }
+
     private static void deployGuns(ServerLevel level, Site site, boolean replacement) {
-        // Flak on the lookout roofs (Y11), beside each lamp: the air above the lamp stays clear for its smoke.
-        // Each faces out over the roof's edge, set a quarter block outward: its box (barrels and breech
-        // included) reaches 1.51 blocks behind it, and from the block's centre it took in the lamp's corner.
-        place(level, site, replacement, "flak_west", ModEntities.FLAK.get(), -12, 12, 2, -FLAK_SET_OUT, 90, null);
-        place(level, site, replacement, "flak_east", ModEntities.FLAK.get(), 60, 12, 2, FLAK_SET_OUT, 270, null);
+        deployLookout(level, site, replacement, "flak_west", -10, -1, 90);
+        deployLookout(level, site, replacement, "flak_east", 58, 1, 270);
+    }
+
+    private static void deployLookout(ServerLevel level, Site site, boolean replacement, String key, int x, int side, float yaw) {
+        if (site.profile.version() == 3 && !level.hasChunkAt(site.at(x, 11, 9))) return;
+        if (raisedLookout(level, site, x)) {
+            place(level, site, replacement, key, ModEntities.FLAK.get(), x, 13, 9, yaw, null);
+        } else {
+            // On the old roof the breech needs an extra quarter block to clear the lamp.
+            place(level, site, replacement, key, ModEntities.FLAK.get(), x + 2 * side, 12, 2, side * FLAK_SET_OUT, yaw, null);
+        }
     }
 
     /** How far the flak looks for a hostile aircraft, blocks from the gun. */
@@ -246,17 +265,28 @@ final class OutpostVehicles {
         double lift = pad.getY() - vehicle.getBoundingBox().minY;
         if (lift > 0) vehicle.setPos(vehicle.position().add(0, lift, 0));
         AABB box = vehicle.getBoundingBox();
-        if (!level.hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
-                BlockPos.containing(box.maxX, box.maxY, box.maxZ))
-                || !level.getWorldBorder().isWithinBounds(box)) return;
+        AABB barrel = null;
+        if (vehicle instanceof Mk42Entity gun && site.profile.batteryLayout().filter(CoastalBatteryLayout::enclosed)
+                .stream().flatMap(layout -> layout.mounts().stream()).anyMatch(mount -> mount.key().equals(key))) {
+            if (!level.isPositionEntityTicking(pad)) return;
+            // The full picking box projects the gunhouse width through the narrow embrasure.
+            Vec3 forward = Vec3.directionFromRotation(0, worldYaw);
+            box = AABB.ofSize(gun.position().add(0, 2.21, 0), 4.98, 4.42, 4.98)
+                    .expandTowards(forward.scale(-0.8D));
+            barrel = new AABB(gun.position().add(0, 2.16, 0), gun.muzzle(1.0F)).inflate(0.36D);
+            gun.installCasemate(pad);
+        }
+        AABB extent = barrel == null ? box : box.minmax(barrel);
+        if (!level.hasChunksAt(BlockPos.containing(extent.minX, extent.minY, extent.minZ),
+                BlockPos.containing(extent.maxX, extent.maxY, extent.maxZ))
+                || !level.getWorldBorder().isWithinBounds(extent)) return;
         if (replacement && !site.lostAssets.get(old) && level.getEntity(old) instanceof VehicleEntity wreck) {
             // A live original always wins. Only clear this slot's own unoccupied wreck on its pad.
             if (!wreck.isWrecked()) return;
             if (!wreck.isVehicle() && !wreck.isPassenger() && !wreck.isSlung()
                     && wreck.getBoundingBox().intersects(box)) wreck.discard();
         }
-        if (!level.noCollision(vehicle, box)
-                || !level.getEntities(vehicle, box, e -> e.isAlive() && !e.isSpectator()).isEmpty()) return;
+        if (occupied(level, vehicle, box) || barrel != null && occupied(level, vehicle, barrel)) return;
         if (key.equals(OutpostDrivers.EAST_TANK.key())) {
             for (var weapon : vehicle.vehicleData().defaults().weapons()) {
                 var stats = VehicleWeaponStats.get(weapon.weaponId());
@@ -270,6 +300,11 @@ final class OutpostVehicles {
         if (level.addFreshEntity(vehicle)) {
             OutpostSites.get(level).deployed(site, key, vehicle.getUUID());
         }
+    }
+
+    private static boolean occupied(ServerLevel level, VehicleEntity vehicle, AABB box) {
+        return !level.noCollision(vehicle, box)
+                || !level.getEntities(vehicle, box, e -> e.isAlive() && !e.isSpectator()).isEmpty();
     }
 
     /** A regional yard's other sentries: they fire under the same orders and leave the approach alarm to the first. */

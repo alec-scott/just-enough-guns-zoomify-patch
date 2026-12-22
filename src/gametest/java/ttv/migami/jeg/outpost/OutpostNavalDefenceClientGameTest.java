@@ -45,14 +45,24 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
     private static final Field OWNER = field(ShellEntity.class, "ownerId");
     private static final Field SCALE = field(ShellEntity.class, "damageScale");
 
-    private enum Kind { BOAT, FOOT, LAV, HELI, EMPTY_BOAT, CREATIVE_BOAT, CREATIVE_FOOT, BEHIND_FOOT }
+    private enum Kind { BOAT, FOOT, LAV, HELI, EMPTY_BOAT, CREATIVE_BOAT, CREATIVE_FOOT, BEHIND_FOOT, STILL_BOAT }
 
-    private record Real(String seed, int cx, int cz, BlockPos origin, boolean coast, String[] keys) {}
+    /** One generated site. Results, lanes and FIRED are keyed by {@link #id()} so two sites on one seed stay independent. */
+    private record Real(String seed, int cx, int cz, BlockPos origin, boolean coast, String[] keys, boolean dry) {
+        String id() { return seed + "@" + cx + "," + cz; }
+    }
+
+    /** The three-casemate coast battery (CoastalBatteryLayout.CASEMATES): each gun has its own narrow arc. */
+    private static final String[] CASEMATES = {"mk42_coast_w", "mk42_coast_c", "mk42_coast_e"};
 
     private static final Real[] REAL = {
-            new Real("481924", 274, -537, new BlockPos(4414, 71, -8561), true, new String[]{"mk42_coast"}),
-            new Real("875137", 131, -372, new BlockPos(2126, 103, -5936), true, new String[]{"mk42_coast"}),
-            new Real("2185847", -73, 646, new BlockPos(-1100, 67, 10384), false, new String[]{"mk42_w", "mk42_e"})
+            // Taiga field yard, casemate battery at (4375,67,-8554) rotation NONE.
+            new Real("481924", 274, -537, new BlockPos(4414, 71, -8561), true, CASEMATES, false),
+            // Savanna yard (variant 7), casemate battery at (2825,68,3800) rotation CLOCKWISE_90, found by scanning withPack starts.
+            new Real("875137", 178, 239, new BlockPos(2831, 87, 3792), true, CASEMATES, false),
+            // Meadow field yard with no usable coast: must generate as a dry inland yard without a battery or Mk42.
+            new Real("875137", 131, -372, new BlockPos(2126, 103, -5936), false, new String[0], true),
+            new Real("2185847", -73, 646, new BlockPos(-1100, 67, 10384), false, new String[]{"mk42_w", "mk42_e"}, false)
     };
 
     private static final Map<String, List<Integer>> LANES = new HashMap<>();
@@ -76,9 +86,11 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         });
         String only = System.getenv("JEG_NAVAL_SEEDS");
         for (Real real : REAL) {
-            if (only != null && !only.contains(real.seed())) continue;
+            if (only != null && !selected(only, real)) continue;
+            if (real.dry()) { dryFallback(context, real); continue; }
             resetLanes();
             TestWorldSave save;
+            Map<String, String> crews = Map.of();
             try (var world = context.worldBuilder().setUseConsistentSettings(false)
                     .adjustSettings(ui -> ui.setSeed(real.seed())).create()) {
                 save = world.getWorldSave();
@@ -88,8 +100,10 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                 server.runCommand("time set noon");
                 server.runCommand("gamerule advance_time false");
                 server.runOnServer(s -> s.overworld().getChunk(real.cx(), real.cz()));
-                Kind first = real.coast() ? Kind.BOAT : Kind.FOOT;
-                if (first == Kind.FOOT) runLand(context, server, real, first, "fresh"); else run(context, server, real, first, "fresh", true);
+                if (real.coast()) {
+                    run(context, server, real, Kind.BOAT, "fresh", true, CASEMATES[1]);
+                    crews = crewPairs(context, server, real);
+                } else runLand(context, server, real, Kind.FOOT, "fresh");
             }
             resetLanes();
             try (var world = save.open()) {
@@ -99,9 +113,20 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                 server.runCommand("time set noon");
                 server.runCommand("gamerule advance_time false");
                 if (real.coast()) {
-                    run(context, server, real, Kind.EMPTY_BOAT, "reload-control", false);
-                    run(context, server, real, Kind.CREATIVE_BOAT, "reload-control", false);
-                    run(context, server, real, Kind.BOAT, "reload", true);
+                    // Identity across the actual reopen, read before any post-reopen trial.
+                    var after = crewPairs(context, server, real);
+                    LOG.info("[naval-defence] {} gun/gunner pairs before reopen {} after {}", real.id(), crews, after);
+                    if (crews.size() != real.keys().length || !crews.equals(after))
+                        FAILURES.add(real.id() + ": gun/gunner identity changed across reopen, before " + crews + " after " + after);
+                    // In-range controls on one lane and spot: two ineligible boats, then the same spot with a Survival rider.
+                    run(context, server, real, Kind.EMPTY_BOAT, "reload-control", false, CASEMATES[1]);
+                    run(context, server, real, Kind.CREATIVE_BOAT, "reload-control", false, CASEMATES[1]);
+                    run(context, server, real, Kind.STILL_BOAT, "reload-control-positive", true, CASEMATES[1]);
+                    // The wall below is placed after the reopen; it does not test an edit persisted through a reload.
+                    run(context, server, real, Kind.BOAT, "reload-wall", true, CASEMATES[1]);
+                    // Each flank casemate on its own approach inside its own arc.
+                    run(context, server, real, Kind.BOAT, "reload", true, CASEMATES[0]);
+                    run(context, server, real, Kind.BOAT, "reload", true, CASEMATES[2]);
                 } else {
                     run(context, server, real, Kind.CREATIVE_FOOT, "reload-control", false);
                     run(context, server, real, Kind.BEHIND_FOOT, "reload-control", false);
@@ -115,8 +140,8 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         }
         if (only == null || only.contains("synthetic")) synthetic(context);
         for (Real real : REAL) {
-            if (only != null && !only.contains(real.seed())) continue;
-            for (String k : real.keys()) if (!FIRED.contains(real.seed() + " " + k)) FAILURES.add(real.seed() + ": mount " + k + " never fired in any trial");
+            if (only != null && !selected(only, real)) continue;
+            for (String k : real.keys()) if (!FIRED.contains(real.id() + " " + k)) FAILURES.add(real.id() + ": mount " + k + " never fired in any trial");
         }
         LOG.info("[naval-defence] SUITE mounts that fired {} hits by category {} per mount {} failures {}", FIRED, HITS, MOUNT_HITS, FAILURES);
         if (!FAILURES.isEmpty()) throw new AssertionError(FAILURES.toString());
@@ -130,6 +155,12 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
 
     private static final Set<String> FIRED = new HashSet<>();
     private static boolean stalledRetry;
+
+    /** JEG_NAVAL_SEEDS: space separated seeds (every site on it) or site ids such as 875137@178,239. */
+    private static boolean selected(String only, Real real) {
+        var tokens = List.of(only.trim().split("\\s+"));
+        return tokens.contains(real.seed()) || tokens.contains(real.id());
+    }
 
     private static void resetLanes() {
         LANES.clear();
@@ -177,7 +208,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                 level.getChunk(real.cx(), real.cz());
                 var site = OutpostSites.get(level).all.get(real.origin());
                 check(site.staffed && site.assets.entrySet().containsAll(guns.entrySet()), "lost staffed guns " + guns);
-                LOG.info("[naval-defence] {} {} pristine reload retained staffed guns {}", real.seed(), kind, guns);
+                LOG.info("[naval-defence] {} {} pristine reload retained staffed guns {}", real.id(), kind, guns);
             });
             runLand(context, server, real, kind, "reload");
         }
@@ -188,9 +219,9 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         for (int attempt = 1; attempt <= 3; attempt++) {
             retriesLeft = attempt < 3;
             stalledRetry = false;
-            run(context, server, real, kind, phase, true);
+            run(context, server, real, kind, phase, true, null);
             if (!stalledRetry) break;
-            LOG.info("[naval-defence] {} {} {} attempt {} invalid or stalled before engagement; trying next lane", real.seed(), kind, phase, attempt);
+            LOG.info("[naval-defence] {} {} {} attempt {} invalid or stalled before engagement; trying next lane", real.id(), kind, phase, attempt);
         }
         retriesLeft = false;
     }
@@ -198,11 +229,77 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
     private static boolean retriesLeft;
 
     private void run(ClientGameTestContext context, TestServerContext server, Real real, Kind kind, String phase, boolean fires) {
+        run(context, server, real, kind, phase, fires, null);
+    }
+
+    /** Mount key to "gun UUID/seated gunner UUID", once every casemate is loaded and crewed (or after 400 ticks). */
+    private Map<String, String> crewPairs(ClientGameTestContext context, TestServerContext server, Real real) {
+        for (BlockPos g : server.computeOnServer(s -> gunPositions(s.overworld(), real))) {
+            server.runCommand("forceload add " + (g.getX() - 16) + " " + (g.getZ() - 16) + " " + (g.getX() + 16) + " " + (g.getZ() + 16));
+        }
+        Map<String, String> pairs = new LinkedHashMap<>();
+        for (int i = 0; i < 80 && pairs.size() < real.keys().length; i++) {
+            context.waitTicks(5);
+            server.runOnServer(s -> {
+                var level = s.overworld();
+                var site = OutpostSites.get(level).all.get(real.origin());
+                if (site == null) return;
+                for (String key : real.keys()) {
+                    UUID id = site.assets.get(key);
+                    if (id != null && level.getEntity(id) instanceof Mk42Entity gun
+                            && gun.getControllingPassenger() instanceof Pillager p && p.isAlive()) pairs.put(key, id + "/" + p.getUUID());
+                }
+            });
+        }
+        server.runCommand("forceload remove all");
+        return pairs;
+    }
+
+    /** Range for the stationary boats: inside the focus gun's clear band, over the surveyed open sea and inside 160. */
+    private static int controlRange(ServerLevel level, BlockPos gun, float face, int angle) {
+        Band b = band(level, gun, face, angle);
+        int last = b.from() + b.both() - BAND_STEP;
+        int range = Math.min(last, Math.max(OPEN_SEA + 6, b.from() + (b.both() - BAND_STEP) / 2));
+        return b.both() > 0 && range >= OPEN_SEA && range <= 150 ? range : -1;
+    }
+
+    /** A yard with no usable coast (some water may be near): the site generates with no battery, battery layout or Mk42 mount. */
+    private void dryFallback(ClientGameTestContext context, Real real) {
+        try (var world = context.worldBuilder().setUseConsistentSettings(false)
+                .adjustSettings(ui -> ui.setSeed(real.seed())).create()) {
+            var server = world.getServer();
+            String result = server.computeOnServer(s -> {
+                var level = s.overworld();
+                level.getChunk(real.cx(), real.cz());
+                var site = OutpostSites.get(level).all.get(real.origin());
+                if (site == null) return "no site at " + real.origin() + " (known " + OutpostSites.get(level).all.keySet() + ")";
+                long mk42 = OutpostDefences.mounts(site).stream().filter(m -> m.kind() == OutpostDefences.Kind.MK42).count();
+                int water = 0, columns = 0;
+                for (int dx = -96; dx <= 96; dx += 8) for (int dz = -96; dz <= 96; dz += 8) {
+                    int x = site.center.getX() + dx, z = site.center.getZ() + dz;
+                    level.getChunk(x >> 4, z >> 4);
+                    int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                    columns++;
+                    if (level.getFluidState(new BlockPos(x, top - 1, z)).is(net.minecraft.tags.FluidTags.WATER)) water++;
+                }
+                LOG.info("[naval-defence] {} DRY FALLBACK site variant={} region={} version={} battery={} layout={} mounts={} mk42={} waterColumns={}/{} (r96)",
+                        real.id(), site.variant, site.profile.region(), site.profile.version(), site.profile.battery(),
+                        site.profile.batteryLayout().map(l -> l.template().toString()).orElse("none"),
+                        OutpostDefences.mounts(site).stream().map(OutpostDefences.Mount::key).toList(), mk42, water, columns);
+                if (site.profile.battery().isPresent() || site.profile.batteryLayout().isPresent() || mk42 != 0)
+                    return "dry inland yard generated a coast battery " + site.profile.battery() + " mk42=" + mk42;
+                return null;
+            });
+            if (result != null) FAILURES.add(real.id() + " dry fallback: " + result);
+        }
+    }
+
+    private void run(ClientGameTestContext context, TestServerContext server, Real real, Kind kind, String phase, boolean fires, String focus) {
         server.runCommand("gamemode creative @a");
         server.runCommand("forceload remove all");
-        Spec spec = server.computeOnServer(s -> plan(s.overworld(), real, kind, phase));
+        Spec spec = server.computeOnServer(s -> plan(s.overworld(), real, kind, phase, focus));
         if (spec == null) {
-            FAILURES.add(real.seed() + " " + kind + " " + phase + ": no site/plan");
+            FAILURES.add(real.id() + " " + kind + " " + phase + (focus == null ? "" : " " + focus) + ": no site/plan");
             return;
         }
         server.runCommand("forceload add " + (spec.start.getX() - 24) + " " + (spec.start.getZ() - 24) + " "
@@ -214,11 +311,11 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         context.waitTicks(20);
         if (!server.computeOnServer(s -> begin(s.overworld(), spec))) {
             if (retriesLeft) stalledRetry = true;
-            else FAILURES.add(real.seed() + " " + kind + " " + phase + ": no clear start");
+            else FAILURES.add(real.id() + " " + kind + " " + phase + ": no clear start");
             return;
         }
         context.waitTicks(40);
-        LOG.info("[naval-defence] {} {} {} client sees ride={} pos={}", real.seed(), kind, phase,
+        LOG.info("[naval-defence] {} {} {} client sees ride={} pos={}", real.id(), kind, phase,
                 context.computeOnClient(mc -> mc.player == null ? null : String.valueOf(mc.player.getVehicle())),
                 context.computeOnClient(mc -> mc.player == null ? null : mc.player.position()));
         boolean walking = kind == Kind.BOAT || kind == Kind.LAV || kind == Kind.FOOT || kind == Kind.CREATIVE_FOOT || kind == Kind.BEHIND_FOOT;
@@ -258,12 +355,179 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         return list;
     }
 
-    private record Spec(Real real, Kind kind, String phase, BlockPos start, Vec3 heading, float yaw, int maxTicks, Set<String> keys) {}
+    private record Spec(Real real, Kind kind, String phase, BlockPos start, Vec3 heading, float yaw, int maxTicks, Set<String> keys, String focus) {
+        String tag() { return real.id() + " " + kind + " " + phase + (focus == null ? "" : " " + focus); }
+    }
 
-    private static Spec plan(ServerLevel level, Real real, Kind kind, String phase) {
+    /** Mount facing as an entity yaw (OutpostDefences.deploy). */
+    private static float facing(OutpostSites.Site site, OutpostDefences.Mount m) {
+        return m.yaw() + m.rotation(site).ordinal() * 90F;
+    }
+
+    private static final int OPEN_SEA = 54; // CoastalTerrain guarantees open sea by local z64; the guns stand at z10.
+
+    private static final double BOAT_CENTRE_Y = 62.8; // an oak boat afloat at sea level 63, as logged in the trials
+    private static final int BAND_STEP = 4;
+
+    /**
+     * Longest run of ranges (blocks from the gun, inside the AI's 14 to 160) at which a boat afloat on this bearing is clear
+     * of blocks over the whole ray. REST is the muzzle at rest, which acquisition sights from; LAID is the muzzle trained and
+     * elevated on the boat, which needs the port's 8 degree pitch. BOTH is what a crew can acquire and then fire on.
+     */
+    private record Band(int rest, int laid, int both, int from, String restBlock, String laidLimits) {}
+
+    private static Band band(ServerLevel level, BlockPos gun, float face, float offset) {
+        Vec3 base = new Vec3(gun.getX() + 0.5, gun.getY(), gun.getZ() + 0.5);
+        Vec3 ahead = Vec3.directionFromRotation(0, face), dir = Vec3.directionFromRotation(0, face + offset);
+        double trunnionOut = 0.5175, barrel = CoastalTerrain.MUZZLE_OUT - trunnionOut; // Mk42Entity.TRUNNION
+        Vec3 rest = base.add(ahead.scale(CoastalTerrain.MUZZLE_OUT)).add(0, CoastalTerrain.MUZZLE_UP, 0);
+        // Load every chunk the rays can cross first, with a block to spare each side.
+        BlockPos far = BlockPos.containing(base.add(dir.scale(CoastalTerrain.GUN_RANGE + 1)));
+        for (int cx = (Math.min(gun.getX(), far.getX()) - 1) >> 4; cx <= (Math.max(gun.getX(), far.getX()) + 1) >> 4; cx++)
+            for (int cz = (Math.min(gun.getZ(), far.getZ()) - 1) >> 4; cz <= (Math.max(gun.getZ(), far.getZ()) + 1) >> 4; cz++)
+                level.getChunk(cx, cz);
+        int[] run = new int[3], longest = new int[3];
+        int from = -1;
+        String block = "-", laidBlock = "-";
+        int pitched = 0, obstructed = 0;
+        for (int range = (int) CoastalTerrain.GUN_MIN_RANGE + 2; range <= CoastalTerrain.GUN_RANGE; range += BAND_STEP) {
+            Vec3 boat = new Vec3(base.x + dir.x * range, BOAT_CENTRE_Y, base.z + dir.z * range);
+            BlockPos cell = BlockPos.containing(boat.x, 62, boat.z);
+            check(level.hasChunksAt(BlockPos.containing(rest), cell), "unloaded sight ray " + gun + " -> " + cell);
+            boolean afloat = level.getFluidState(cell).is(net.minecraft.tags.FluidTags.WATER) && level.isEmptyBlock(cell.above());
+            double lay = CoastalTerrain.elevation(range - CoastalTerrain.MUZZLE_OUT, boat.y - rest.y);
+            Vec3 laid = base.add(dir.scale(trunnionOut + barrel * Math.cos(Math.toRadians(lay))))
+                    .add(0, CoastalTerrain.MUZZLE_UP + barrel * Math.sin(Math.toRadians(lay)), 0);
+            BlockPos hit = blockBetween(level, rest, boat);
+            if (hit != null && block.equals("-")) block = level.getBlockState(hit).getBlock() + "@" + hit.toShortString() + "/r" + range;
+            boolean restClear = afloat && hit == null;
+            boolean pitch = Math.abs(lay) <= CoastalTerrain.PORT_PITCH;
+            BlockPos laidHit = pitch ? blockBetween(level, laid, boat) : null;
+            if (!pitch) pitched++;
+            if (laidHit != null && obstructed++ == 0) laidBlock = level.getBlockState(laidHit).getBlock() + "@" + laidHit.toShortString() + "/r" + range;
+            boolean laidClear = afloat && pitch && laidHit == null;
+            boolean[] ok = {restClear, laidClear, restClear && laidClear};
+            for (int i = 0; i < 3; i++) {
+                run[i] = ok[i] ? run[i] + BAND_STEP : 0;
+                if (run[i] > longest[i]) {
+                    longest[i] = run[i];
+                    if (i == 2) from = range - run[i] + BAND_STEP;
+                }
+            }
+        }
+        return new Band(longest[0], longest[1], longest[2], from, block,
+                "pastPitch=" + pitched + " blocked=" + obstructed + " firstLaidBlock=" + laidBlock);
+    }
+
+    private static BlockPos blockBetween(ServerLevel level, Vec3 from, Vec3 to) {
+        var hit = level.clip(new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? null : hit.getBlockPos();
+    }
+
+    /**
+     * Diagnostic only: blocks on the first {@link #OPEN_SEA} blocks of the nominal bore trained on this bearing, for boats at
+     * four ranges. The ray is cut there and the real gun may still be at rest, so this does not prove a gun can or cannot fire.
+     */
+    static String obstruction(ServerLevel level, BlockPos gun, Vec3 dir) {
+        Vec3 muzzle = new Vec3(gun.getX() + 0.5, gun.getY(), gun.getZ() + 0.5)
+                .add(dir.scale(CoastalTerrain.MUZZLE_OUT)).add(0, CoastalTerrain.MUZZLE_UP, 0);
+        StringBuilder blocked = new StringBuilder();
+        for (int range : new int[]{150, 120, 90, 60}) {
+            Vec3 boat = new Vec3(gun.getX() + 0.5 + dir.x * range, 63 + CoastalTerrain.BOAT_Y, gun.getZ() + 0.5 + dir.z * range);
+            // Only the near shore can carry blocks; the rest is the surveyed open sea.
+            Vec3 end = muzzle.add(boat.subtract(muzzle).scale((OPEN_SEA - CoastalTerrain.MUZZLE_OUT) / (range - CoastalTerrain.MUZZLE_OUT)));
+            var hit = level.clip(new net.minecraft.world.level.ClipContext(muzzle, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+            if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS)
+                blocked.append(blocked.isEmpty() ? "" : ";").append('r').append(range).append('=').append(level.getBlockState(hit.getBlockPos()).getBlock())
+                        .append('@').append(hit.getBlockPos().toShortString());
+        }
+        return blocked.isEmpty() ? null : blocked.toString();
+    }
+
+    /**
+     * Casemate approach: a radial sea lane toward one named gun, at a bearing inside that gun's own half arc, surveyed for
+     * open deep water (no land or shoal) from {@link #OPEN_SEA} out to the start, and for sight from the gun's own muzzle.
+     * When water is open but no bearing is in sight the trial still runs, so an obstructed port fails as "never fired".
+     */
+    private static Spec planCasemate(ServerLevel level, Real real, OutpostSites.Site site, Kind kind, String phase, String focus) {
+        var mount = OutpostDefences.mounts(site).stream().filter(m -> m.key().equals(focus)).findFirst().orElse(null);
+        if (mount == null) {
+            LOG.info("[naval-defence] {} no mount {} in layout {} battery {}", real.id(), focus,
+                    OutpostDefences.mounts(site).stream().map(OutpostDefences.Mount::key).toList(), site.profile.battery());
+            return null;
+        }
+        BlockPos gun = mount.pos(site);
+        float face = facing(site, mount);
+        final int d = 185;
+        String cacheKey = real.id() + " " + focus;
+        List<Integer> cached = LANES.get(cacheKey);
+        int angle;
+        if (cached != null) {
+            angle = cached.getFirst();
+        } else {
+            StringBuilder lanes = new StringBuilder();
+            Integer found = null, wet = null;
+            int limit = (int) Math.floor(mount.arc()) - 2;
+            int best = 0;
+            StringBuilder bands = new StringBuilder();
+            for (int a = -(int) mount.arc(); a <= (int) mount.arc(); a++) {
+                Band b = band(level, gun, face, a);
+                bands.append(a).append("deg[rest=").append(b.rest()).append(" laid=").append(b.laid()).append(" both=").append(b.both())
+                        .append(" from=").append(b.from()).append(" firstRestBlock=").append(b.restBlock()).append(' ').append(b.laidLimits()).append("] ");
+            }
+            LOG.info("[naval-defence] {} {} USABLE BANDS (whole-degree samples, not continuous arc; longest contiguous blocks of range in 4-block steps, boat height, full rays, chunks loaded) {}", real.id(), focus, bands);
+            for (int a : new int[]{0, 2, -2, 4, -4, 6, -6, 7, -7}) {
+                boolean eligible = Math.abs(a) <= limit; // the edge bearings are measured, not sailed
+                Vec3 dir = Vec3.directionFromRotation(0, face + a);
+                int blocked = 0, first = -1;
+                for (int dd = OPEN_SEA; dd <= d; dd += 3) {
+                    int bx = (int) Math.floor(gun.getX() + 0.5 + dir.x * dd), bz = (int) Math.floor(gun.getZ() + 0.5 + dir.z * dd);
+                    level.getChunk(bx >> 4, bz >> 4);
+                    int topY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    int floor = level.getHeight(Heightmap.Types.OCEAN_FLOOR, bx, bz);
+                    boolean water = level.getFluidState(new BlockPos(bx, topY - 1, bz)).is(net.minecraft.tags.FluidTags.WATER);
+                    if (!(water && topY == 63 && topY - floor >= 3)) { if (blocked++ == 0) first = dd; }
+                }
+                lanes.append(a).append("deg:").append(blocked).append(blocked > 0 ? "@d" + first : "").append(' ');
+                String sight = obstruction(level, gun, dir);
+                lanes.append("nominalBoreFirst54=").append(sight == null ? "clear " : sight + " ");
+                if (eligible && blocked == 0 && wet == null) wet = a;
+                // First bearing with the band the shore fit promises (MIN_ENGAGE), else the longest there is.
+                int usable = eligible && blocked == 0 ? band(level, gun, face, a).both() : 0;
+                if (usable > best && best < CoastalTerrain.MIN_ENGAGE) { best = usable; found = a; }
+            }
+            LOG.info("[naval-defence] {} {} casemate lane survey gun={} facing={} halfArc={} (bearingOffset:blockedSamples) {} -> {}",
+                    real.id(), focus, gun, face, mount.arc(), lanes, found);
+            if (wet == null) return null;
+            if (found == null) LOG.info("[naval-defence] {} {} NO USABLE BAND on any surveyed bearing; running the open-water lane {} anyway", real.id(), focus, wet);
+            angle = found == null ? wet : found;
+            LANES.put(cacheKey, List.of(angle));
+        }
+        // The west gun's original failed shot was on its centreline; a corrected build must pass there, not on a side lane.
+        if (real.id().equals("481924@274,-537") && focus.equals("mk42_coast_w") && angle != 0)
+            FAILURES.add(real.id() + " " + focus + ": centreline no longer chosen, bearing " + angle);
+        Vec3 dir = Vec3.directionFromRotation(0, face + angle);
+        boolean still = kind == Kind.EMPTY_BOAT || kind == Kind.CREATIVE_BOAT || kind == Kind.STILL_BOAT;
+        int range = still ? controlRange(level, gun, face, angle) : d;
+        if (range < 0) return null;
+        BlockPos start = new BlockPos((int) Math.floor(gun.getX() + 0.5 + dir.x * range), 63, (int) Math.floor(gun.getZ() + 0.5 + dir.z * range));
+        Vec3 heading = new Vec3(-dir.x, 0, -dir.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
+        LOG.info("[naval-defence] {} {} {} {} lane bearing offset {} start {} heading yaw {}", real.id(), kind, phase, focus, angle, start, yaw);
+        int max = kind == Kind.BOAT ? 2600 : kind == Kind.STILL_BOAT ? 600 : 400;
+        return new Spec(real, kind, phase, start, heading, yaw, max, new HashSet<>(List.of(real.keys())), focus);
+    }
+
+    private static Spec plan(ServerLevel level, Real real, Kind kind, String phase, String focus) {
         level.getChunk(real.cx(), real.cz());
         var site = OutpostSites.get(level).all.get(real.origin());
-        if (site == null) return null;
+        if (site == null) {
+            LOG.info("[naval-defence] {} no site at {}; known sites {}", real.id(), real.origin(), OutpostSites.get(level).all.keySet());
+            return null;
+        }
+        if (focus != null) return planCasemate(level, real, site, kind, phase, focus);
         double mx = 0, mz = 0;
         OutpostDefences.Mount ref = null;
         int n = 0;
@@ -284,12 +548,12 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         Vec3 heading = new Vec3(-axis.getX() * (behind ? -1 : 1), 0, -axis.getZ() * (behind ? -1 : 1));
         float yaw = (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
         int lateral = 0;
-        List<Integer> cached = LANES.get(real.seed());
+        List<Integer> cached = LANES.get(real.id());
         if (cached != null && kind != Kind.BEHIND_FOOT) {
             int idx = 0;
-            if (!real.coast()) idx = (LANE_USE.merge(real.seed(), 1, Integer::sum) - 1) % cached.size();
+            if (!real.coast()) idx = (LANE_USE.merge(real.id(), 1, Integer::sum) - 1) % cached.size();
             lateral = cached.get(idx);
-            LOG.info("[naval-defence] {} {} lane index {} of {} -> lateral {}", real.seed(), kind, idx, cached, lateral);
+            LOG.info("[naval-defence] {} {} lane index {} of {} -> lateral {}", real.id(), kind, idx, cached, lateral);
             sx += -axis.getZ() * lateral;
             sz += axis.getX() * lateral;
         } else if (kind != Kind.BEHIND_FOOT && kind != Kind.HELI && kind != Kind.CREATIVE_FOOT) {
@@ -333,16 +597,16 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                     if (seen || real.coast()) { valid.add(o); if (!found) { lateral = o; found = true; } }
                 }
             }
-            LOG.info("[naval-defence] {} lane survey (lateral:blockedSamples) {} -> lateral {} found={}", real.seed(), lanes, lateral, found);
+            LOG.info("[naval-defence] {} lane survey (lateral:blockedSamples) {} -> lateral {} found={}", real.id(), lanes, lateral, found);
             if (!found) return null;
             // Prefer well separated lanes for the land trials (each one crossed once).
             List<Integer> spaced = new ArrayList<>();
             for (int o : valid) if (spaced.stream().allMatch(q -> Math.abs(q - o) >= 8) || real.coast()) spaced.add(o);
-            LOG.info("[naval-defence] {} valid lanes {} spaced {}", real.seed(), valid, spaced);
+            LOG.info("[naval-defence] {} valid lanes {} spaced {}", real.id(), valid, spaced);
             lateral = spaced.getFirst();
             sx += 0;
-            LANES.put(real.seed(), spaced);
-            LANE_USE.put(real.seed(), 1);
+            LANES.put(real.id(), spaced);
+            LANE_USE.put(real.id(), 1);
             sx += px * lateral;
             sz += pz * lateral;
         }
@@ -352,7 +616,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
             default -> 400;
         };
         Set<String> keys = new HashSet<>(List.of(real.keys()));
-        return new Spec(real, kind, phase, start, heading, yaw, max, keys);
+        return new Spec(real, kind, phase, start, heading, yaw, max, keys, null);
     }
 
     private static boolean begin(ServerLevel level, Spec spec) {
@@ -364,7 +628,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         int x = spec.start.getX(), z = spec.start.getZ();
         level.getChunk(x >> 4, z >> 4);
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-        double y = spec.kind == Kind.BOAT || spec.kind == Kind.EMPTY_BOAT || spec.kind == Kind.CREATIVE_BOAT ? 63.0 : top;
+        double y = spec.kind == Kind.BOAT || spec.kind == Kind.EMPTY_BOAT || spec.kind == Kind.CREATIVE_BOAT || spec.kind == Kind.STILL_BOAT ? 63.0 : top;
         ttv.migami.jeg.gametest.ShellHitProbe.HITS.clear();
         ttv.migami.jeg.gametest.ShellHitProbe.active = true;
         active = new Trial(level, player, spec, site);
@@ -372,7 +636,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         player.getFoodData().setFoodLevel(20);
         Entity ride = null;
         switch (spec.kind) {
-            case BOAT, EMPTY_BOAT, CREATIVE_BOAT -> {
+            case BOAT, EMPTY_BOAT, CREATIVE_BOAT, STILL_BOAT -> {
                 ride = EntityType.OAK_BOAT.create(level, EntitySpawnReason.COMMAND);
                 ride.snapTo(x + 0.5, y, z + 0.5, spec.yaw, 0);
             }
@@ -392,7 +656,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         }
         active.ride = ride;
         if (ride != null) level.addFreshEntity(ride);
-        boolean survival = spec.kind == Kind.BOAT || spec.kind == Kind.LAV || spec.kind == Kind.HELI || spec.kind == Kind.FOOT || spec.kind == Kind.BEHIND_FOOT;
+        boolean survival = spec.kind == Kind.STILL_BOAT || spec.kind == Kind.BOAT || spec.kind == Kind.LAV || spec.kind == Kind.HELI || spec.kind == Kind.FOOT || spec.kind == Kind.BEHIND_FOOT;
         if (spec.kind == Kind.EMPTY_BOAT) {
             player.teleportTo(spec.start.getX() + 0.5, 90, spec.start.getZ() + 0.5);
         } else if (ride != null) {
@@ -411,7 +675,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                     body.maxX, body.maxY, body.maxZ);
             boolean clear = level.noBlockCollision(root, box) && level.noBlockCollision(player, head);
             LOG.info("[naval-defence] {} {} {} pre-exposure {} box={} head={} clear={}",
-                    spec.real.seed(), spec.kind, spec.phase, spec.start, box, head, clear);
+                    spec.real.id(), spec.kind, spec.phase + (spec.focus == null ? "" : " " + spec.focus), spec.start, box, head, clear);
             if (!clear) {
                 active = null;
                 ttv.migami.jeg.gametest.ShellHitProbe.active = false;
@@ -463,6 +727,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         double range;
         boolean owned, nearGun, inArc, outward;
         boolean gone;
+        float arcOff;
         double closest = 1e9;
         float riderHp, applied;
         boolean hull, redirected;
@@ -496,6 +761,8 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         double firstShotTravel = -1;
         int preAssets;
         final Set<BlockPos> wall = new HashSet<>();
+        int eligibleSamples, ineligibleSamples;
+        String ineligible = "";
         int blockedTicks, openedAt = -1;
         String pre = "";
 
@@ -508,8 +775,9 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         }
 
         void pre(OutpostSites.Site site) {
-            if (spec.kind == Kind.BOAT && spec.phase.equals("reload")) {
-                BlockPos gun = gunPositions(level, spec.real).getFirst();
+            if (spec.kind == Kind.BOAT && spec.phase.equals("reload-wall")) {
+                var focusMount = OutpostDefences.mounts(site).stream().filter(m -> m.key().equals(spec.focus)).findFirst().orElseThrow();
+                BlockPos gun = focusMount.pos(site);
                 for (int i = -30; i <= 30; i++) for (int y = 63; y <= gun.getY() + 12; y++) {
                     BlockPos p = new BlockPos(gun.getX() - (int) (52 * spec.heading.x + i * spec.heading.z),
                             y, gun.getZ() - (int) (52 * spec.heading.z - i * spec.heading.x));
@@ -532,7 +800,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
             pre = sb + "centerDist=" + String.format("%.1f", Math.sqrt(site.center.distToCenterSqr(at)))
                     + " loadedChunks=" + level.getChunkSource().getLoadedChunksCount() + " staffed=" + preStaffed
                     + " assets=" + preAssets + " player=" + player.blockPosition() + " ride=" + ride;
-            LOG.info("[naval-defence] {} {} {} START {}", spec.real.seed(), spec.kind, spec.phase, pre);
+            LOG.info("[naval-defence] {} {} {} START {}", spec.real.id(), spec.kind, spec.phase + (spec.focus == null ? "" : " " + spec.focus), pre);
         }
 
         Entity targetRoot() {
@@ -545,7 +813,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                 StringBuilder d = new StringBuilder();
                 for (var mount : OutpostDefences.mounts(site)) if (mount.kind() == OutpostDefences.Kind.MK42)
                     d.append(mount.key()).append('=').append(String.format("%.1f", Math.sqrt(mount.pos(site).distToCenterSqr(targetRoot().position())))).append(' ');
-                LOG.info("[naval-defence] {} {} {} t{} pos={} ride={} gunDist {}centerDist={} staffed={} assets={} chunks={} hp={}", spec.real.seed(), spec.kind,
+                LOG.info("[naval-defence] {} {} {} t{} pos={} ride={} gunDist {}centerDist={} staffed={} assets={} chunks={} hp={}", spec.real.id(), spec.kind,
                         spec.phase, age, targetRoot().position(), ride == null ? null : ride.getType(), d,
                         String.format("%.1f", Math.sqrt(site.center.distToCenterSqr(targetRoot().position()))), site.staffed,
                         site.assets.size(), level.getChunkSource().getLoadedChunksCount(), player.getHealth());
@@ -560,7 +828,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                     var hit = level.clip(new net.minecraft.world.level.ClipContext(eye, at, net.minecraft.world.level.ClipContext.Block.COLLIDER,
                             net.minecraft.world.level.ClipContext.Fluid.NONE, g.gun));
                     LOG.info("[naval-defence] DIAG {} {} t{} no target: hostile={} dist={} arc={} loadedBetween={} elevNaN={} clip={} at {} feetBlock={} below={} yard={}",
-                            spec.real.seed(), e.getKey(), age, OutpostVehicles.hostile(g.gun, player), String.format("%.1f", g.gun.distanceTo(root)),
+                            spec.real.id(), e.getKey(), age, OutpostVehicles.hostile(g.gun, player), String.format("%.1f", g.gun.distanceTo(root)),
                             OutpostDefences.arc(g.gun, mount, at), OutpostVehicles.loadedBetween(level, g.gun.blockPosition(), root.blockPosition()),
                             Double.isNaN(Mk42Entity.elevationFor(Mk42Entity.BALLISTICS, Math.hypot(at.x - eye.x, at.z - eye.z), at.y - eye.y)),
                             hit.getType() + " loc=" + hit.getLocation() + " state=" + level.getBlockState(hit.getBlockPos()) + " player=" + player.position(), hit.getBlockPos(), level.getBlockState(player.blockPosition()).getBlock(),
@@ -601,8 +869,28 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                     }
                 }
             }
+            // Silence only means something while the boat stays a geometrically valid target for the focus gun.
+            boolean control = spec.kind == Kind.EMPTY_BOAT || spec.kind == Kind.CREATIVE_BOAT;
+            if (control && spec.focus != null && age >= 40 && age % 10 == 0 && ride != null) {
+                Gun g = guns.get(spec.focus);
+                var mount = OutpostDefences.mounts(site).stream().filter(m -> m.key().equals(spec.focus)).findFirst().orElseThrow();
+                String why = "gun or crew missing";
+                if (g.gun != null && g.crew != null && g.crew.isAlive()) {
+                    Vec3 at = ride.getBoundingBox().getCenter();
+                    double dist = g.gun.distanceTo(ride);
+                    var hit = level.clip(new net.minecraft.world.level.ClipContext(g.gun.muzzle(1F), at,
+                            net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, g.gun));
+                    boolean wet = !level.getFluidState(BlockPos.containing(ride.getX(), 62, ride.getZ())).isEmpty();
+                    boolean ok = dist > 14 && dist < OutpostDefences.MK42_RANGE && OutpostDefences.arc(g.gun, mount, at)
+                            && OutpostVehicles.loadedBetween(level, g.gun.blockPosition(), ride.blockPosition())
+                            && hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS && wet && !ride.isRemoved();
+                    why = ok ? null : "dist=" + dist + " arc=" + OutpostDefences.arc(g.gun, mount, at) + " clip=" + hit.getType() + " water=" + wet;
+                }
+                if (why == null) eligibleSamples++;
+                else if (ineligibleSamples++ == 0) ineligible = "t" + age + " " + why;
+            }
             if (!wall.isEmpty()) {
-                Gun g = guns.get("mk42_coast");
+                Gun g = guns.get(spec.focus);
                 if (g.crew != null && g.gun.distanceTo(targetRoot()) <= 155 && level.isPositionEntityTicking(g.gun.blockPosition())
                         && OutpostVehicles.loadedBetween(level, g.gun.blockPosition(), targetRoot().blockPosition())) {
                     var hit = level.clip(new net.minecraft.world.level.ClipContext(g.gun.muzzle(1F), targetRoot().getBoundingBox().getCenter(),
@@ -612,7 +900,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                         for (BlockPos p : wall) level.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
                         wall.clear();
                         LOG.info("[naval-defence] {} generated coastal wall removed t{} after {} blocked ticks range={} firstOrder={}",
-                                spec.real.seed(), age, blockedTicks, g.gun.distanceTo(targetRoot()), g.firstTarget);
+                                spec.real.id(), age, blockedTicks, g.gun.distanceTo(targetRoot()), g.firstTarget);
                     }
                 }
             }
@@ -643,12 +931,16 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                     r.outward = v.x * facing.x + v.z * facing.z > 0;
                     r.range = gun.gun.distanceTo(targetRoot());
                     float bearing = (float) -Math.toDegrees(Math.atan2(v.x, v.z));
-                    r.inArc = Math.abs(net.minecraft.util.Mth.wrapDegrees(gun.gun.getYRot() - bearing)) <= 75;
+                    // Against the mount's fixed facing and its own half arc (+2 deg ballistic slack), not the turned gun.
+                    String mk = key;
+                    var mount = OutpostDefences.mounts(site).stream().filter(m -> m.key().equals(mk)).findFirst().orElseThrow();
+                    r.arcOff = net.minecraft.util.Mth.wrapDegrees(facing(site, mount) - bearing);
+                    r.inArc = Math.abs(r.arcOff) <= mount.arc() + 2;
                     shells.put(sh.getUUID(), r);
                     gun.shells++;
                     if (firstShot < 0) { firstShot = age; firstShotTravel = targetRoot().position().distanceTo(startPos); }
                     events.add("t" + age + " " + key + " SHELL " + sh.getUUID() + " " + r.warhead + " scale=" + r.scale
-                            + " owned=" + r.owned + " nearGun=" + r.nearGun + " inArc=" + r.inArc + " outward=" + r.outward
+                            + " owned=" + r.owned + " nearGun=" + r.nearGun + " inArc=" + r.inArc + " arcOff=" + String.format("%.1f", r.arcOff) + " outward=" + r.outward
                             + " range=" + String.format("%.1f", r.range));
                 }
                 r.last = sh.position();
@@ -764,12 +1056,16 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         }
 
         boolean done() {
+            if (spec.kind == Kind.STILL_BOAT) {
+                if (hitTick >= 0 && age - hitTick >= 10 && guns.get(spec.focus).shells > 0) { stopReason = "hit"; return true; }
+                if (playerDied) return true;
+            }
             if ((spec.kind == Kind.LAV || spec.kind == Kind.FOOT) && shells.isEmpty() && player.getHealth() <= 12F && player.isAlive()) {
                 stopReason = "STALLED: rider losing health to terrain with no shell fired (hp=" + player.getHealth() + ") at " + targetRoot().position();
                 return true;
             }
             if (spec.kind == Kind.BOAT || spec.kind == Kind.FOOT || spec.kind == Kind.LAV || spec.kind == Kind.HELI) {
-                boolean allFired = guns.values().stream().allMatch(g -> g.shells > 0);
+                boolean allFired = spec.focus != null ? guns.get(spec.focus).shells > 0 : guns.values().stream().allMatch(g -> g.shells > 0);
                 if (hitTick >= 0 && age - hitTick >= 30 && (allFired || age - hitTick >= 400)) { stopReason = "hit" + (allFired ? "" : " (not every mount fired)"); return true; }
                 if (hitTick >= 0 && player.getHealth() <= 8F && age - hitTick >= 10) { stopReason = "rider low health, stopped"; return true; }
                 if (playerDied) return true;
@@ -796,11 +1092,11 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         }
 
         void report() {
-            for (String e : events) LOG.info("[naval-defence] {} {} {} {}", spec.real.seed(), spec.kind, spec.phase, e);
+            for (String e : events) LOG.info("[naval-defence] {} {} {} {}", spec.real.id(), spec.kind, spec.phase + (spec.focus == null ? "" : " " + spec.focus), e);
             for (var g : guns.entrySet()) {
                 Gun v = g.getValue();
                 LOG.info("[naval-defence] {} {} {} MOUNT {} gun={} gunner={} seatedAt={} targetAt={} shells={} riderHitEvents={} hullHitShells={} blockedHull={} range {}..{} stop={}",
-                        spec.real.seed(), spec.kind, spec.phase, g.getKey(), v.gun == null ? null : v.gun.getUUID(),
+                        spec.real.id(), spec.kind, spec.phase + (spec.focus == null ? "" : " " + spec.focus), g.getKey(), v.gun == null ? null : v.gun.getUUID(),
                         v.crew == null ? null : v.crew.getUUID(), v.firstSeated, v.firstTarget, v.shells, v.hitShells, v.hullShells, v.blockedHull,
                         String.format("%.1f", v.minRange), String.format("%.1f", v.maxRange), stopReason);
             }
@@ -812,25 +1108,32 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
                 else miss++;
             }
             LOG.info("[naval-defence] {} {} {} SHELLS total={} rider={} hullOnly={} missOrUncredited={} unresolved={} minClosest={}",
-                    spec.real.seed(), spec.kind, spec.phase, shells.size(), rider, hull, miss, open,
+                    spec.real.id(), spec.kind, spec.phase + (spec.focus == null ? "" : " " + spec.focus), shells.size(), rider, hull, miss, open,
                     String.format("%.2f", shells.values().stream().mapToDouble(r -> r.closest).min().orElse(-1)));
             LOG.info("[naval-defence] {} {} {} SUMMARY ticks={} staffedAt={} firstShotAt={} preStaffed={} preAssets={} riderHpLossTotal={} appliedHp={} firstShotTravel={} "
                             + "perShellLoss={} rideHullLoss={} ambiguousHull={} unattributedPlayerDmg={} hitTick={} rideLost={} playerDied={} loadedChunksNow={} scales={}",
-                    spec.real.seed(), spec.kind, spec.phase, age, firstStaffed, firstShot, preStaffed, preAssets, riderLoss, applied, String.format("%.1f", firstShotTravel), loss,
+                    spec.real.id(), spec.kind, spec.phase + (spec.focus == null ? "" : " " + spec.focus), age, firstStaffed, firstShot, preStaffed, preAssets, riderLoss, applied, String.format("%.1f", firstShotTravel), loss,
                     rideLoss, ambiguousHull, unattributed, hitTick, rideLost, playerDied, level.getChunkSource().getLoadedChunksCount(),
                     shells.values().stream().map(r -> r.scale).distinct().toList());
         }
 
         void verify(boolean fires) {
-            String tag = spec.real.seed() + " " + spec.kind + " " + spec.phase;
+            String tag = spec.tag();
             int total = shells.size();
-            if (spec.kind == Kind.BOAT && spec.phase.equals("reload")) {
-                int ordered = guns.get("mk42_coast").firstTarget;
+            if (spec.kind == Kind.BOAT && spec.phase.equals("reload-wall")) {
+                int ordered = guns.get(spec.focus).firstTarget;
                 if (openedAt < 0 || ordered <= openedAt || firstShot <= openedAt)
                     FAILURES.add(tag + ": wall opened t" + openedAt + " first order t" + ordered + " shot t" + firstShot);
             }
             if (!fires) {
+                if (spec.kind == Kind.EMPTY_BOAT || spec.kind == Kind.CREATIVE_BOAT) {
+                    LOG.info("[naval-defence] {} control eligibility samples={} ineligible={} {}", tag, eligibleSamples, ineligibleSamples, ineligible);
+                    if (eligibleSamples < 30 || ineligibleSamples != 0)
+                        FAILURES.add(tag + ": control boat was not a valid target throughout (" + eligibleSamples + "/" + ineligibleSamples + " " + ineligible + ")");
+                    for (var g : guns.entrySet()) if (g.getValue().firstTarget >= 0) FAILURES.add(tag + ": control acquired by " + g.getKey());
+                }
                 for (var g : guns.entrySet()) if (g.getValue().firstSeated < 0) FAILURES.add(tag + ": control without a live seated gunner at " + g.getKey());
+                for (var g : guns.entrySet()) if (g.getValue().shells != 0) FAILURES.add(tag + ": control fired from " + g.getKey() + " x" + g.getValue().shells);
                 if (total != 0) FAILURES.add(tag + ": control fired " + total + " shells");
                 return;
             }
@@ -842,16 +1145,20 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
             }
             if (spec.phase.equals("fresh") && (preStaffed || preAssets != 0)) FAILURES.add(tag + ": pre-staffed fixture");
             if (spec.phase.equals("fresh") && firstStaffed < 0) FAILURES.add(tag + ": never staffed by approach");
+            if (spec.phase.equals("fresh")) for (var g : guns.entrySet())
+                if (g.getValue().firstSeated < 0) FAILURES.add(tag + ": mount " + g.getKey() + " never got a seated gunner on the fresh approach");
+            if (spec.focus != null && guns.get(spec.focus).shells == 0)
+                FAILURES.add(tag + ": approached mount " + spec.focus + " never fired (" + stopReason + ")");
             if (total == 0) FAILURES.add(tag + ": no shells fired (" + stopReason + ")");
             for (Rec r : shells.values()) {
                 if (!r.owned || !r.nearGun || !r.inArc || !r.outward || r.scale != 0.5F)
                     FAILURES.add(tag + ": shell trace failed " + r.key + " owned=" + r.owned + " nearGun=" + r.nearGun
-                            + " arc=" + r.inArc + " scale=" + r.scale);
+                            + " arc=" + r.inArc + " arcOff=" + r.arcOff + " scale=" + r.scale);
             }
             for (var g : guns.entrySet()) {
-                if (g.getValue().shells > 0) FIRED.add(spec.real.seed() + " " + g.getKey());
-                if (g.getValue().shells == 0 && spec.kind != Kind.HELI && spec.phase.equals("fresh")) FAILURES.add(tag + ": mount " + g.getKey() + " never fired");
-                if (g.getValue().hitShells + g.getValue().hullShells > 0) MOUNT_HITS.merge(spec.real.seed() + " " + g.getKey() + " " + spec.kind, 1, Integer::sum);
+                if (g.getValue().shells > 0) FIRED.add(spec.real.id() + " " + g.getKey());
+                if (g.getValue().shells == 0 && spec.focus == null && spec.kind != Kind.HELI && spec.phase.equals("fresh")) FAILURES.add(tag + ": mount " + g.getKey() + " never fired");
+                if (g.getValue().hitShells + g.getValue().hullShells > 0) MOUNT_HITS.merge(spec.real.id() + " " + g.getKey() + " " + spec.kind, 1, Integer::sum);
             }
             if (hitTick >= 0) HITS.merge(spec.kind.name(), 1, Integer::sum);
             if ((spec.kind == Kind.BOAT || spec.kind == Kind.FOOT || spec.kind == Kind.LAV || spec.kind == Kind.HELI) && firstShot >= 0 && firstShotTravel < 15)
@@ -1018,7 +1325,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
         BlockPos origin = new BlockPos(0, -61, 0);
         synPlace(level, "yard_depot", origin);
         synPlace(level, "coast_battery", SYN_BATTERY);
-        var profile = new OutpostProfile(1, 1, OutpostRegion.PLAINS, 2, true,
+        var profile = new OutpostProfile(2, 1, OutpostRegion.PLAINS, 2, true,
                 java.util.Optional.of(new OutpostProfile.Battery(SYN_BATTERY, net.minecraft.world.level.block.Rotation.NONE)));
         synSite = OutpostSites.get(level).register(level, origin, net.minecraft.world.level.block.Rotation.NONE, 2, true, profile);
         synSite.staffed = true;
@@ -1026,7 +1333,7 @@ public final class OutpostNavalDefenceClientGameTest implements FabricClientGame
     }
 
     private static void synPlace(ServerLevel level, String name, BlockPos origin) {
-        var id = ttv.migami.jeg.Reference.id("outpost/regional/" + name);
+        var id = ttv.migami.jeg.Reference.id("outpost/v2/regional/" + name);
         var template = level.getStructureManager().get(id).orElseThrow();
         check(template.placeInWorld(level, origin, origin,
                 new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().setIgnoreEntities(true),

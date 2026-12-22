@@ -41,6 +41,7 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 public final class Outposts {
     static final int SCAN_INTERVAL = 10;
     private static final Identifier PACK = Reference.id("outposts");
+    static final int COAST_BATTERY = -1;
     static final int AIRFIELD = 4;
     static final int POLAR = 5;
     static final int KASBAH = 6;
@@ -53,7 +54,15 @@ public final class Outposts {
             .map(name -> Reference.id("outpost/yard_" + (name.equals("legacy") ? "v1" : name))).toList();
 
     static Identifier regional(int variant) {
-        return Reference.id("outpost/" + (variant == CLIFF ? "cliff/" : "regional/") + "yard_" + variantName(variant));
+        return regional(variant, OutpostProfile.CURRENT);
+    }
+
+    static Identifier regional(int variant, int version) {
+        // The unversioned IDs are saved in .36 structure pieces, including unfinished starts.
+        String root = version == 1 ? "outpost/" : "outpost/v2/";
+        if (version == 3 && variant >= 1 && variant <= STOCKADE) root = "outpost/v3/";
+        if (variant == COAST_BATTERY) return Reference.id(root + "regional/coast_battery");
+        return Reference.id(root + (variant == CLIFF ? "cliff/" : "regional/") + "yard_" + variantName(variant));
     }
 
     private Outposts() {}
@@ -175,9 +184,17 @@ public final class Outposts {
                     && pool.getElement() instanceof SinglePoolElement single) {
                 int variant = YARDS.indexOf(single.getTemplateLocation());
                 boolean regional = variant < 0;
+                int version = 0;
                 if (regional) {
-                    for (int v = 1; v <= CLIFF; v++) {
-                        if (regional(v).equals(single.getTemplateLocation())) variant = v;
+                    for (int v = 1; v <= CLIFF && variant < 0; v++) {
+                        int latest = v == CLIFF ? 2 : OutpostProfile.CURRENT;
+                        for (int candidate = latest; candidate >= 1; candidate--) {
+                            if (regional(v, candidate).equals(single.getTemplateLocation())) {
+                                variant = v;
+                                version = candidate;
+                                break;
+                            }
+                        }
                     }
                     if (variant < 0) continue;
                 }
@@ -187,7 +204,7 @@ public final class Outposts {
                 var sites = OutpostSites.get(level);
                 if (sites.all.containsKey(origin)) continue;
                 var profile = !regional
-                        ? OutpostProfile.LEGACY : OutpostGeneration.profile(level, start, pool);
+                        ? OutpostProfile.LEGACY : OutpostGeneration.profile(level, start, pool, version);
                 sites.register(level, origin, rotation, variant, newlyGenerated || regional, profile);
             }
         }
@@ -243,6 +260,7 @@ public final class Outposts {
         var profile = terrain.survey(core.offset(24, 1, 24),
                 OutpostGeneration.site(level.getSeed(), core.getX(), core.getZ()), java.util.Optional.empty());
         Site site = sites.register(level, core, Rotation.NONE, variant, true, profile);
+        site.manualFirearms = true;
         OutpostScenery.install(level, site);
         OutpostGuards.staff(level, site);
         source.sendSuccess(() -> Component.literal(OutpostGuards.status(level, site) + " | Ring the bell at "

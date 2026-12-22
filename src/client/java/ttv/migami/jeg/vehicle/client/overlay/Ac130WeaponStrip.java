@@ -66,27 +66,31 @@ public final class Ac130WeaponStrip {
             switchTime = now;
         }
         float cue = 1 - Mth.clamp((now - switchTime) / (float) SWITCH_MILLIS, 0, 1);
-        if (sensor) renderReadouts(g, mc, width, height, slots);
+        if (sensor) renderReadouts(g, mc, width, height, slots, outOfArc || vehicle.isTurretDamaged());
         else renderStrip(g, mc, width, height, slots, cue * cue);
-        Ac130LockMarker.render(g, mc, vehicle, width, height, outOfArc, sensor);
+        if (!sensor || Ac130Sensor.mode(mc) != Ac130Sensor.Mode.THERMAL) {
+            Ac130LockMarker.render(g, mc, vehicle, width, height, outOfArc, sensor);
+        }
     }
 
-    private static void renderReadouts(GuiGraphicsExtractor g, Minecraft mc, int width, int height, Slot[] slots) {
-        int bottom = height - Ac130Sensor.EDGE - 12;
-        int right = width - Ac130Sensor.EDGE - 8;
+    private static void renderReadouts(GuiGraphicsExtractor g, Minecraft mc, int width, int height, Slot[] slots,
+                                       boolean inhibited) {
+        int bottom = height - Ac130Sensor.EDGE - 8;
+        int x = Ac130Sensor.EDGE;
         for (int i = 0; i < slots.length; i++) {
             Slot slot = slots[i];
-            int x = right - (slots.length - 1 - i) * 60 - 46;
-            int colour = slot.selected() ? Ac130Sensor.SELECTED : Ac130Sensor.INK;
-            if (slot.selected()) {
-                Ac130Sensor.shadowLine(g, x - 5, bottom - 11, x - 5, bottom + 4, colour);
-            }
-            Ac130Sensor.label(g, mc.font, slot.label().getString(), x, bottom - 11, colour);
-            String count = slot.ammo() < 0 ? "—" : slot.ammo() + " / " + slot.capacity();
-            Ac130Sensor.label(g, mc.font, count, x, bottom, colour);
+            int y = bottom - (slots.length - 1 - i) * 13;
+            int colour = slot.selected() ? Ac130Sensor.INK : 0xBFFFFFFF;
+            Ac130Sensor.label(g, mc.font, slot.label().getString(), x + 9, y, colour);
             if (slot.reload() > 0) {
-                Ac130LockMarker.ring(g, x + 41, bottom - 9, 4, Math.min(slot.reload(), 1F), Ac130Sensor.WARNING, 12);
+                Ac130LockMarker.ring(g, x + 44, y + 3, 4, Math.min(slot.reload(), 1F), Ac130Sensor.WARNING, 12);
             }
+            if (!slot.selected()) continue;
+            Ac130Sensor.label(g, mc.font, ">", x, y, colour);
+            String state = slot.reload() > 0 ? "LOAD" : slot.ammo() <= 0 ? "EMPTY" : inhibited ? "HOLD" : "RDY";
+            String count = slot.ammo() < 0 ? "---" : slot.ammo() + " / " + slot.capacity();
+            String feed = count + "    " + state;
+            Ac130Sensor.label(g, mc.font, feed, (width - Ac130Sensor.labelWidth(mc.font, feed)) / 2, bottom, colour);
         }
     }
 

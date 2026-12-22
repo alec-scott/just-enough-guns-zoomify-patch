@@ -107,12 +107,14 @@ public final class Ac130GunnerHudClientGameTest implements FabricClientGameTest 
                         captureSensor(context, prefix + "_sensor_tv", Ac130Sensor.Mode.TV, compare);
                     }
                     sensorMode(context, Ac130Sensor.Mode.THERMAL);
+                    if (compare) capture(context, prefix + "_thermal_track");
                     seedLock(context, server, outsidePoint);
                     if (!context.computeOnClient(Ac130Sensor::outOfArc)) {
                         throw new AssertionError("Expected the thermal lock to be outside the selected gun's arc");
                     }
                     captureSensor(context, prefix + "_sensor_thermal", Ac130Sensor.Mode.THERMAL, compare);
                     sensorMode(context, Ac130Sensor.Mode.NORMAL);
+                    if (compare) capture(context, prefix + "_normal_restored");
                     context.getInput().releaseMouse(1);
                     context.waitTicks(12);
                 }

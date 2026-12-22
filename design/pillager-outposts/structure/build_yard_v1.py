@@ -583,11 +583,12 @@ def serialise(template=TEMPLATE, layout_path=LAYOUT, manifest=None):
     os.makedirs(os.path.dirname(template), exist_ok=True)
     nbt.write(template, {'size': [SX, SY, SZ], 'entities': [], 'blocks': blocks, 'palette': palette,
                          'DataVersion': DATA_VERSION})
-    with open(layout_path, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(manifest, f, indent=2)
-        f.write('\n')
     print(f'wrote {os.path.relpath(template, ROOT)}: {len(blocks)} blocks, {len(palette)} states')
-    print(f'wrote {os.path.relpath(layout_path, ROOT)}')
+    if layout_path is not None:
+        with open(layout_path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(manifest, f, indent=2)
+            f.write('\n')
+        print(f'wrote {os.path.relpath(layout_path, ROOT)}')
 
 
 # Run as a script it writes the legacy yard_v1; build_field_camps.py executes it as a base and writes the variants.

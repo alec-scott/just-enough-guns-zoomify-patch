@@ -6,11 +6,16 @@ import sys
 import zipfile
 
 import airfield
+import air_arch
+import fort_arch
+import service_arch
+import woodland_arch
 import build_field_camps as base
 import camps
+import build_decor as decor
 import regional_decor as qa
 
-OUT = Path(base.STRUCTURES) / 'regional'
+OUT = Path(base.STRUCTURES) / 'v2' / 'regional'
 QA = Path(base.ROOT) / 'build/qa-regional-art'
 FAMILIES = ('field', 'depot', 'highland', 'airfield', 'polar', 'kasbah', 'stockade')
 WHITE, IRON, RED = 'white_concrete', 'polished_deepslate', 'red_concrete'
@@ -238,6 +243,19 @@ def highland_fort(g):
         k.stairs(30, 19, z, 'west', timber, 'top')
 
 
+def finish_panels(g):
+    grid = g['grid']
+    for (x, y, z), (name, props, data) in grid.items():
+        if not name.endswith(('_pane', 'iron_bars')):
+            continue
+        sides = {}
+        for d, (dx, dz) in qa.DIRECTIONS.items():
+            other = grid.get((x+dx, y, z+dz), ('minecraft:air',))[0]
+            connected = other.endswith(('_pane', 'iron_bars', '_wall')) or decor.full_name(other)
+            sides[d] = str(connected).lower()
+        grid[x, y, z] = name, {**props, **sides}, data
+
+
 def yard(name):
     g = base.base_namespace()
     source = name if name in camps.VARIANTS else 'highland' if name == 'airfield' else 'field'
@@ -254,8 +272,29 @@ def yard(name):
     if name == 'airfield':
         grid.update({(x+16, y, z+32): state for (x, y, z), state in g['grid'].items()})
         g['grid'] = grid
+    architecture = {'field': woodland_arch, 'stockade': woodland_arch,
+                    'highland': fort_arch, 'kasbah': fort_arch,
+                    'depot': service_arch, 'polar': service_arch, 'airfield': air_arch}
+    dx, dz = (16, 32) if name == 'airfield' else (0, 0)
+    command = {(x+dx, 10, z+dz): g['grid'][x+dx, 10, z+dz]
+               for x in range(22, 27) for z in range(5, 10)}
+    architecture[name].apply(g, name)
+    g['grid'].update(command)
+    if name == 'airfield':
+        k = air_arch.Flight(g)
+        for z in (-25, -19, 24, 40):
+            k.fill(61, 2, z, 62, 3, z+2, 'air')
+            k.fill(61, 2, z, 61, 2, z+2, 'barrel', facing='up', open=False)
+            k.put(62, 2, z, 'hay_block', axis='y')
+            k.put(61, 3, z+2, 'hay_block', axis='x')
+        k.drop(33, 1, 4)
+        k.drop(44, 1, 4)
+        k.put(33, 1, 5, 'grindstone', face='floor', facing='east')
+        k.barrel(44, 1, 5, 'west')
+        k.fill(17, 1, 46, 17, 3, 46, 'air')
+    finish_panels(g)
     layout.update(variant=FAMILIES.index(name)+1, variant_name=name, interior=name,
-                  start='jeg:outpost/regional/yard_'+name, layout='jeg:outpost/regional/yard_'+name,
+                  start='jeg:outpost/v2/regional/yard_'+name, layout='jeg:outpost/v2/regional/yard_'+name,
                   flak=[7, 9, 41], roof_sentry=[40, 9, 41])
     return g, layout, camps.VARIANTS[source]
 
@@ -311,7 +350,10 @@ def battery():
     put(5, 10, 14, IRON)
     for z in (1, 6):
         put(5, 8, z, LIGHT)
-    return g, dict(size=[11, 12, 21], guard=[5, 5, 4], mk42_coast=[5, 11, 14]), None
+    air_arch.apply(g, 'coast')
+    finish_panels(g)
+    location = 'jeg:outpost/v2/regional/coast_battery'
+    return g, dict(start=location, layout=location, size=[11, 12, 21], guard=[5, 5, 4], mk42_coast=[5, 11, 14]), None
 
 
 def main():
@@ -319,12 +361,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     jar = zipfile.ZipFile(sys.argv[1] if len(sys.argv) > 1 else
                           'E:/BuildCache/JEG-local/caches/fabric-loom/26.1.2/minecraft-client.jar')
-    originals = sorted(OUT.parent.glob('yard_*.nbt'))
-    for path in originals:
-        backup = QA / 'originals' / path.name
-        backup.parent.mkdir(exist_ok=True)
-        if not backup.exists():
-            shutil.copyfile(path, backup)
+    qa.v.verify_history()
     for name in (*FAMILIES, 'coast'):
         g, layout, source = battery() if name == 'coast' else yard(name)
         filename = 'yard_'+name if source else 'coast_battery'
@@ -333,8 +370,7 @@ def main():
         qa.validate(name, target, layout, source, jar)
         print(filename, hashlib.sha256(target.read_bytes()).hexdigest())
     qa.finish(QA, jar)
-    for path in originals:
-        assert path.read_bytes() == (QA / 'originals' / path.name).read_bytes()
+    qa.v.verify_history()
     for name in [f'yard_{n}.nbt' for n in FAMILIES] + ['coast_battery.nbt']:
         if not (OUT / name).exists() or (QA / name).read_bytes() != (OUT / name).read_bytes():
             shutil.copyfile(QA / name, OUT / name)

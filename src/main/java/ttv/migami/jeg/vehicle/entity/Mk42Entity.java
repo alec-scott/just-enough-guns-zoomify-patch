@@ -1,13 +1,18 @@
 package ttv.migami.jeg.vehicle.entity;
 
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.raid.Raider;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import ttv.migami.jeg.Reference;
@@ -66,6 +71,10 @@ public final class Mk42Entity extends ShellGunEntity {
     public static final String OUTPOST_TAG = "jeg_outpost_vehicle";
     /** How far off the commanded lay the gun may be and still fire, degrees. */
     private static final float LAID = 1.0F;
+    private static final float CASEMATE_TRAVERSE = 10.0F;
+    private static final float CASEMATE_ELEVATION = 8.0F;
+    private static final String CASEMATE_PAD = "JegCoastalCasematePad";
+    private static final Vec3 TRUNNION = new Vec3(0.0D, 2.16D, 0.5175D);
 
     /** Server: what an outpost gunner is laying on, for the shell's drop. Transient. */
     @Nullable private Entity layTarget;
@@ -87,6 +96,52 @@ public final class Mk42Entity extends ShellGunEntity {
 
     public boolean outpostOwned() {
         return this.entityTags().contains(OUTPOST_TAG);
+    }
+
+    public void installCasemate(BlockPos pad) {
+        this.getPersistentData().putLong(CASEMATE_PAD, pad.asLong());
+    }
+
+    public boolean inCasemate() {
+        // The base OBB starts 0.0224 blocks above the origin, so settling crosses the pad's Y boundary.
+        return this.getPersistentData().getLong(CASEMATE_PAD)
+                .map(BlockPos::of).filter(pad -> this.position().closerThan(Vec3.atBottomCenterOf(pad), 0.05D)).isPresent();
+    }
+
+    private float viewYaw(Player gunner) {
+        return Mth.wrapDegrees(this.getYRot() - gunner.getYRot());
+    }
+
+    @Override
+    protected float[] turretAutoLay() {
+        if (!this.inCasemate() || !(this.getControllingPassenger() instanceof Player gunner)) return super.turretAutoLay();
+        return new float[]{Mth.clamp(this.viewYaw(gunner), -CASEMATE_TRAVERSE, CASEMATE_TRAVERSE),
+                Mth.clamp(gunner.getXRot(), -CASEMATE_ELEVATION, CASEMATE_ELEVATION)};
+    }
+
+    private static boolean withinPort(float yaw, float pitch) {
+        return Math.abs(yaw) <= CASEMATE_TRAVERSE && Math.abs(pitch) <= CASEMATE_ELEVATION;
+    }
+
+    @Override
+    protected boolean canFireWeapons() {
+        if (!super.canFireWeapons()) return false;
+        if (!this.inCasemate()) return true;
+        if (!withinPort(this.turretYaw(), this.turretPitch())) return false;
+        if (this.getControllingPassenger() instanceof Player gunner
+                && (!withinPort(this.viewYaw(gunner), gunner.getXRot())
+                || Math.abs(this.viewYaw(gunner) - this.turretYaw()) > LAID
+                || Math.abs(gunner.getXRot() - this.turretPitch()) > LAID)) return false;
+        Vec3 muzzle = this.muzzle(1.0F);
+        Vec3 trunnion = this.barrelPoint(TRUNNION, 1.0F);
+        if (!this.level().hasChunksAt(BlockPos.containing(trunnion), BlockPos.containing(muzzle))
+                || this.level().clip(new ClipContext(trunnion, muzzle, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, this)).getType() != HitResult.Type.MISS) return false;
+        // The regular crew check starts at the muzzle, beyond the embrasure.
+        return !this.outpostOwned() || this.level().getEntities(this, new AABB(trunnion, muzzle).inflate(0.5D),
+                entity -> entity.isAlive() && entity.getRootVehicle() != this
+                        && (entity instanceof Raider || entity instanceof VehicleEntity && entity.entityTags().contains(OUTPOST_TAG))
+                        && entity.getBoundingBox().inflate(0.5D).clip(trunnion, muzzle).isPresent()).isEmpty();
     }
 
     /** Server: lay for {@code target}'s range (the shell's drop) on the next orders, or plain line of sight when null. */
@@ -129,6 +184,12 @@ public final class Mk42Entity extends ShellGunEntity {
                 // Keep the crew's error and lead, measured from the line of sight it was given.
                 wanted = (float) (pitch + sight - elevation);
             }
+        }
+        yaw = Mth.wrapDegrees(yaw);
+        if (this.inCasemate()) {
+            this.outOfReach |= !withinPort(yaw, wanted);
+            yaw = Mth.clamp(yaw, -CASEMATE_TRAVERSE, CASEMATE_TRAVERSE);
+            wanted = Mth.clamp(wanted, -CASEMATE_ELEVATION, CASEMATE_ELEVATION);
         }
         wanted = Mth.clamp(wanted, -this.maxElevation(), -this.minElevation());
         var turret = this.vehicleData().defaults().turret();

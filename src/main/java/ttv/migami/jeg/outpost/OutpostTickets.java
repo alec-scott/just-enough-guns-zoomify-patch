@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.AABB;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
@@ -24,19 +25,28 @@ final class OutpostTickets {
         if (level.getGameTime() % Outposts.SCAN_INTERVAL != 0 || level.players().isEmpty() || !Outposts.enabled(level)) return;
         for (var site : OutpostSites.get(level).all.values()) {
             if (site.variant == 0) continue;
+            var coastal = site.profile.batteryLayout().filter(CoastalBatteryLayout::enclosed).isPresent()
+                    ? site.profile.batteryBounds() : java.util.Optional.<AABB>empty();
             for (var player : level.players()) {
-                if (!nearby(site, player)) continue;
-                var bounds = site.bounds();
-                int x = (int) bounds.minX >> 4;
-                int z = (int) bounds.minZ >> 4;
-                int dx = (((int) bounds.maxX - 1) >> 4) - x;
-                int dz = (((int) bounds.maxZ - 1) >> 4) - z;
-                // Radius two puts the ticket chunk at entity-ticking level. Cover the longer half-span too.
-                var middle = new ChunkPos(x + dx / 2, z + dz / 2);
-                level.getChunkSource().addTicketWithRadius(NEARBY, middle, 2 + (Math.max(dx, dz) + 1) / 2);
+                boolean core = nearby(site, player);
+                boolean coast = coastal.isPresent() && player.isAlive() && !player.isSpectator()
+                        && site.profile.batteryInRange(player.blockPosition(), OutpostDefences.MK42_RANGE);
+                if (!core && !coast) continue;
+                ticket(level, site.bounds());
+                coastal.ifPresent(bounds -> ticket(level, bounds));
                 break;
             }
         }
+    }
+
+    private static void ticket(ServerLevel level, AABB bounds) {
+        int x = (int) bounds.minX >> 4;
+        int z = (int) bounds.minZ >> 4;
+        int dx = (((int) bounds.maxX - 1) >> 4) - x;
+        int dz = (((int) bounds.maxZ - 1) >> 4) - z;
+        // Radius two puts the ticket chunk at entity-ticking level. Cover the longer half-span too.
+        var middle = new ChunkPos(x + dx / 2, z + dz / 2);
+        level.getChunkSource().addTicketWithRadius(NEARBY, middle, 2 + (Math.max(dx, dz) + 1) / 2);
     }
 
     private static boolean nearby(OutpostSites.Site site, ServerPlayer player) {

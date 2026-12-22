@@ -31,15 +31,53 @@ final class RegionalScenery {
             case TAIGA -> Blocks.SPRUCE_PLANKS;
             default -> Blocks.GREEN_WOOL;
         };
-        Block trim = profile.battery().isPresent() ? Blocks.CYAN_CONCRETE
-                : profile.region() == OutpostRegion.SNOW ? Blocks.RED_CONCRETE : Blocks.ORANGE_CONCRETE;
-        boolean highland = site.variant == 3;
+        Block trim = rooftopTrim(profile, site.variant);
         int west = profile.pick(0x7369676e616cL, 3);
-        if (intact(level, site, 14)) landmark(cells, 14, west, fabric, trim, highland);
-        if (intact(level, site, 33)) {
-            landmark(cells, 33, (west + 1 + profile.pick(0x7368656c746572L, 2)) % 3, fabric, trim, highland);
+        int east = (west + 1 + profile.pick(0x7368656c746572L, 2)) % 3;
+        if (profile.version() == 3 && site.variant == Outposts.AIRFIELD && west != 0 && east != 0) west = 0;
+        if (intact(level, site, 14)) landmark(cells, 14, west, fabric, trim, site);
+        if (intact(level, site, 33)) landmark(cells, 33, east, fabric, trim, site);
+        if (profile.version() == 3 && (site.variant == 2 || site.variant == 3 || site.variant == Outposts.KASBAH)
+                && OutpostDefences.mounts(site).stream().anyMatch(m -> m.key().equals("flak_roof_east"))) {
+            switch (site.variant) {
+                case 2 -> eastGunRim(cells, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_TILES,
+                        Blocks.WAXED_EXPOSED_CUT_COPPER_SLAB, Blocks.ORANGE_TERRACOTTA);
+                case 3 -> eastGunRim(cells, Blocks.STONE_BRICKS, Blocks.CHISELED_STONE_BRICKS,
+                        Blocks.STONE_BRICK_SLAB, Blocks.POLISHED_ANDESITE);
+                case Outposts.KASBAH -> eastGunRim(cells, Blocks.SMOOTH_SANDSTONE, Blocks.CHISELED_SANDSTONE,
+                        Blocks.CUT_SANDSTONE_SLAB, Blocks.CYAN_TERRACOTTA);
+            }
         }
         return cells;
+    }
+
+    private static void eastGunRim(List<Cell> cells, Block skirt, Block cheek, Block cap, Block stripe) {
+        // Mirror the forward half of the west tub. The rear plates and ladder landing stay clear.
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = 0; dz <= 4; dz++) {
+                int side = Math.abs(dx);
+                int distance = side + dz;
+                if (distance > 6 || (Math.max(side, dz) != 4 && distance != 6)) continue;
+                boolean corner = distance == 6;
+                add(cells, 40 + dx, 8, 41 + dz, corner ? skirt : cheek);
+                add(cells, 40 + dx, 9, 41 + dz, corner ? cheek : side == 4 && dz == 1 ? stripe : cap);
+            }
+        }
+    }
+
+    private static Block rooftopTrim(OutpostProfile profile, int variant) {
+        if (profile.battery().isPresent()) return Blocks.CYAN_CONCRETE;
+        Block regional = profile.region() == OutpostRegion.SNOW ? Blocks.RED_CONCRETE : Blocks.ORANGE_CONCRETE;
+        if (profile.version() < 2) return regional;
+        return switch (variant) {
+            case 1, Outposts.STOCKADE -> Blocks.GREEN_TERRACOTTA;
+            case 2 -> Blocks.WAXED_OXIDIZED_CUT_COPPER;
+            case 3 -> Blocks.DARK_OAK_PLANKS;
+            case Outposts.AIRFIELD -> Blocks.YELLOW_CONCRETE;
+            case Outposts.POLAR -> Blocks.RED_CONCRETE;
+            case Outposts.KASBAH -> Blocks.CYAN_GLAZED_TERRACOTTA;
+            default -> regional;
+        };
     }
 
     private static boolean intact(ServerLevel level, Site site, int center) {
@@ -56,9 +94,19 @@ final class RegionalScenery {
     }
 
     // Only the rear four rows are behind both gun lines. Keep the side landings open.
-    private static void landmark(List<Cell> cells, int x, int type, Block fabric, Block trim, boolean highland) {
-        if (type == 0 && highland) {
+    private static void landmark(List<Cell> cells, int x, int type, Block fabric, Block trim, Site site) {
+        Block cloth = switch (site.variant) {
+            case 1 -> Blocks.GREEN_WOOL;
+            case 2 -> Blocks.CYAN_WOOL;
+            case Outposts.AIRFIELD -> Blocks.YELLOW_WOOL;
+            case Outposts.POLAR -> Blocks.RED_WOOL;
+            case Outposts.STOCKADE -> Blocks.BROWN_WOOL;
+            default -> null;
+        };
+        if (type == 0 && site.variant == 3) {
             mountainBeacon(cells, x);
+        } else if (type == 0 && site.profile.version() == 3 && cloth != null) {
+            flag(cells, x, trim, cloth);
         } else if (type == 0) {
             for (int y = 9; y <= 15; y++) {
                 add(cells, x - 2, y, 38, y % 2 == 0 ? trim : Blocks.POLISHED_DEEPSLATE);
@@ -89,6 +137,20 @@ final class RegionalScenery {
                     }
                 }
             }
+        }
+    }
+
+    private static void flag(List<Cell> cells, int x, Block trim, Block cloth) {
+        add(cells, x - 2, 9, 38, trim);
+        for (int y = 10; y <= 15; y++) add(cells, x - 2, y, 38, Blocks.DARK_OAK_FENCE);
+        add(cells, x - 2, 16, 38, Blocks.LANTERN);
+
+        // A white chevron through both faces, with the free edge folded down one block.
+        for (int y = 13; y <= 15; y++) {
+            add(cells, x - 1, y, 38, cloth);
+            add(cells, x, y, 38, y == 14 ? cloth : Blocks.WHITE_WOOL);
+            add(cells, x + 1, y, 38, y == 14 ? Blocks.WHITE_WOOL : cloth);
+            add(cells, x + 2, y - 1, 38, cloth);
         }
     }
 

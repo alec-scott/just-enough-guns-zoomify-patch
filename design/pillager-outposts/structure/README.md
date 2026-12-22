@@ -53,6 +53,9 @@ uses the narrower checkpoint described at the end of this document.
 | Airfield lookout bends | x ?9 to ?2 and 49?56, z ?4 to 12 | 6 |
 | Airfield turning squares | x ?13 to 0 and 47?60, z 9?22 | 6 |
 
+The seven v3 regional starts keep the north turn and move the south turn to x 14..27,
+z 25..38, clear of the sentry and the pickup post at (17, 39). The gate stays 12 blocks wide.
+
 The bell stands at (17, 1, 47), beside the west jamb. The lamp and its switch stay at (24, 5, 45)
 and (24, 5, 44). Airfield booth doors face north at x ?2 and 49. Biome stalls face outward
 from the western island. Regenerate OutpostDecor.java with build_decor.py for these starts.
@@ -107,3 +110,17 @@ contract in four rotations, and generates `src/main/java/ttv/migami/jeg/outpost/
 
 The manifest (`yard_v1.layout.json`, layout version 1) lists the bays, route nodes, tower bounds and building boxes in the
 same frame. The Java side rotates and translates it with the placed start piece.
+
+## Regional yards
+
+Run `python -B design/pillager-outposts/structure/regional3.py` from the project root.
+It validates the pool, command floor, access and guard posts before publishing seven
+`v3/regional` templates and `biome_skin.json`. Repeat the command and compare SHA-256
+digests of all eight outputs to check reproducibility. Edit architecture and palettes
+in `structure/v3/`. Keep `regional.py` and the sibling architecture modules for
+historical v2 regeneration in a scratch copy.
+
+Saved starts select the repair plan by template ID. Land yards use their original
+version, the current cliff stays v2 and a battery records its own template ID.
+The skin uses explicit template coordinates before rotation, including the airfield
+offset. Only matching baseline states may change. PLAINS and OTHER retain the template.

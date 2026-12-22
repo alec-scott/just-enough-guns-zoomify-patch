@@ -103,10 +103,18 @@ final class OutpostGuards {
     }
 
     static void staff(ServerLevel level, Site site) {
-        if (!needsStaff(site) || level.getGameTime() < site.nextStaffAttempt || !canSpawn(level)
-                || !OutpostRepair.operational(level, site)) return;
+        if (!canSpawn(level) || !OutpostRepair.operational(level, site)) return;
         boolean legacy = site.variant == 0;
         var homes = posts(site);
+        if (site.variant != Outposts.CLIFF && site.profile.batteryLayout().filter(CoastalBatteryLayout::enclosed).isPresent()) {
+            BlockPos post = homes.removeLast();
+            if (site.staffed && !site.homes.containsValue(post) && !site.vacancies.contains(post)
+                    && level.isPositionEntityTicking(post) && freePost(level, post)) {
+                spawn(level, site, post, post, homes.size(), false);
+                OutpostSites.get(level).setDirty();
+            }
+        }
+        if (!needsStaff(site) || level.getGameTime() < site.nextStaffAttempt) return;
         // Expansion only fills new slots. Existing casualties use the quiet timer.
         int first = site.staffed ? homes.size() - 4 : 0;
         if (!legacy) {
@@ -151,7 +159,7 @@ final class OutpostGuards {
             homes.addAll(List.of(site.at(6, 1, -2), site.at(42, 1, -2), site.at(-6, 1, 16), site.at(54, 1, 16)));
         if (site.variant > 0)
             homes.addAll(List.of(site.at(11, 1, 15), site.at(37, 1, 15), site.at(11, 1, 33), site.at(37, 1, 33)));
-        site.profile.battery().ifPresent(b -> homes.add(b.at(5, 5, 4)));
+        site.profile.batteryGuardHome().ifPresent(homes::add);
         return homes;
     }
 
@@ -222,10 +230,15 @@ final class OutpostGuards {
                         home.getX() + 0.5, home.getY(), home.getZ() + 0.5));
     }
 
-    private static void equip(Pillager guard, String weapon) {
+    static ItemStack loadedWeapon(String weapon) {
         var item = ModItems.GUNS.getOrDefault(Reference.id(weapon), ModItems.GUNS.get(Reference.id("combat_pistol"))).get();
         ItemStack stack = new ItemStack(item);
         if (item.usesLoadedAmmo()) stack.set(ModDataComponents.GUN_AMMO.get(), item.getStats().magazineSize());
+        return stack;
+    }
+
+    private static void equip(Pillager guard, String weapon) {
+        ItemStack stack = loadedWeapon(weapon);
         guard.setItemSlot(EquipmentSlot.MAINHAND, stack);
         GunnerProgression.prepareDroppedWeapon(guard, stack);
         GunnerMobSpawner.reassessWeaponGoal(guard);
@@ -285,7 +298,7 @@ final class OutpostGuards {
     static boolean nearby(ServerLevel level, Site site) {
         return level.players().stream().anyMatch(p -> !p.isSpectator() && p.isAlive()
                 && (site.center.closerThan(p.blockPosition(), AIR_RANGE + RETAIN + 1)
-                || site.profile.battery().filter(b -> b.at(5, 11, 14).closerThan(p.blockPosition(), OutpostDefences.MK42_RANGE)).isPresent()
+                || site.profile.batteryInRange(p.blockPosition(), OutpostDefences.MK42_RANGE)
                 || site.variant == Outposts.CLIFF && (site.at(14, 13, 41).closerThan(p.blockPosition(), OutpostDefences.MK42_RANGE)
                 || site.at(82, 13, 41).closerThan(p.blockPosition(), OutpostDefences.MK42_RANGE))));
     }
@@ -300,7 +313,8 @@ final class OutpostGuards {
             boolean nearby = nearby(level, site) || !site.responders.isEmpty()
                     && level.players().stream().anyMatch(player -> OutpostFinalStand.inRange(site, player));
             if (site.variant == Outposts.AIRFIELD) OutpostVehicles.armLookouts(level, site);
-            if (nearby && needsStaff(site)) staff(level, site);
+            if (nearby && (needsStaff(site) || site.profile.batteryLayout().filter(CoastalBatteryLayout::enclosed).isPresent()))
+                staff(level, site);
             boolean active = now < site.alertUntil;
             if (active) {
                 if (site.lastContact == 0 || level.players().stream().anyMatch(p -> p.isAlive() && !p.isSpectator()
@@ -350,10 +364,9 @@ final class OutpostGuards {
             }
             if (!OutpostVehicles.eligibleRide(site, guard, player, range)) return false;
         }
-        if (site.profile.battery().isPresent()) {
-            var post = site.profile.battery().get().at(5, 5, 4);
-            if (post.equals(site.homes.get(guard.getUUID()))) return post.closerThan(pos, range) && guard.hasLineOfSight(player);
-        }
+        var post = site.profile.batteryGuardHome().orElse(null);
+        if (post != null && post.equals(site.homes.get(guard.getUUID())))
+            return post.closerThan(pos, range) && guard.hasLineOfSight(player);
         return (range == GROUND_RANGE + retention ? site.within(pos, range) : site.center.distSqr(pos) <= range * range)
                 && guard.hasLineOfSight(player);
     }
@@ -363,7 +376,7 @@ final class OutpostGuards {
         ((MobAccessor) guard).jeg$getTargetSelector().disableControlFlag(Goal.Flag.TARGET);
         guard.setCanJoinRaid(false);
         var patrol = OutpostPatrol.current(site, guard);
-        boolean pier = site.profile.battery().filter(b -> home.equals(b.at(5, 5, 4))).isPresent();
+        boolean pier = site.profile.batteryGuardHome().filter(home::equals).isPresent();
         guard.setHomeTo(pier ? home : site.center, patrol != null ? 96 : active ? 64 : 48);
         if (OutpostDrivers.assigned(site, guard)) return;
         if (OutpostResponse.clearTraffic(site, guard)) {
@@ -407,7 +420,7 @@ final class OutpostGuards {
     }
 
     private static BlockPos muster(Site site, BlockPos home) {
-        if (site.variant == Outposts.CLIFF || site.profile.battery().filter(b -> home.equals(b.at(5, 5, 4))).isPresent())
+        if (site.variant == Outposts.CLIFF || site.profile.batteryGuardHome().filter(home::equals).isPresent())
             return home;
         BlockPos post = local(site, home);
         if (site.variant > 0 && (post.getX() == 11 || post.getX() == 37))
@@ -432,7 +445,7 @@ final class OutpostGuards {
      * the following step starts from, so the route advances from the guard's position alone with no saved state.
      */
     static BlockPos waypoint(Site site, BlockPos from, BlockPos goal) {
-        if (site.variant == Outposts.CLIFF || site.profile.battery().filter(b -> goal.equals(b.at(5, 5, 4))).isPresent())
+        if (site.variant == Outposts.CLIFF || site.profile.batteryGuardHome().filter(goal::equals).isPresent())
             return goal;
         BlockPos g = local(site, from);
         BlockPos dest = local(site, goal);

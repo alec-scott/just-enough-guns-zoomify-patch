@@ -5,7 +5,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.argv = ['x']
 import verify_yard_v1 as V  # noqa: E402
 
 WALK_X, NORTH_Z, SOUTH_Z = 25, 17, 34
@@ -93,26 +92,53 @@ def sweep(a, b):
     return cells
 
 
-def main():
-    failures, checked = [], 0
+def check_posts(world, airfield):
+    posts = {h: muster(h) for h in HOMES}
+    posts.update({(x, z): (19 if x == 11 else 29, 38 if z == 15 else 44)
+                  for x in (11, 37) for z in (15, 33)})
+    if airfield:
+        posts.update({(6, -2): (19, 41), (42, -2): (29, 41), (-6, 16): (24, 38), (54, 16): (24, 41)})
+    goals = set(posts) | set(posts.values()) | {(WALK_X, NORTH_Z), (WALK_X, SOUTH_Z)}
+    if airfield:
+        goals.update((x, z) for x in (-4, 52) for z in (-2, 16))
+    seen = set()
+    todo = [(24, 41)]
+    while todo:
+        x, z = todo.pop()
+        if (x, z) in seen or cell_ok(world, x, z, False):
+            continue
+        seen.add((x, z))
+        todo.extend(((x-1, z), (x+1, z), (x, z-1), (x, z+1)))
+    assert goals <= seen, ('unreachable guard posts or waypoints', goals-seen)
+
+
+def route_cells():
     starts = set(HOMES) | {muster(h) for h in HOMES}
     # Where the lane-B guard stuck (beside the sentry), and the gate apron.
     starts |= {(27, 30), (27, 31), (26, 29), (24, 44), (24, 41)}
-    for tag in ['v1'] + list(V.VARIANTS):
-        path = os.path.join(V.STRUCTURES, f'yard_{tag}.nbt')
+    for s in sorted(starts):
+        for goal in HOMES + [muster(h) for h in HOMES]:
+            for a, b in route(s, goal):
+                for c in sweep(a, b):
+                    if c not in (s, goal):
+                        yield s, goal, a, b, c
+
+
+def main():
+    failures, checked = [], 0
+    for tag in ['v1'] + list(V.VARIANTS) + ['v2/' + n for n in V.REGIONAL if n.startswith('regional/yard_')]:
+        path = os.path.join(V.STRUCTURES, f'{tag}.nbt' if '/' in tag else f'yard_{tag}.nbt')
         _, world, _, _ = V.load(path)
-        if tag == 'airfield':
+        if tag.endswith('airfield'):
             world = V.core_frame(world)
         legacy = tag == 'v1'
-        for s in sorted(starts):
-            for goal in HOMES + [muster(h) for h in HOMES]:
-                for a, b in route(s, goal):
-                    for c in sweep(a, b):
-                        checked += 1
-                        why = cell_ok(world, *c, legacy)
-                        # A start or goal cell is where the guard already stands or must stand.
-                        if why and c not in (s, goal):
-                            failures.append(f'{tag} {s}->{goal} leg {a}->{b} cell {c}: {why}')
+        if not legacy:
+            check_posts(world, tag.endswith('airfield'))
+        for s, goal, a, b, c in route_cells():
+            checked += 1
+            why = cell_ok(world, *c, legacy)
+            if why:
+                failures.append(f'{tag} {s}->{goal} leg {a}->{b} cell {c}: {why}')
     for f in sorted(set(failures))[:60]:
         print('FAIL', f)
     print(f'{len(set(failures))} failures, {checked} cell checks, routes:')
@@ -122,4 +148,5 @@ def main():
     return 1 if failures else 0
 
 
-sys.exit(main())
+if __name__ == '__main__':
+    sys.exit(main())

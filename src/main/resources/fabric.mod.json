@@ -13,10 +13,12 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "ttv.migami.jeg.FabricEntrypoint"
+      "ttv.migami.jeg.FabricEntrypoint",
+      "ttv.migami.jeg.outpost.CliffNetSignal"
     ],
     "client": [
-      "ttv.migami.jeg.FabricClientEntrypoint"
+      "ttv.migami.jeg.FabricClientEntrypoint",
+      "ttv.migami.jeg.outpost.CliffNets"
     ],
     "lambdynlights:initializer": [
       "ttv.migami.jeg.client.compat.LambDynamicLightsCompat"

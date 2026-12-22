@@ -13,8 +13,17 @@ void main() {
     float luma = dot(texture(InSampler, texCoord).rgb, vec3(0.2126, 0.7152, 0.0722));
     float grain = fract(52.982 * fract(dot(gl_FragCoord.xy + Info.z, vec2(0.06711, 0.00584)))) - 0.5;
     float value = luma * 1.07 + grain * 0.055;
-    if (Info.x > 0.5) {
+    bool thermal = Info.x > 0.5;
+    if (Info.w > 0.5) {
+        vec2 offset = texCoord - 0.5;
+        float falloff = 1.0 - 0.52 * dot(offset, offset);
+        float grey = smoothstep(0.0, 0.92, luma);
+        value = thermal ? 0.055 + 0.64 * sqrt(grey) : 0.025 + 0.95 * grey;
+        value = value * falloff + grain * 0.052;
+    } else if (thermal) {
         value = 0.045 + luma * 0.35 + grain * 0.018;
+    }
+    if (thermal && Info.y > 0.0) {
         float d = texture(SceneDepthSampler, texCoord).r;
         vec4 p = InvViewProj * vec4(texCoord * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
         vec3 pos = p.xyz / p.w;

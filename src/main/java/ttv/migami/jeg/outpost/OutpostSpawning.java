@@ -28,7 +28,7 @@ public final class OutpostSpawning {
         for (var site : candidates) {
             if (site.variant > 0 && repair.defeated(site) && OutpostUpgrade.hold(level, site) == null
                     && (site.bounds().contains(pos.getCenter())
-                    || site.profile.battery().filter(b -> b.bounds().contains(pos.getCenter())).isPresent())) return true;
+                    || site.profile.batteryBounds().filter(area -> area.contains(pos.getCenter())).isPresent())) return true;
         }
         return false;
     }
@@ -40,8 +40,7 @@ public final class OutpostSpawning {
         if (index.size != sites.all.size()) {
             index.cells.clear();
             for (var site : sites.all.values()) {
-                site.profile.battery().ifPresent(b -> {
-                    var area = b.bounds();
+                site.profile.batteryBounds().ifPresent(area -> {
                     for (int i = (int) area.minX >> CELL_SHIFT; i <= ((int) area.maxX - 1) >> CELL_SHIFT; i++) {
                         for (int j = (int) area.minZ >> CELL_SHIFT; j <= ((int) area.maxZ - 1) >> CELL_SHIFT; j++)
                             index.cells.computeIfAbsent(ChunkPos.pack(i, j), key -> new ArrayList<>()).add(site);

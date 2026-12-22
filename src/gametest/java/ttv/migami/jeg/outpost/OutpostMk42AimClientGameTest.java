@@ -108,7 +108,7 @@ public final class OutpostMk42AimClientGameTest implements FabricClientGameTest 
         BlockPos origin = new BlockPos(0, -61, 0);
         place(level, "yard_depot", origin);
         place(level, "coast_battery", BATTERY);
-        var profile = new OutpostProfile(1, 1, OutpostRegion.PLAINS, 2, true,
+        var profile = new OutpostProfile(2, 1, OutpostRegion.PLAINS, 2, true,
                 Optional.of(new OutpostProfile.Battery(BATTERY, Rotation.NONE)));
         site = OutpostSites.get(level).register(level, origin, Rotation.NONE, 2, true, profile);
         site.staffed = true;
@@ -127,7 +127,7 @@ public final class OutpostMk42AimClientGameTest implements FabricClientGameTest 
     }
 
     private static void place(ServerLevel level, String name, BlockPos origin) {
-        var id = Reference.id("outpost/regional/" + name);
+        var id = Reference.id("outpost/v2/regional/" + name);
         var template = level.getStructureManager().get(id).orElseThrow();
         check(template.placeInWorld(level, origin, origin, new StructurePlaceSettings().setIgnoreEntities(true),
                 level.getRandom(), Block.UPDATE_CLIENTS), "could not stage " + id);

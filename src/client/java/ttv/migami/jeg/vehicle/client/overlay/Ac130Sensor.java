@@ -306,59 +306,75 @@ public final class Ac130Sensor {
         HudKit.icon(g, HudKit.ICON_TARGET, bx - 3, by - 2, boreTint);
     }
 
-    static final int INK = 0xFFF2F6E9;
+    static final int INK = 0xFFFFFFFF;
     static final int SELECTED = 0xFF8BFFDA;
     static final int WARNING = 0xFFFFB556;
-    static final int EDGE = 12;
+    static final int EDGE = 10;
+
+    static int labelWidth(Font font, String text) {
+        return Math.round(font.width(HudKit.hud(text)) * .92F);
+    }
 
     static void label(GuiGraphicsExtractor g, Font font, String text, int x, int y, int colour) {
         var value = HudKit.hud(text);
-        g.text(font, value, x - 1, y, 0x99050C0E, false);
-        g.text(font, value, x + 1, y, 0x99050C0E, false);
-        g.text(font, value, x, y - 1, 0x99050C0E, false);
-        g.text(font, value, x, y + 1, 0xDD050C0E, false);
-        g.text(font, value, x, y, colour, false);
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x, y);
+        pose.scale(.92F, 1.25F);
+        g.text(font, value, 0, 1, 0xB0000000, false);
+        g.text(font, value, 0, 0, colour, false);
+        pose.popMatrix();
+    }
+
+    private static void graticule(GuiGraphicsExtractor g, int width, int height, float blend) {
+        int line = HudKit.fade(INK, .92F * blend);
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(width * .5F, height * .5F);
+        pose.scale(.5F, .5F);
+        int step = Math.round(Math.min(width * .13F, height * .15F));
+        for (int side = -1; side <= 1; side += 2) {
+            shadowLine(g, side * 22, 0, side * step * 4, 0, line);
+            shadowLine(g, 0, side * 22, 0, side * step * 4, line);
+            for (int i = 1; i <= 4; i++) {
+                int d = side * i * step;
+                int tick = i == 4 ? 11 : i == 2 ? 6 : 4;
+                shadowLine(g, d, -tick, d, tick, line);
+                shadowLine(g, -tick, d, tick, d, line);
+            }
+        }
+        pose.popMatrix();
     }
 
     private static void renderViewfinder(GuiGraphicsExtractor g, Minecraft mc, Camera camera, int width, int height,
                                          Mode mode, boolean locked, Bore bore, float blend) {
         Font font = mc.font;
-        int left = EDGE + 8, right = width - left;
-        int top = EDGE + 7, bottom = height - top - 5;
+        int right = width - EDGE, bottom = height - EDGE - 8;
         int cx = width / 2, cy = height / 2;
-        int line = HudKit.fade(INK, .86F * blend);
-        for (int side = -1; side <= 1; side += 2) {
-            int x = side < 0 ? EDGE : width - EDGE - 1;
-            cornerBracket(g, x, EDGE, 13, -side, 1, line);
-            cornerBracket(g, x, height - EDGE - 1, 13, -side, -1, line);
-            shadowLine(g, cx + side * 16, cy, cx + side * 29, cy, line);
-            shadowLine(g, cx + side * 24, cy - 2, cx + side * 24, cy + 2, line);
-            shadowLine(g, cx, cy + side * 16, cx, cy + side * 23, line);
-        }
-        label(g, font, "EO/IR   " + modeText(mode), left, top,
-                Ac130SensorPass.status(mode) == Ac130SensorPass.Status.READY ? INK : WARNING);
-        label(g, font, String.format(Locale.ROOT, "%.1fx", magnification(mc)), left, top + 11, INK);
+        graticule(g, width, height, blend);
+        boolean ready = Ac130SensorPass.status(mode) == Ac130SensorPass.Status.READY;
+        String channel = mode == Mode.THERMAL && ready ? "THERMAL  WHOT" : modeText(mode);
+        label(g, font, "[" + HudKit.keyName(KeyBindings.VEHICLE_TOW).getString() + "]  " + channel,
+                EDGE, EDGE, ready ? INK : WARNING);
+        label(g, font, String.format(Locale.ROOT, "%s   %.1fx", locked ? "TRACK" : "MAN", magnification(mc)),
+                EDGE, EDGE + 13, INK);
         int heading = Math.floorMod(Math.round(camera.yRot() + 180), 360);
-        String bearing = String.format(Locale.ROOT, "%03d°", heading);
-        label(g, font, bearing, cx - font.width(HudKit.hud(bearing)) / 2, top, INK);
-        renderHeadingTicks(g, cx, top + 10, camera.yRot(), INK);
+        String bearing = String.format(Locale.ROOT, "AZ  %03d°    EL  %+03d°", heading, Math.round(-camera.xRot()));
+        label(g, font, bearing, right - labelWidth(font, bearing), EDGE, INK);
         double metres = sampleSlantRange(mc, camera);
-        String range = "RNG   " + (metres < 0 ? "---" : Math.round(metres) + " m");
-        String elevation = String.format(Locale.ROOT, "EL   %+03d°", Math.round(-camera.xRot()));
-        label(g, font, range, right - font.width(HudKit.hud(range)), top, INK);
-        label(g, font, elevation, right - font.width(HudKit.hud(elevation)), top + 11, INK);
-
-        label(g, font, locked ? "TRACK" : "FREE", left, bottom - 11, locked ? SELECTED : INK);
-        label(g, font, "[" + lockKeyLabel().getString() + "]  " + lockActionLabel(mc).getString(), left, bottom, INK);
+        String range = "RNG  " + (metres < 0 ? "---" : Math.round(metres) + " m");
+        label(g, font, range, right - labelWidth(font, range), EDGE + 13, INK);
+        String prompt = "[" + lockKeyLabel().getString() + "]  " + lockActionLabel(mc).getString();
+        label(g, font, prompt, right - labelWidth(font, prompt), bottom, INK);
         if (bore.outOfArc()) {
             String warning = "OUT OF ARC";
-            label(g, font, warning, cx - font.width(HudKit.hud(warning)) / 2, cy + 34, WARNING);
+            label(g, font, warning, cx - labelWidth(font, warning) / 2, bottom - 13, WARNING);
         }
         Ac130WeaponStrip.renderSensor(g, mc, current, width, height, bore.outOfArc());
         int bx = Mth.clamp(Math.round(bore.x() * width), 8, width - 8);
         int by = Mth.clamp(Math.round(bore.y() * height), 8, height - 8);
         HudKit.icon(g, HudKit.ICON_TARGET, bx - 2, by - 1, 0xFF051014);
-        HudKit.icon(g, HudKit.ICON_TARGET, bx - 3, by - 2, bore.outOfArc() ? WARNING : SELECTED);
+        HudKit.icon(g, HudKit.ICON_TARGET, bx - 3, by - 2, bore.outOfArc() ? WARNING : INK);
     }
 
     private static void renderOpticalViewport(GuiGraphicsExtractor g, int width, int height, int frameTint, float blend) {

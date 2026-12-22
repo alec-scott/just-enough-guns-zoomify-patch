@@ -44,7 +44,7 @@ import ttv.migami.jeg.vehicle.util.VehicleWeaponStats;
  *   puff and a crack), and a player 21 blocks off hears them.</li>
  *   <li>The camp sentry fires real 7.62 mm rounds at a Survival player in view.</li>
  *   <li>Every armed vehicle a guard drives at the player fires its own weapons (HMG, TOW, cannon), and the airfield's
- *   enemy AH-6 launches on alert and fires its own weapons while both flak cannons ignore it.</li>
+ *   enemy AH-6 launches on alert and fires its own weapons while all three flak cannons ignore it.</li>
  * </ol>
  */
 public final class OutpostWeaponsClientGameTest implements FabricClientGameTest {
@@ -68,24 +68,7 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
             TestServerContext server = world.getServer();
             context.waitTicks(60);
             server.runOnServer(OutpostWeaponsClientGameTest::tankDamage);
-            server.runCommand("difficulty normal");
-            // The test world spawns no mobs; an outpost staffs (and arms) itself only where mobs may spawn.
-            server.runCommand("gamerule spawn_mobs true");
-            server.runCommand("gamemode survival @a");
-            server.runCommand("time set noon");
-            server.runCommand("gamerule doDaylightCycle false");
-            server.runCommand("effect give @a minecraft:resistance infinite 255 true");
-            server.runCommand("tp @a 0.5 -60 0.5 180 0");
-            context.waitTicks(40);
-            server.runCommand("execute as @p at @p run jeg outpost demo airfield");
-            context.waitTicks(5);
-            BlockPos origin = server.computeOnServer(s -> {
-                var sites = OutpostSites.get(s.overworld()).all.values();
-                check(sites.size() == 1, "the demo airfield must be registered: " + sites.size());
-                Site site = sites.iterator().next();
-                check(site.variant == Outposts.AIRFIELD, "wrong variant " + site.variant);
-                return site.origin;
-            });
+            BlockPos origin = demo(context, server);
 
             // 1. The flak on both lookout roofs.
             boolean placed = false;
@@ -93,7 +76,8 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                 context.waitTicks(10);
                 placed = server.computeOnServer(s -> {
                     Site site = site(s, origin);
-                    return gun(s, site, "flak_west") != null && gun(s, site, "flak_east") != null;
+                    return site.staffed && gun(s, site, "flak_west") != null && gun(s, site, "flak_east") != null
+                            && gun(s, site, "flak_roof") != null;
                 });
                 if (i % 20 == 0 || placed) {
                     String status = server.computeOnServer(s -> {
@@ -106,29 +90,34 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
             if (!placed) {
                 String pads = server.computeOnServer(s -> {
                     Site site = site(s, origin);
-                    return padReport(s.overworld(), site, -12, 12, 2, -OutpostVehicles.FLAK_SET_OUT, 90)
-                            + " / " + padReport(s.overworld(), site, 60, 12, 2, OutpostVehicles.FLAK_SET_OUT, 270);
+                    return padReport(s.overworld(), site, -10, 13, 9, 0, 90)
+                            + " / " + padReport(s.overworld(), site, 58, 13, 9, 0, 270)
+                            + " / " + padReport(s.overworld(), site, 7, 9, 41, 0, 0);
                 });
                 LOG.info("[outpost-weapons] flak pads: {}", pads);
             }
-            check(placed, "both flak cannons must be placed");
+            check(placed, "staffed v3 airfield must have all three flak cannons");
             server.runOnServer(s -> {
                 Site site = site(s, origin);
-                FlakCannonEntity west = gun(s, site, "flak_west");
-                FlakCannonEntity east = gun(s, site, "flak_east");
-                check(west.blockPosition().equals(site.at(-12, 12, 2)) && east.blockPosition().equals(site.at(60, 12, 2)),
-                        "flak off its roof: " + west.blockPosition() + " " + east.blockPosition());
-                check(west.outpostOwned() && east.outpostOwned(), "flak must be the outpost's");
-                long count = s.overworld().getEntitiesOfClass(FlakCannonEntity.class, new AABB(site.at(-20, 0, -40)).inflate(120)).size();
-                check(count == 2, "exactly two flak cannons expected, found " + count);
+                check(site.profile.version() == 3, "expected a v3 airfield");
+                checkMount(s, site, "flak_west", -10, 13, 9, 90);
+                checkMount(s, site, "flak_east", 58, 13, 9, 270);
+                checkMount(s, site, "flak_roof", 7, 9, 41, 0);
+                var ids = java.util.Map.copyOf(site.assets);
+                OutpostVehicles.armLookouts(s.overworld(), site);
+                OutpostDefences.deploy(s.overworld(), site, false);
+                check(ids.equals(site.assets), "redeployment changed asset IDs");
+                long count = s.overworld().getEntitiesOfClass(FlakCannonEntity.class, site.bounds().inflate(4)).size();
+                check(count == 3, "exactly three flak cannons expected, found " + count);
             });
             server.runCommand("tp @a " + spot(origin, -30, 1, -20));
             context.waitTicks(5);
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
-            server.runCommand("execute as @p at @p facing " + spot(origin, -12, 13, 2) + " run tp @s ~ ~ ~ ~ ~");
+            server.runCommand("execute as @p at @p facing " + spot(origin, -10, 14, 9) + " run tp @s ~ ~ ~ ~ ~");
             context.waitTicks(10);
             context.takeScreenshot("outpost_flak_roof");
 
+            sentryStatus(server, origin, "staffed");
             // 2. Who the flak picks.
             server.runOnServer(s -> {
                 ServerLevel level = s.overworld();
@@ -205,13 +194,18 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                 s.getPlayerList().getPlayers().getFirst().stopRiding();
                 aircraft.discard();
                 west.cancelOrder();
-                // Isolate the original close-range damage sample now that both guns could engage.
-                east.removeTag(FlakCannonEntity.OUTPOST_TAG);
+                // Isolate the original close-range damage sample from the two other guns.
+                for (String key : new String[]{"flak_east", "flak_roof"}) {
+                    var other = gun(s, site, key);
+                    other.cancelOrder();
+                    other.removeTag(FlakCannonEntity.OUTPOST_TAG);
+                }
             });
             server.runCommand("tp @a " + spot(origin, -30, 1, -20));
             context.waitTicks(20);
 
             server.runCommand("forceload add -128 -224 96 32");
+            sentryStatus(server, origin, "after distant flight");
             // 3. Autonomous live flak engagement at the original ~74 blocks.
             Vec3 hoverPos = server.computeOnServer(s -> Vec3.atBottomCenterOf(gun(s, site(s, origin), "flak_west").blockPosition())
                     .add(-62.0D, 28.0D, 28.0D));
@@ -245,7 +239,7 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
             float maxDrop = 0.0F;
             int firstHit = -1;
             float atFirstHitPlus40 = -1.0F;
-            for (int tick = 0; tick < 240; tick++) {
+            for (int tick = 0; tick < 240 || (firstHit >= 0 && tick <= firstHit + 40); tick++) {
                 context.runOnClient(mc -> {
                     if (mc.level != null && mc.level.getEntity(heliId) instanceof VehicleEntity clientHeli) {
                         clientHeli.setPos(hoverPos);
@@ -264,6 +258,7 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                     heli.setDeltaMovement(Vec3.ZERO);
                     heli.setOnGround(false);
                     check(east.orderedTarget() == null, "uncrewed flak_east must not engage: " + east.orderedTarget());
+                    check(gun(s, site, "flak_roof").orderedTarget() == null, "isolated roof flak engaged");
                     boolean locked = west.orderedTarget() == heli;
                     int[] ids = level.getEntitiesOfClass(BulletEntity.class, west.getBoundingBox().inflate(140.0D),
                             b -> b.getOwner() == west).stream().mapToInt(Entity::getId).toArray();
@@ -291,7 +286,7 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
             check(rounds.size() >= 10, "the flak must fire its own rounds: " + rounds.size());
             check(bursts >= rounds.size() * 3 / 4, "most flak rounds must burst beside the AH-6: " + bursts + " of " + rounds.size());
             check(cracks[0] >= bursts / 2, "the airborne pilot must hear the bursts: " + cracks[0] + " of " + bursts);
-            check(firstHit >= 0, "the AH-6 must be hit in 12 s: first hit " + firstHit);
+            check(firstHit >= 0 && firstHit < 240, "the AH-6 must be hit in 12 s: first hit " + firstHit);
             check(hits >= 1 && hits * 2 <= bursts, "the flak must hit now and then but miss most bursts: " + hits + " hits of " + bursts);
             check(maxDrop <= 12.0F, "no burst may take more than 12 HP: " + maxDrop);
             check(atFirstHitPlus40 > 0.0F, "the AH-6 must survive 2 s after the first hit: " + atFirstHitPlus40);
@@ -349,12 +344,23 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                 s.getPlayerList().getPlayers().getFirst().stopRiding();
                 if (s.overworld().getEntity(heliId) instanceof Entity e) e.discard();
                 gun(s, site(s, origin), "flak_west").cancelOrder();
+                gun(s, site(s, origin), "flak_roof").addTag(FlakCannonEntity.OUTPOST_TAG);
                 gun(s, site(s, origin), "flak_east").addTag(FlakCannonEntity.OUTPOST_TAG);
             });
             context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
             server.runCommand("tp @a " + spot(origin, -30, 1, -20));
             context.waitTicks(10);
 
+            sentryStatus(server, origin, "after close flight");
+        }
+
+        // Earlier sorties can wreck the sentry and the fleet before their firing exercises begin.
+        try (TestSingleplayerContext world = context.worldBuilder().create()) {
+            TestServerContext server = world.getServer();
+            context.waitTicks(60);
+            BlockPos origin = demo(context, server);
+            context.waitTicks(10);
+            sentryStatus(server, origin, "fresh ground demo");
             // 4. The camp sentry's own 7.62 mm at a Survival player in view. It holds fire with a guard in its line, as it
             // should (pillagers never shoot through their own), and the alerted guards crowd its lines in the yard: for this
             // check they stand still on the runway, out of every line, and go back to their duties after it.
@@ -402,25 +408,32 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
             server.runOnServer(s -> parkGuards(s, origin, false));
             check(sentryRounds > 0, "the camp sentry must fire its own rounds at a player in view");
 
-            // 5. Armed ground vehicles (pickup_west, pickup_east, yx100) AND the airfield's helipad_west enemy AH-6
-            // launch on alert against a Survival player outside the perimeter and each fire their native weapons, while
-            // neither flak cannon ever targets the pillager-crewed AH-6.
-            BlockPos gateStandBlock = origin.offset(20, 1, 62);
-            Vec3 gateStand = new Vec3(gateStandBlock.getX() + 0.5D, gateStandBlock.getY(), gateStandBlock.getZ() + 0.5D);
-            // The AH-6 can crater the flat world's entire three-block soil layer before the ground crews arrive.
+            sentryStatus(server, origin, "after sentry");
+            // The convoy blocks rocket fire near the gate. Check the pickup separately with the same AI.
+            var gate = origin.offset(20, 1, 62);
+            var flank = origin.offset(4, 1, 68);
+            var north = origin.offset(8, 1, -60);
             server.runOnServer(s -> {
-                for (BlockPos pos : BlockPos.betweenClosed(gateStandBlock.offset(-2, -1, -2), gateStandBlock.offset(2, -1, 2))) {
-                    s.overworld().setBlockAndUpdate(pos, Blocks.BEDROCK.defaultBlockState());
-                }
+                // Keep each target on solid ground even after explosive rounds crater the flat world.
+                for (BlockPos stand : new BlockPos[]{gate, flank, north})
+                    for (BlockPos pos : BlockPos.betweenClosed(stand.offset(-2, -1, -2), stand.offset(2, -1, 2)))
+                        s.overworld().setBlockAndUpdate(pos, Blocks.BEDROCK.defaultBlockState());
             });
             server.runCommand("tp @a " + spot(origin, 20, 1, 62));
+            int heldTicks = 0;
+            int gateShots = -1;
+            BlockPos stand = gate;
             int shots = 0;
             int heliShots = 0;
             boolean heliAirborne = false;
             boolean allGroundFired = false;
             boolean picturedGround = false;
             boolean picturedHeli = false;
-            for (int tick = 0; tick < 1200 && !(allGroundFired && heliAirborne && heliShots > 0); tick += 5) {
+            for (int tick = 0; tick < 1200 && !(heldTicks >= 30 && stand != gate && allGroundFired && heliAirborne && heliShots > 0); tick += 5) {
+                if (stand == flank && tick >= 680 && allGroundFired && heliShots == 0) {
+                    stand = north;
+                }
+                Vec3 target = Vec3.atBottomCenterOf(stand);
                 server.runOnServer(s -> {
                     Site site = site(s, origin);
                     ServerLevel level = s.overworld();
@@ -429,8 +442,8 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                     }
                     OutpostGuards.alert(level, site);
                     ServerPlayer player = s.getPlayerList().getPlayers().getFirst();
-                    if (player.position().distanceToSqr(gateStand) >= 1.0D) {
-                        player.teleportTo(gateStand.x, gateStand.y, gateStand.z);
+                    if (player.position().distanceToSqr(target) >= 1.0D) {
+                        player.teleportTo(target.x, target.y, target.z);
                         player.setDeltaMovement(Vec3.ZERO);
                     }
                 });
@@ -447,7 +460,7 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                             continue;
                         }
                         groundTotal += v.outpostCrewShots();
-                        if (!v.vehicleData().defaults().weapons().isEmpty() && v.outpostCrewShots() == 0) {
+                        if (!key.equals("pickup_east") && v.outpostCrewShots() == 0) {
                             groundOk = false;
                         }
                     }
@@ -461,18 +474,35 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                     check(hId != null && level.getEntity(hId) instanceof VehicleEntity, "helipad_west AH-6 missing");
                     VehicleEntity heli = (VehicleEntity) level.getEntity(hId);
                     check(heli.isAlive() && !heli.isWrecked(), "helipad_west AH-6 wrecked");
-                    for (String flakKey : new String[]{"flak_west", "flak_east"}) {
+                    for (String flakKey : new String[]{"flak_west", "flak_east", "flak_roof"}) {
                         FlakCannonEntity flak = gun(s, site, flakKey);
                         check(flak != null && flak.orderedTarget() != heli && !OutpostVehicles.hostileAircraft(level, flak, heli),
                                 flakKey + " targeted the outpost's own pillager-crewed AH-6");
                     }
                     boolean airborne = !heli.onGround() && heli.isVehicle() && heli.getControllingPassenger() instanceof Pillager;
-                    return new Object[]{groundOk, groundTotal, airborne, heli.outpostCrewShots()};
+                    var pickup = (VehicleEntity) level.getEntity(site.assets.get("pickup_east"));
+                    var player = level.players().getFirst();
+                    check(player.isAlive() && !player.isCreative() && !player.isSpectator(), "fleet target must be in Survival");
+                    boolean protectedLane = pickup != null && pickup.getControllingPassenger() instanceof Pillager driver
+                            && OutpostGuards.local(site, pickup.blockPosition()).getZ() <= 53
+                            && OutpostVehicles.visible(level, site, driver, player, 64);
+                    return new Object[]{groundOk, groundTotal, airborne, heli.outpostCrewShots(), protectedLane,
+                            pickup == null ? -1 : pickup.outpostCrewShots()};
                 });
                 allGroundFired = (Boolean) snap[0];
                 shots = (Integer) snap[1];
                 heliAirborne |= (Boolean) snap[2];
                 heliShots = (Integer) snap[3];
+                int rocketShots = (Integer) snap[5];
+                if (stand == gate && (Boolean) snap[4]) {
+                    if (gateShots < 0) gateShots = rocketShots;
+                    check(rocketShots == gateShots, "rocket pickup fired through protected gate");
+                    heldTicks += 5;
+                    if (heldTicks >= 30 && tick >= 380) {
+                        LOG.info("[outpost-weapons] gate hold {} ticks shots={} moving to flank {}", heldTicks, gateShots, flank);
+                        stand = flank;
+                    }
+                }
                 if (tick % 200 == 0) {
                     String status = server.computeOnServer(s -> OutpostDrivers.status(site(s, origin)));
                     LOG.info("[outpost-weapons] alert tick {}: groundShots={} heliAirborne={} heliShots={}{}",
@@ -503,14 +533,89 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
                 return out.toString();
             });
             LOG.info("[outpost-weapons] shots by outpost asset: {} (heliAirborne={})", fired, heliAirborne);
+            check(heldTicks >= 30 && stand != gate, "crewed rocket pickup must hold fire at protected gate");
             check(heliAirborne, "helipad_west AH-6 must launch with a pillager pilot on alert: " + fired);
             check(heliShots > 0, "helipad_west AH-6 must fire its native weapons during an alert sortie: " + fired);
-            check(allGroundFired, "every armed vehicle a guard drives at the player must fire its own weapons: " + fired);
+            check(allGroundFired, "HMG and LAV must fire their own weapons: " + fired);
+        }
+        try (TestSingleplayerContext world = context.worldBuilder().create()) {
+            TestServerContext server = world.getServer();
+            context.waitTicks(60);
+            BlockPos origin = demo(context, server, true);
+            context.waitTicks(20);
+            server.runOnServer(s -> {
+                var site = site(s, origin);
+                var level = s.overworld();
+                for (String key : new String[]{"pickup_west", "yx100", "truck_east", "truck_west", "helipad_west", "helipad_east"}) {
+                    if (level.getEntity(site.assets.get(key)) instanceof VehicleEntity v) {
+                        check(!v.isVehicle(), "unexpected crew before isolated dispatch " + key);
+                        v.removeTag("jeg_outpost_vehicle");
+                    }
+                }
+                var pickup = (VehicleEntity) level.getEntity(site.assets.get("pickup_east"));
+                check(pickup != null && pickup.getType() == ModEntities.PICKUP_ROCKET.get()
+                        && pickup.outpostCrewShots() == 0 && !pickup.isVehicle(), "fresh rocket pickup");
+            });
+            server.runCommand("tp @a " + spot(origin, 4, 1, 68));
+            server.runCommand("gamemode survival @a");
+            server.runOnServer(s -> OutpostGuards.alert(s.overworld(), site(s, origin)));
+            boolean fired = false;
+            for (int tick = 0; tick < 600 && !fired; tick += 5) {
+                context.waitTicks(5);
+                fired = server.computeOnServer(s -> {
+                    var site = site(s, origin);
+                    var level = s.overworld();
+                    var pickup = (VehicleEntity) level.getEntity(site.assets.get("pickup_east"));
+                    if (pickup.outpostCrewShots() == 0) return false;
+                    check(pickup.getControllingPassenger() instanceof Pillager driver && OutpostResponse.assigned(driver)
+                            && !pickup.isWrecked(), "rocket pickup must fire with its assigned driver");
+                    LOG.info("[outpost-weapons] isolated {} shots={} at {} target={}", pickup.vehicleDataId(),
+                            pickup.outpostCrewShots(), pickup.position(), level.players().getFirst().position());
+                    return true;
+                });
+            }
+            check(fired, "pickup_east must fire its own rockets on the clear approach");
             LOG.info("[outpost-weapons] COMPLETE");
         } catch (Throwable failure) {
             LOG.error("[outpost-weapons] FAILED: {}", failure.getMessage());
             throw failure;
         }
+    }
+
+    private static void sentryStatus(TestServerContext server, BlockPos origin, String stage) {
+        server.runOnServer(s -> {
+            var id = site(s, origin).assets.get("sentry");
+            var level = s.overworld();
+            if (id != null && level.getEntity(id) instanceof SentryEntity gun) {
+                LOG.info("[outpost-weapons] sentry {} {} hp={} wrecked={}", stage, id,
+                        gun.vehicleHealth(), gun.isWrecked());
+            } else LOG.info("[outpost-weapons] sentry {} {} absent", stage, id);
+        });
+    }
+
+    private static BlockPos demo(ClientGameTestContext context, TestServerContext server) {
+        return demo(context, server, false);
+    }
+
+    private static BlockPos demo(ClientGameTestContext context, TestServerContext server, boolean creative) {
+        server.runCommand("difficulty normal");
+        // The test world spawns no mobs; an outpost staffs (and arms) itself only where mobs may spawn.
+        server.runCommand("gamerule spawn_mobs true");
+        server.runCommand(creative ? "gamemode creative @a" : "gamemode survival @a");
+        server.runCommand("time set noon");
+        server.runCommand("gamerule doDaylightCycle false");
+        server.runCommand("effect give @a minecraft:resistance infinite 255 true");
+        server.runCommand("tp @a 0.5 -60 0.5 180 0");
+        context.waitTicks(40);
+        server.runCommand("execute as @p at @p run jeg outpost demo airfield");
+        context.waitTicks(5);
+        return server.computeOnServer(s -> {
+            var sites = OutpostSites.get(s.overworld()).all.values();
+            check(sites.size() == 1, "the demo airfield must be registered: " + sites.size());
+            Site site = sites.iterator().next();
+            check(site.variant == Outposts.AIRFIELD, "wrong variant " + site.variant);
+            return site.origin;
+        });
     }
 
     private static void approach(ClientGameTestContext context, String variant) {
@@ -725,6 +830,17 @@ public final class OutpostWeaponsClientGameTest implements FabricClientGameTest 
 
     private static Site site(MinecraftServer s, BlockPos origin) {
         return OutpostSites.get(s.overworld()).all.get(origin);
+    }
+
+    private static void checkMount(MinecraftServer server, Site site, String key, int x, int y, int z, float yaw) {
+        var gun = gun(server, site, key);
+        var expected = Vec3.atBottomCenterOf(site.at(x, y, z));
+        check(gun != null && gun.outpostOwned() && OutpostSites.get(server.overworld()).owner(gun.getUUID()) == site,
+                key + " missing or unowned");
+        check(gun.position().equals(expected), key + " at " + gun.position() + " expected " + expected);
+        check(Math.abs(net.minecraft.util.Mth.wrapDegrees(gun.getYRot() - yaw - site.rotation.ordinal() * 90F)) < .01F,
+                key + " initial yaw " + gun.getYRot());
+        LOG.info("[outpost-weapons] {} owned at {} yaw={}", key, gun.position(), gun.getYRot());
     }
 
     private static FlakCannonEntity gun(MinecraftServer s, Site site, String key) {

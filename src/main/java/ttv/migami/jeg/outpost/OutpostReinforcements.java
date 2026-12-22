@@ -14,7 +14,11 @@ final class OutpostReinforcements {
         site.rosterChecked = true;
         if (OutpostRepair.get(level).defeated(site)) return;
         boolean changed = false;
+        // An unoccupied bunker post may still await its first spawn. Deaths persist explicit vacancies.
+        var deferred = site.profile.batteryLayout().filter(CoastalBatteryLayout::enclosed)
+                .flatMap(layout -> site.profile.batteryGuardHome());
         for (var home : OutpostGuards.posts(site)) {
+            if (deferred.filter(home::equals).isPresent()) continue;
             if (!site.homes.containsValue(home)) changed |= site.vacancies.add(home);
         }
         if (changed) OutpostReplacements.activity(level, site);

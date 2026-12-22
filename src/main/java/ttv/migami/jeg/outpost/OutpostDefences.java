@@ -73,8 +73,6 @@ public final class OutpostDefences {
     private static final Mount FLAK_ROOF = new Mount("flak_roof", Kind.FLAK, false, 7, 9, 41, 0, 0);
     private static final Mount SENTRY_ROOF = new Mount("sentry_roof", Kind.SENTRY, false, 40, 9, 41, 0, 0);
     private static final Mount FLAK_ROOF_EAST = new Mount("flak_roof_east", Kind.FLAK, false, 40, 9, 41, 0, 0);
-    // The coast battery's gun deck, facing out to sea (regional contract).
-    private static final Mount COAST = new Mount("mk42_coast", Kind.MK42, true, 5, 11, 14, 0, 70);
     // Cliff casemates and ledges (regional contract, cliff anchors).
     private static final List<Mount> CLIFF = List.of(
             new Mount("sentry_hall", Kind.SENTRY, false, 34, 1, 30, 0, 0),
@@ -110,7 +108,13 @@ public final class OutpostDefences {
             list.add(FLAK_ROOF);
             list.add(twoFlak ? FLAK_ROOF_EAST : SENTRY_ROOF);
         }
-        if (site.profile.battery().isPresent()) list.add(COAST);
+        site.profile.batteryLayout().ifPresent(layout -> {
+            for (var mount : layout.mounts()) {
+                BlockPos position = mount.position();
+                list.add(new Mount(mount.key(), Kind.MK42, true, position.getX(), position.getY(), position.getZ(),
+                        0, mount.halfArc()));
+            }
+        });
         return list;
     }
 
@@ -335,6 +339,7 @@ public final class OutpostDefences {
         Entity best = null;
         double bestDistance = Double.MAX_VALUE;
         var yard = site.bounds().inflate(12);
+        var casemate = mount.battery && gun.inCasemate() ? site.profile.batteryBounds().orElse(null) : null;
         for (ServerPlayer player : level.players()) {
             if (!OutpostVehicles.hostile(gun, player) || player.level() != level) continue;
             Entity root = player.getRootVehicle();
@@ -350,7 +355,7 @@ public final class OutpostDefences {
             Vec3 at = root.getBoundingBox().getCenter();
             double distance = gun.position().distanceTo(at);
             if (distance > MK42_RANGE || distance < MK42_MIN_RANGE || distance >= bestDistance
-                    || yard.contains(at) || !arc(gun, mount, at)
+                    || yard.contains(at) || casemate != null && casemate.contains(at) || !arc(gun, mount, at)
                     || !OutpostVehicles.loadedBetween(level, gun.blockPosition(), root.blockPosition())
                     || Double.isNaN(Mk42Entity.elevationFor(Mk42Entity.BALLISTICS,
                             Math.hypot(at.x - eye.x, at.z - eye.z), at.y - eye.y))) continue;
@@ -442,7 +447,8 @@ public final class OutpostDefences {
         gunner.addTag("jeg_gunner_spawn_checked");
         gunner.setPersistenceRequired();
         gunner.setCanJoinRaid(false);
-        gunner.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+        gunner.setItemSlot(EquipmentSlot.MAINHAND, site.manualFirearms && site.variant > 0
+                ? OutpostGuards.loadedWeapon("combat_pistol") : new ItemStack(Items.CROSSBOW));
         gunner.setNoAi(true);
         OutpostUniform.dress(gunner, site);
         if (!level.addFreshEntity(gunner)) return;

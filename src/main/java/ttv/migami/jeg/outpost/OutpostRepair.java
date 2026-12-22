@@ -36,7 +36,8 @@ public final class OutpostRepair {
     static final int GRACE = 600;
     private static final int MAX_DAMAGE = 16384;
     private static final Map<ServerLevel, OutpostRepair> ACTIVE = new ConcurrentHashMap<>();
-    private final Map<Integer, OutpostRepairPlan> plans = new HashMap<>();
+    private record PlanKey(int variant, int version, CoastalBatteryLayout battery) {}
+    private final Map<PlanKey, OutpostRepairPlan> plans = new HashMap<>();
     private final Long2ObjectOpenHashMap<List<Site>> chunks = new Long2ObjectOpenHashMap<>();
     private final Set<Site> indexed = new HashSet<>();
     private final Map<UUID, BlockPos> visiting = new HashMap<>();
@@ -111,7 +112,7 @@ public final class OutpostRepair {
             for (var site : loaded) {
                 indexed.add(site);
                 if (site.variant == 0) continue;
-                site.profile.battery().ifPresent(b -> index(site, b.bounds()));
+                site.profile.batteryBounds().ifPresent(bounds -> index(site, bounds));
                 var area = site.bounds().inflate(OutpostRepairPlan.TERRAIN_MARGIN, 0, OutpostRepairPlan.TERRAIN_MARGIN);
                 index(site, area);
             }
@@ -155,10 +156,9 @@ public final class OutpostRepair {
         for (var site : sites) if (OutpostUpgrade.hold(level, site) == null) repair.record(level, site, pos, before);
     }
 
-    private OutpostRepairPlan plan(ServerLevel level, Site site) {
-        boolean regional = site.profile.version() > 0;
-        return plans.computeIfAbsent(regional ? -site.variant : site.variant,
-                key -> new OutpostRepairPlan(level, site.variant, regional));
+    OutpostRepairPlan plan(ServerLevel level, Site site) {
+        return plans.computeIfAbsent(new PlanKey(site.variant, site.profile.version(), site.profile.batteryLayout().orElse(null)),
+                key -> new OutpostRepairPlan(level, key.variant(), key.version(), key.battery()));
     }
 
     private void record(ServerLevel level, Site site, BlockPos pos, BlockState before) {

@@ -1,12 +1,20 @@
 package ttv.migami.jeg.outpost;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.WallBlock;
 import ttv.migami.jeg.outpost.OutpostSites.Site;
 
 final class OutpostScenery {
+    private static final int DECOR_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
     private OutpostScenery() {}
 
     static void install(ServerLevel level, Site site) {
@@ -21,21 +29,37 @@ final class OutpostScenery {
         if (!level.hasChunksAt(Math.min(a.getX(), b.getX()), Math.min(a.getZ(), b.getZ()),
                 Math.max(a.getX(), b.getX()), Math.max(a.getZ(), b.getZ()))) return;
 
+        if (site.profile.version() == 3 && !BiomeSkin.apply(level, site)) return;
         var plan = site.profile.version() == 0
                 ? OutpostDecor.plan(OutpostRegion.of(level.getBiome(site.center)),
                         site.variant == Outposts.AIRFIELD ? 3 : site.variant)
                 : RegionalScenery.plan(level, site);
         site.decorPending = false;
         OutpostSites.get(level).setDirty();
+        boolean redesigned = site.profile.version() >= 2;
+        var connections = new ArrayList<BlockPos>();
         for (var cell : plan) {
             var pos = site.at(cell.x(), cell.y(), cell.z());
             var current = level.getBlockState(pos);
             if (!current.isAir() && !current.is(Blocks.SHORT_GRASS) && !current.is(Blocks.SHORT_DRY_GRASS)
                     && !(current.is(Blocks.SNOW) && current.getValue(SnowLayerBlock.LAYERS) == 1)) continue;
             var state = cell.state().rotate(site.rotation);
-            if (state.canSurvive(level, pos)) {
-                level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            if (state.canSurvive(level, pos) && level.setBlock(pos, state, DECOR_FLAGS) && redesigned
+                    && (state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock)) {
+                connections.add(pos);
             }
         }
+        // A wall can inherit its post from the wall above it.
+        connections.sort(Comparator.<BlockPos>comparingInt(BlockPos::getY).reversed());
+        for (BlockPos pos : connections) refreshConnections(level, pos);
+    }
+
+    private static void refreshConnections(ServerLevel level, BlockPos pos) {
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            if (!level.hasChunkAt(pos.relative(direction))) return;
+        }
+        var current = level.getBlockState(pos);
+        var connected = Block.updateFromNeighbourShapes(current, level, pos);
+        if (connected != current) level.setBlock(pos, connected, DECOR_FLAGS);
     }
 }

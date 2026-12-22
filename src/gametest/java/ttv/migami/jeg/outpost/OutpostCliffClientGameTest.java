@@ -172,7 +172,7 @@ public final class OutpostCliffClientGameTest implements FabricClientGameTest {
     }
 
     private static BlockPos run(ServerLevel level, Rotation rotation) {
-        var id = Reference.id("outpost/cliff/yard_cliff");
+        var id = Reference.id("outpost/v2/cliff/yard_cliff");
         var template = level.getStructureManager().get(id).orElseThrow();
         // The demo command must never place a cliff: it needs a real mountain.
         check(Outposts.CLIFF == 8 && "cliff".equals(Outposts.variantName(8)), "cliff is saved variant 8");
@@ -185,7 +185,7 @@ public final class OutpostCliffClientGameTest implements FabricClientGameTest {
         check(template.placeInWorld(level, origin, origin, settings, level.getRandom(), Block.UPDATE_CLIENTS),
                 "place " + rotation);
         var site = OutpostSites.get(level).register(level, origin, rotation, Outposts.CLIFF, true,
-                new OutpostProfile(1, slot, OutpostRegion.SNOW, 34, true, java.util.Optional.empty()));
+                new OutpostProfile(2, slot, OutpostRegion.SNOW, 34, true, java.util.Optional.empty()));
         OutpostScenery.install(level, site);
         geometry(level, site, rotation);
         crew(level, site, rotation);

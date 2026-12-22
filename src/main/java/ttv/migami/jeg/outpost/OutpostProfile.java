@@ -4,25 +4,66 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.AABB;
 
 record OutpostProfile(int version, long seed, OutpostRegion region, int relief, boolean dry,
                       Optional<Battery> battery) {
+    static final int CURRENT = 3;
     static final OutpostProfile LEGACY = new OutpostProfile(0, 0, OutpostRegion.OTHER, 0, false, Optional.empty());
 
-    record Battery(BlockPos origin, Rotation rotation) {
+    record Battery(BlockPos origin, Rotation rotation, Optional<Identifier> template) {
         static final Codec<Battery> CODEC = RecordCodecBuilder.create(i -> i.group(
                 BlockPos.CODEC.fieldOf("origin").forGetter(Battery::origin),
-                Rotation.CODEC.fieldOf("rotation").forGetter(Battery::rotation)
+                Rotation.CODEC.fieldOf("rotation").forGetter(Battery::rotation),
+                Identifier.CODEC.optionalFieldOf("template").forGetter(Battery::template)
         ).apply(i, Battery::new));
 
-        net.minecraft.world.phys.AABB bounds() {
-            return net.minecraft.world.phys.AABB.encapsulatingFullBlocks(origin, at(10, 11, 20));
+        Battery(BlockPos origin, Rotation rotation) {
+            this(origin, rotation, Optional.empty());
+        }
+
+        Battery(BlockPos origin, Rotation rotation, Identifier template) {
+            this(origin, rotation, Optional.of(template));
+        }
+
+        Optional<CoastalBatteryLayout> layout(int version) {
+            if (template.isPresent()) return CoastalBatteryLayout.find(template.get());
+            return switch (version) {
+                case 1 -> Optional.of(CoastalBatteryLayout.LEGACY);
+                case 2 -> Optional.of(CoastalBatteryLayout.REGIONAL);
+                default -> Optional.empty();
+            };
         }
 
         BlockPos at(int x, int y, int z) {
-            return origin.offset(new BlockPos(x, y, z).rotate(rotation));
+            return at(new BlockPos(x, y, z));
         }
+
+        BlockPos at(BlockPos local) {
+            return origin.offset(local.rotate(rotation));
+        }
+    }
+
+    Optional<CoastalBatteryLayout> batteryLayout() {
+        return battery.flatMap(piece -> piece.layout(version));
+    }
+
+    Optional<BlockPos> batteryGuardHome() {
+        return batteryLayout().map(layout -> battery.orElseThrow().at(layout.guardHome()));
+    }
+
+    Optional<AABB> batteryBounds() {
+        return batteryLayout().map(layout -> {
+            Battery piece = battery.orElseThrow();
+            return AABB.of(layout.bounds(piece.origin(), piece.rotation()));
+        });
+    }
+
+    boolean batteryInRange(BlockPos pos, double range) {
+        return batteryLayout().stream().flatMap(layout -> layout.mounts().stream())
+                .anyMatch(mount -> battery.orElseThrow().at(mount.position()).closerThan(pos, range));
     }
 
     static final Codec<OutpostProfile> CODEC = RecordCodecBuilder.create(i -> i.group(

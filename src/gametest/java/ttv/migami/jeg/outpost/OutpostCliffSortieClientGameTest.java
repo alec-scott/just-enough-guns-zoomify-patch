@@ -150,11 +150,11 @@ public final class OutpostCliffSortieClientGameTest implements FabricClientGameT
     private void setup(ServerLevel level) {
         var origin = new BlockPos(36, 0, -48);
         var rotation = Rotation.CLOCKWISE_90;
-        var template = level.getStructureManager().get(Reference.id("outpost/cliff/yard_cliff")).orElseThrow();
+        var template = level.getStructureManager().get(Reference.id("outpost/v2/cliff/yard_cliff")).orElseThrow();
         check(template.placeInWorld(level, origin, origin, new StructurePlaceSettings().setRotation(rotation)
                 .setKnownShape(true), level.getRandom(), Block.UPDATE_CLIENTS), "template");
         site = OutpostSites.get(level).register(level, origin, rotation, Outposts.CLIFF, true,
-                new OutpostProfile(1, 271, OutpostRegion.MOUNTAIN, 42, true, Optional.empty()));
+                new OutpostProfile(2, 271, OutpostRegion.MOUNTAIN, 42, true, Optional.empty()));
         site.staffed = site.expandedRoster = site.rosterChecked = true;
         site.decorPending = false;
         for (var pad : OutpostHelicopter.pads(site)) {

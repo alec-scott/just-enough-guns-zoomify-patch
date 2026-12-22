@@ -122,11 +122,11 @@ public final class OutpostGenerationClientGameTest implements FabricClientGameTe
         tag.remove("jeg:intentional_vanilla");
         saved.remove("jeg:intentional_vanilla");
         if (yard) {
-            var origin = id.equals(Reference.id("outpost/regional/yard_airfield"))
+            var origin = id.equals(Reference.id("outpost/v3/regional/yard_airfield"))
                     ? piece.getPosition().offset(new BlockPos(16, 0, 32).rotate(piece.getRotation())) : piece.getPosition();
             var site = OutpostSites.get(level).all.get(origin);
-            check(site != null && site.variant > 0 && site.rotation == piece.getRotation()
-                    && id.equals(Reference.id("outpost/regional/yard_" + Outposts.variantName(site.variant))), "Missing yard");
+            check(site != null && site.variant > 0 && site.profile.version() == 3 && site.rotation == piece.getRotation()
+                    && id.equals(Reference.id("outpost/v3/regional/yard_" + Outposts.variantName(site.variant))), "Missing yard");
         } else {
             check(id.toString().equals("minecraft:pillager_outpost/base_plate") && start.getPieces().size() > 1, "Lost tower");
         }

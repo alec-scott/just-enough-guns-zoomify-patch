@@ -15,8 +15,8 @@ final class OutpostLoadouts {
     static String weapon(Site site, BlockPos home, int slot, boolean responder) {
         var profile = site.profile;
         if (profile.version() == 0) return LEGACY.get((slot + site.variant - 1) % LEGACY.size());
-        if (!responder && profile.battery().isPresent()
-                && home.equals(profile.battery().get().at(5, 5, 4))) return profile.pick(0x50494552L, 3) == 0 ? PUMP : SMG;
+        if (!responder && profile.batteryGuardHome().filter(home::equals).isPresent())
+            return profile.pick(0x50494552L, 3) == 0 ? PUMP : SMG;
         return regional(profile, site.variant, slot);
     }
 
@@ -24,7 +24,7 @@ final class OutpostLoadouts {
         // Responders use a continuous ordinal. Repeat the post duties, never the specialist allowance.
         int roll = profile.pick(0x474541520000L + variant * 256L + slot, 100);
         int post = slot % (variant == Outposts.AIRFIELD ? 12 : variant == Outposts.CLIFF ? 7 : 8);
-        boolean coast = profile.battery().isPresent();
+        boolean coast = profile.batteryLayout().isPresent();
         String line = switch (profile.region()) {
             case TAIGA, FOREST, JUNGLE -> roll < 70 ? QUIET : SMG;
             case SNOW, MOUNTAIN -> roll < 75 ? INFANTRY : SEMI;

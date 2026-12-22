@@ -48,18 +48,22 @@ final class OutpostRepairPlan {
         return x == 0 && z == 1 ? Blocks.OCHRE_FROGLIGHT : Blocks.SMOOTH_STONE;
     }
 
-    OutpostRepairPlan(ServerLevel level, int variant, boolean regional) {
+    OutpostRepairPlan(ServerLevel level, int variant, int version, CoastalBatteryLayout layout) {
+        boolean regional = version > 0;
         boolean cliff = variant == Outposts.CLIFF;
         boolean strip = variant == Outposts.AIRFIELD;
-        boolean coast = variant < 0;
-        width = coast ? 11 : cliff ? 96 : strip ? 80 : 48;
-        depth = coast ? 21 : cliff ? 72 : width;
-        height = coast ? 12 : cliff ? 56 : 25;
+        boolean coast = variant == Outposts.COAST_BATTERY;
+        var dimensions = coast ? layout.size() : null;
+        width = coast ? dimensions.getX() : cliff ? 96 : strip ? 80 : 48;
+        depth = coast ? dimensions.getZ() : cliff ? 72 : width;
+        height = coast ? dimensions.getY() : cliff ? 56 : 25;
         dx = strip ? 16 : 0;
         dz = strip ? 32 : 0;
-        battery = regional && !cliff && !coast ? new OutpostRepairPlan(level, -1, true) : null;
+        battery = layout != null && regional && !cliff && !coast
+                ? new OutpostRepairPlan(level, Outposts.COAST_BATTERY, version, layout) : null;
         blocks = new BlockState[width * depth * height];
-        var id = coast ? Reference.id("outpost/regional/coast_battery") : regional ? Outposts.regional(variant)
+        if (version < 0 || version > OutpostProfile.CURRENT) return;
+        var id = coast ? layout.template() : regional ? Outposts.regional(variant, version)
                 : Reference.id("outpost/yard_" + Outposts.variantName(variant));
         var template = level.getStructureManager().get(id);
         if (template.isEmpty() || template.get().getSize().getX() != width
@@ -90,16 +94,19 @@ final class OutpostRepairPlan {
 
     Map<BlockPos, BlockState> blueprint(Site site) {
         var result = new LinkedHashMap<BlockPos, BlockState>();
-        append(result, site.origin, site.rotation);
-        if (battery != null) site.profile.battery().ifPresent(b -> battery.append(result, b.origin(), b.rotation()));
+        append(result, site.origin, site.rotation, site);
+        if (battery != null) site.profile.battery().ifPresent(b -> battery.append(result, b.origin(), b.rotation(), null));
         return result;
     }
 
-    private void append(Map<BlockPos, BlockState> result, BlockPos origin, Rotation rotation) {
+    private void append(Map<BlockPos, BlockState> result, BlockPos origin, Rotation rotation, Site site) {
         for (int i = 0; i < blocks.length; i++) {
             if (blocks[i] == null) continue;
             var local = new BlockPos(i % width - dx, i / (width * depth), i / width % depth - dz);
-            result.put(origin.offset(local.rotate(rotation)), blocks[i].rotate(rotation));
+            var state = blocks[i];
+            if (site != null && site.profile.version() == 3)
+                state = BiomeSkin.remap(site, local.getX() + dx, local.getY(), local.getZ() + dz, state);
+            result.put(origin.offset(local.rotate(rotation)), state.rotate(rotation));
         }
     }
 
@@ -114,12 +121,12 @@ final class OutpostRepairPlan {
     boolean matches(Site site, BlockPos pos, BlockState state) {
         if (battery != null && site.profile.battery().isPresent()) {
             var b = site.profile.battery().get();
-            if (battery.matches(b.origin(), b.rotation(), pos, state, false)) return true;
+            if (battery.matches(b.origin(), b.rotation(), pos, state, false, null)) return true;
         }
-        return matches(site.origin, site.rotation, pos, state, site.variant != Outposts.CLIFF);
+        return matches(site.origin, site.rotation, pos, state, site.variant != Outposts.CLIFF, site);
     }
 
-    private boolean matches(BlockPos origin, Rotation rotation, BlockPos pos, BlockState state, boolean terrain) {
+    private boolean matches(BlockPos origin, Rotation rotation, BlockPos pos, BlockState state, boolean terrain, Site site) {
         Rotation inverse = switch (rotation) {
             case CLOCKWISE_90 -> Rotation.COUNTERCLOCKWISE_90;
             case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90;
@@ -129,7 +136,10 @@ final class OutpostRepairPlan {
         int x = local.getX() + dx, z = local.getZ() + dz, y = local.getY();
         if (inside(x, y, z)) {
             var expected = blocks[index(x, y, z)];
-            return expected != null && expected.is(state.getBlock());
+            if (expected == null) return false;
+            if (site != null && site.profile.version() == 3 && !site.decorPending)
+                expected = BiomeSkin.remap(site, x, y, z, expected);
+            return expected.is(state.getBlock());
         }
         return terrain && y >= -12 && y <= 6 && x >= -TERRAIN_MARGIN && z >= -TERRAIN_MARGIN
                 && x < width + TERRAIN_MARGIN && z < depth + TERRAIN_MARGIN && TERRAIN.contains(state.getBlock());

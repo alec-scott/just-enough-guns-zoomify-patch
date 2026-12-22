@@ -2,16 +2,22 @@
 
 ## Template inputs
 
+The seven v2 core yards share gate, road, command floor, loot and rooftop sockets. Timber and canvas distinguish field and stockade, masonry and tiled roofs distinguish highland and kasbah, and industrial halls distinguish depot and polar. The airfield has a glazed control tower, hangar and separate lookouts. The coastal battery has a ready room and twin flank stairs. Rooftop fabric follows the local biome. Family accents use green terracotta for woodland, oxidized copper for depot, dark oak for highland, yellow for airfield, red for polar and cyan glazed terracotta for kasbah. A paired battery takes precedence with cyan trim.
+
+New regional starts and their batteries use the v2 paths below. Saved .36 starts still resolve and repair against the corresponding unprefixed regional/ and cliff/ templates. Preserve the original four Field Camps, yard_v1 and all upgrade templates. The pool catalogs the four original Field Camps and nine v2 pieces. It excludes the nine historical regional pieces.
+
+Run `python -B regional.py` from structure/ for the seven redesigned yards and battery, and `cliff.py` separately for the cliff. Use `build_field_camps.py --pool-only` for the catalog and `verify_yard_v1.py` to check membership and historical hashes. Supply the 26.1.2 client jar as the positional argument to regional.py and verify_yard_v1.py when needed.
+
 Put rigid Java structure NBT in `src/main/resources/resourcepacks/outposts/data/jeg/structure/outpost/`. The pool is `src/main/resources/resourcepacks/outposts/data/minecraft/worldgen/template_pool/pillager_outpost/jeg_yards.json`. Each filename below is the path after `jeg:outpost/`, plus `.nbt`. Use local block coordinates, x east, y up, z south. Sizes and ranges below use x, y, z and inclusive endpoints. Save no entities. Use explicit air for clearance and structure void where natural terrain must survive. Keep old upgrade templates and identifiers unchanged.
 
 | Saved variant | Template | Size | Site frame |
 | --- | --- | --- | --- |
 | 0 | yard_v1 | historical | unchanged |
-| 1, 2, 3 | regional/yard_field, regional/yard_depot, regional/yard_highland | 48 × 25 × 48 | origin at local zero |
-| 4 | regional/yard_airfield | 80 × 25 × 80 | core starts at template (16,0,32) |
-| 5, 6, 7 | regional/yard_polar, regional/yard_kasbah, regional/yard_stockade | 48 × 25 × 48 | same gameplay frame as field |
-| 8 | cliff/yard_cliff | 96 × 56 × 72 | origin at local zero, no core offset |
-| optional second piece | regional/coast_battery | 11 × 12 × 21 | independent origin and rotation |
+| 1, 2, 3 | v2/regional/yard_field, v2/regional/yard_depot, v2/regional/yard_highland | 48 × 25 × 48 | origin at local zero |
+| 4 | v2/regional/yard_airfield | 80 × 25 × 80 | core starts at template (16,0,32) |
+| 5, 6, 7 | v2/regional/yard_polar, v2/regional/yard_kasbah, v2/regional/yard_stockade | 48 × 25 × 48 | same gameplay frame as field |
+| 8 | v2/cliff/yard_cliff | 96 × 56 × 72 | origin at local zero, no core offset |
+| optional second piece | v2/regional/coast_battery | 11 × 12 × 21 | independent origin and rotation |
 
 `OutpostGenerationMixin` runs only after a valid vanilla overworld start. Pack off leaves vanilla untouched. The existing seeded 10% branch and its saved marker remain intact. Selection uses the world seed and original start chunk, a 5 × 5 noise survey at 20-block spacing, and worldgen rotation. Forest, jungle and badlands edge themes may replace the centre theme when they outnumber it and have at least five survey columns. No new start biomes. Missing or incorrectly sized optional assets fall back to a base yard or omit the battery. Never add a cliff or battery through migration, repair or demo placement. Keep the existing protected conversion and exemption checks for eligible legacy outposts including ruins.
 

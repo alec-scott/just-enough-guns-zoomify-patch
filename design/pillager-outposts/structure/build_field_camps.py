@@ -41,8 +41,8 @@ def main():
     if '--templates-only' in sys.argv:
         return
     paths = [f'yard_{v}' for v in VARIANTS]
-    paths += [f'regional/yard_{v}' for v in (*VARIANTS, 'polar', 'kasbah', 'stockade')]
-    paths += ['cliff/yard_cliff', 'regional/coast_battery']
+    paths += [f'v2/regional/yard_{v}' for v in (*VARIANTS, 'polar', 'kasbah', 'stockade')]
+    paths += ['v2/cliff/yard_cliff', 'v2/regional/coast_battery', 'coastal/v1/coast_battery']
     pool = {
         'elements': [{'element': {'element_type': 'minecraft:single_pool_element',
                                   'location': f'jeg:outpost/{v}',
@@ -51,7 +51,7 @@ def main():
                       'weight': 1} for v in paths],
         'fallback': 'minecraft:empty',
     }
-    with open(POOL, 'w', encoding='utf-8', newline='\n') as f:
+    with open(POOL, 'w', encoding='utf-8', newline=os.linesep) as f:
         json.dump(pool, f, indent=2)
         f.write('\n')
     print(f'wrote {os.path.relpath(POOL, ROOT)}: {len(paths)} elements, equal weight')
