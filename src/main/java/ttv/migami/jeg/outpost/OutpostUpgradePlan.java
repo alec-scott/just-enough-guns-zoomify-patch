@@ -13,6 +13,7 @@ import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.Identifier;
@@ -40,9 +41,14 @@ final class OutpostUpgradePlan {
     private static final List<Property<?>> FIXED_PROPERTIES = List.of(BlockStateProperties.AXIS,
             BlockStateProperties.HORIZONTAL_FACING, BlockStateProperties.HALF, BlockStateProperties.SLAB_TYPE,
             BlockStateProperties.WATERLOGGED);
-    private static final Set<Block> SOIL = Set.of(Blocks.GRASS_BLOCK, Blocks.DIRT, Blocks.COARSE_DIRT,
-            Blocks.STONE, Blocks.ANDESITE, Blocks.DIORITE, Blocks.GRANITE, Blocks.GRAVEL, Blocks.SAND,
-            Blocks.SANDSTONE, Blocks.RED_SAND, Blocks.PODZOL, Blocks.ROOTED_DIRT, Blocks.SNOW_BLOCK);
+    private static final int ORIGINAL_DEPTH = 6;
+    private static final int MAX_DEPTH = 16;
+    private static final Identifier ASURINE = Identifier.fromNamespaceAndPath("create", "asurine");
+    private static final Set<Block> ROCK = Set.of(Blocks.STONE, Blocks.ANDESITE, Blocks.DIORITE,
+            Blocks.GRANITE, Blocks.GRAVEL, Blocks.DEEPSLATE, Blocks.TUFF);
+    private static final Set<Block> SURFACE = Set.of(Blocks.GRASS_BLOCK, Blocks.PODZOL, Blocks.MOSS_BLOCK,
+            Blocks.COARSE_DIRT, Blocks.ROOTED_DIRT, Blocks.PACKED_MUD);
+    private static final Set<Block> SOIL = Set.of(Blocks.DIRT, Blocks.SAND, Blocks.SANDSTONE, Blocks.RED_SAND, Blocks.SNOW_BLOCK);
     private static final Set<Block> PLANTS = Set.of(Blocks.BUSH, Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.FERN,
             Blocks.LARGE_FERN, Blocks.SNOW, Blocks.SHORT_DRY_GRASS, Blocks.TALL_DRY_GRASS, Blocks.DEAD_BUSH);
     private final ServerLevel level;
@@ -58,7 +64,8 @@ final class OutpostUpgradePlan {
     private BlockPos lootSource;
     private final Map<BlockPos, BlockEntity> entities = new HashMap<>();
     final Path backup;
-    private final AABB area;
+    private AABB area;
+    private OutpostVegetation vegetation;
 
     OutpostUpgradePlan(ServerLevel level, OutpostUpgrade.Candidate candidate) {
         this.level = level;
@@ -66,9 +73,13 @@ final class OutpostUpgradePlan {
         site = candidate.site();
         vanilla = candidate.start() != null;
         variant = Math.max(1, site.variant);
-        area = vanilla ? site.bounds().expandTowards(0, -Math.clamp(site.origin.getY() - level.getMinY(), 0, 6), 0)
-                .expandTowards(0, 1, 0) : site.bounds();
+        area = bounds(MAX_DEPTH);
         backup = path(level, site);
+    }
+
+    private AABB bounds(int depth) {
+        return vanilla ? site.bounds().expandTowards(0, -Math.clamp(site.origin.getY() - level.getMinY(), 0, depth), 0)
+                .expandTowards(0, 1, 0) : site.bounds();
     }
 
     static Path path(ServerLevel level, Site site) {
@@ -100,8 +111,14 @@ final class OutpostUpgradePlan {
                     && level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getResourceKey(start.getStructure())
                     .filter(BuiltinStructures.PILLAGER_OUTPOST::equals).isPresent(), "no eligible vanilla start");
         }
-        checkArea(loaded);
         var previous = Files.exists(backup) ? readBackup() : null;
+        // Original v1 fingerprints cover six blocks below the yard.
+        if (vanilla && previous != null) {
+            int depth = previous.getIntOr("depth", ORIGINAL_DEPTH);
+            require(depth == ORIGINAL_DEPTH || depth == MAX_DEPTH, "backup conflict: invalid depth");
+            area = bounds(depth);
+        }
+        checkArea(loaded);
         if (previous != null) {
             var current = fingerprint(false);
             if (current.equals(previous.getStringOr("afterHash", ""))) {
@@ -149,14 +166,18 @@ final class OutpostUpgradePlan {
             }
             if (!target.containsKey(pos)) target.put(pos, AIR);
         }
-        if (vanilla) terrain();
+        if (vanilla) {
+            vegetation = new OutpostVegetation(level, area, old.keySet());
+            terrain();
+        }
         for (var e : target.entrySet()) {
             var pos = e.getKey();
             var actual = level.getBlockState(pos);
             var next = e.getValue();
+            require(area.contains(pos.getCenter()), "edit out of bounds");
             if (actual == next || actual.isAir() && next.isAir()) continue;
             if (!vanilla && old.containsKey(pos) && old.get(pos) == next) continue;
-            if (!old.containsKey(pos) && !actual.isAir() && !plant(actual)
+            if (!old.containsKey(pos) && !actual.isAir() && !(vanilla ? vegetation.canClear(pos, actual) : plant(actual))
                     && !(vanilla && soil(actual) && pos.getY() <= site.origin.getY() + 5)) {
                 if (!vanilla && next.isAir()) continue;
                 throw new IllegalArgumentException("obstruction " + actual + " at " + pos.toShortString());
@@ -334,32 +355,99 @@ final class OutpostUpgradePlan {
     }
 
     private boolean soil(BlockState s) {
-        return SOIL.contains(s.getBlock());
+        return SOIL.contains(s.getBlock()) || SURFACE.contains(s.getBlock()) || rock(s);
+    }
+
+    private boolean rock(BlockState s) {
+        return ROCK.contains(s.getBlock()) || ASURINE.equals(BuiltInRegistries.BLOCK.getKey(s.getBlock()));
+    }
+
+    private boolean support(BlockPos p, BlockState state) {
+        // A suspended sand or gravel stack can fall on the first neighbour update.
+        // Leave a backed stack intact, but never extend the search past the journal.
+        while (state.getBlock() instanceof FallingBlock && soil(state)) {
+            if (p.getY() <= area.minY) return false;
+            p = p.below();
+            state = level.getBlockState(p);
+        }
+        return soil(state) || ore(state) || p.getY() == level.getMinY() && state.is(Blocks.BEDROCK);
+    }
+
+    private boolean ore(BlockState s) {
+        var id = BuiltInRegistries.BLOCK.getKey(s.getBlock());
+        return (id.getNamespace().equals("minecraft") || id.getNamespace().equals("create"))
+                && id.getPath().endsWith("_ore") && !s.hasBlockEntity() && s.getFluidState().isEmpty()
+                && s.isSolidRender();
+    }
+
+    private boolean rockLayer(BlockPos p) {
+        var below = level.getBlockState(p.below());
+        if (!rock(below) && !ore(below)) return false;
+        int adjacent = 0;
+        for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            var side = p.relative(dir);
+            if (level.hasChunkAt(side) && rock(level.getBlockState(side))) adjacent++;
+        }
+        return adjacent >= 2;
+    }
+
+    private boolean craterRim(BlockPos top, BlockPos column) {
+        if (top.getY() > column.getY() + 1
+                || !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator)) return false;
+        int gaps = 0;
+        for (var p : BlockPos.betweenClosed(column.offset(-4, 0, -4), column.offset(4, 0, 4))) {
+            if (area.contains(p.getCenter()) && level.getBlockState(p).isAir()
+                    && level.getBlockState(p.below()).isAir() && ++gaps >= 4) return true;
+        }
+        return false;
     }
 
     private boolean plant(BlockState s) {
         return PLANTS.contains(s.getBlock()) || s.is(BlockTags.FLOWERS);
     }
 
-    private final Set<BlockPos> checkedGround = new HashSet<>();
+    private final Map<BlockPos, BlockPos> checkedGround = new HashMap<>();
 
     private void checkGround(BlockPos pos) {
         var column = pos.atY(site.origin.getY());
-        if (!checkedGround.add(column)) return;
-        var top = column;
-        while (soil(level.getBlockState(top.above())) && !old.containsKey(top.above())) top = top.above();
+        var top = checkedGround.get(column);
+        boolean checked = top != null;
+        if (!checked) {
+            top = column;
+            while (soil(level.getBlockState(top.above())) && !old.containsKey(top.above())) top = top.above();
+            checkedGround.put(column, top);
+        }
+        require(pos.getY() <= top.getY(), "disconnected terrain at " + pos.toShortString());
+        if (checked) return;
         var cap = level.getBlockState(top);
         var reason = "possible construction " + cap + " at " + top.toShortString();
         boolean sand = cap.is(Blocks.SAND) || cap.is(Blocks.RED_SAND);
-        require(sand || cap.is(Blocks.GRASS_BLOCK) || cap.is(Blocks.PODZOL)
-                || cap.is(Blocks.DIRT) && old.containsKey(top.above()), reason);
+        var source = level.getChunkSource();
+        boolean noise = source.getGenerator() instanceof NoiseBasedChunkGenerator;
+        var below = level.getBlockState(top.below());
+        var above = level.getBlockState(top.above());
+        require(sand || SURFACE.contains(cap.getBlock())
+                || cap.is(Blocks.DIRT) && (old.containsKey(top.above())
+                        || above.is(BlockTags.LOGS) && vegetation.canClear(top.above(), above)
+                        || top.equals(column) && (rock(below) || below.isAir()) && craterRim(top, column))
+                || noise && top.equals(column) && rock(cap) && rockLayer(top), reason);
+        boolean rocky = rock(cap);
         for (var p = top.below(); p.getY() >= column.getY() - 1; p = p.below()) {
             var layer = level.getBlockState(p);
-            require(sand ? layer.is(cap.getBlock()) || layer.is(Blocks.SANDSTONE)
-                    : layer.is(Blocks.DIRT) || p.getY() < column.getY() && top.getY() - p.getY() >= 4
-                    && layer.is(Blocks.STONE), reason);
+            if (sand) {
+                require(layer.is(cap.getBlock()) || layer.is(Blocks.SANDSTONE), reason);
+            } else if (p.getY() < column.getY()) {
+                require(rocky ? rock(layer) || ore(layer) : layer.is(Blocks.DIRT)
+                        || top.getY() - p.getY() >= 4 && layer.is(Blocks.STONE)
+                        || noise && (ore(layer) || rock(layer) && rockLayer(p)
+                                || (rock(layer) || layer.isAir()) && craterRim(top, column)), reason);
+            } else if (rock(layer)) {
+                require(noise && rockLayer(p), reason);
+                rocky = true;
+            } else {
+                require(!rocky && (layer.is(Blocks.DIRT) || layer.isAir() && craterRim(top, column)), reason);
+            }
         }
-        var source = level.getChunkSource();
         int sides = 0;
         for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             var side = top.relative(dir);
@@ -368,21 +456,23 @@ final class OutpostUpgradePlan {
             if (top.getY() > column.getY() && straightEdge(top, dir)) {
                 int lowerBase = source.getGenerator().getBaseHeight(side.getX(), side.getZ(),
                         Heightmap.Types.OCEAN_FLOOR_WG, level, source.randomState());
-                require(lowerBase <= top.getY() || level.getBlockState(side.below()).is(Blocks.GRASS_BLOCK)
+                require(lowerBase <= top.getY() || SURFACE.contains(level.getBlockState(side.below()).getBlock())
                         && adaptedSurface(side.below()) && adaptedSurface(top), reason + ", straight terrace above cut ground");
             }
         }
         if (sides >= 2) {
             for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
                 var side = top.relative(dir).below();
-                require(!level.hasChunkAt(side) || soil(level.getBlockState(side)) || old.containsKey(side), reason);
+                require(!level.hasChunkAt(side) || soil(level.getBlockState(side)) || old.containsKey(side)
+                        || (level.getBlockState(side).isAir() || vegetation.canClear(side, level.getBlockState(side)))
+                        && craterRim(top, column), reason);
             }
         }
         // Sample ordinary continuous turf sparsely. Check raised edges against untouched generator noise.
         if (sides > 0 || (top.getX() & 7) == 0 && (top.getZ() & 7) == 0) {
             int base = source.getGenerator().getBaseHeight(top.getX(), top.getZ(),
                     Heightmap.Types.OCEAN_FLOOR_WG, level, source.randomState());
-            require(top.getY() < base || top.getY() == base && cap.is(Blocks.GRASS_BLOCK) && adaptedSurface(top),
+            require(top.getY() < base || top.getY() == base && SURFACE.contains(cap.getBlock()) && adaptedSurface(top),
                     reason + ", generator surface " + base);
         }
     }
@@ -394,15 +484,23 @@ final class OutpostUpgradePlan {
         if (!(source.getGenerator() instanceof NoiseBasedChunkGenerator generator)) return false;
         var cp = ChunkPos.containing(top);
         var adjustment = adjustments.computeIfAbsent(cp, chunk -> {
-            // Beardifier follows structure references. Only allow the already loaded tower start.
-            var start = candidate.start();
-            var pos = start.getChunkPos();
+            // Reproduce the generator's full terrain adjustment, including non-overlapping
+            // underground structures. Beardifier follows references synchronously, so every
+            // contributing start must be present already. checkArea ruled out overlaps.
             var loaded = source.getChunkNow(chunk.x(), chunk.z());
-            if (loaded == null || source.getChunkNow(pos.x(), pos.z()) == null) return Beardifier.EMPTY;
+            if (loaded == null) return Beardifier.EMPTY;
             for (var entry : loaded.getAllReferences().entrySet()) {
                 if (entry.getValue().isEmpty() || entry.getKey().terrainAdaptation() == TerrainAdjustment.NONE) continue;
-                if (entry.getKey() != start.getStructure() || entry.getValue().size() != 1
-                        || !entry.getValue().contains(pos.pack())) return Beardifier.EMPTY;
+                for (long ref : entry.getValue()) {
+                    var pos = ChunkPos.unpack(ref);
+                    var origin = source.getChunkNow(pos.x(), pos.z());
+                    if (origin == null) return Beardifier.EMPTY;
+                    var start = origin.getStartForStructure(entry.getKey());
+                    if (start == null || !start.isValid() || !start.getChunkPos().equals(pos)
+                            || start.getStructure() != entry.getKey()
+                            || start != candidate.start() && AABB.of(start.getBoundingBox()).intersects(area))
+                        return Beardifier.EMPTY;
+                }
             }
             return Beardifier.forStructuresInChunk(level.structureManager(), chunk);
         });
@@ -429,20 +527,22 @@ final class OutpostUpgradePlan {
         for (int x = (int) area.minX; x < area.maxX; x++) for (int z = (int) area.minZ; z < area.maxZ; z++) {
             var ground = new BlockPos(x, site.origin.getY(), z);
             int depth = 1;
-            while (depth <= 6 && ground.getY() - depth >= level.getMinY() && !soil(level.getBlockState(ground.below(depth)))) {
-                if (ground.getY() - depth == level.getMinY() && level.getBlockState(ground.below(depth)).is(Blocks.BEDROCK)) break;
-                var p = ground.below(depth++);
-                require(level.getBlockState(p).isAir() || old.containsKey(p) || plant(level.getBlockState(p)),
-                        "unsupported terrain " + level.getBlockState(p) + " at " + p.toShortString());
+            while (ground.getY() - depth >= area.minY) {
+                var p = ground.below(depth);
+                var state = level.getBlockState(p);
+                if (support(p, state)) break;
+                require(state.isAir() || old.containsKey(p) || vegetation.canClear(p, state),
+                        "unsupported terrain " + state + " at " + p.toShortString());
                 target.put(p, Blocks.DIRT.defaultBlockState());
+                depth++;
             }
-            require(depth <= 6 && ground.getY() - depth >= level.getMinY(), "steep drop");
+            require(ground.getY() - depth >= area.minY, "steep drop at " + ground.toShortString());
             target.putIfAbsent(ground, Blocks.GRASS_BLOCK.defaultBlockState());
             for (int y = 1; y <= 25; y++) {
                 var p = ground.above(y);
                 var s = level.getBlockState(p);
                 if (s.isAir() || old.containsKey(p)) continue;
-                require(plant(s) || y <= 5 && soil(s), "protected terrain or construction " + s + " at " + p.toShortString());
+                require(y <= 5 && soil(s) || vegetation.canClear(p, s), "protected terrain or construction " + s + " at " + p.toShortString());
                 target.putIfAbsent(p, AIR);
             }
         }
@@ -526,6 +626,7 @@ final class OutpostUpgradePlan {
 
         var root = new CompoundTag();
         var list = new ListTag();
+        if (vanilla && area.minY < bounds(ORIGINAL_DEPTH).minY) root.putInt("depth", MAX_DEPTH);
         root.putLong("origin", site.origin.asLong());
         root.putLong("seed", level.getSeed());
         root.putInt("variant", variant);

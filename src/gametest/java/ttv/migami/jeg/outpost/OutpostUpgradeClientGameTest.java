@@ -19,6 +19,7 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
@@ -511,7 +512,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         }
 
         /** Protected: preview and apply give the same PROTECTED result and nothing is written. */
-        static void protectedSite(ServerLevel level, Fixture f, String why) {
+        static String protectedSite(ServerLevel level, Fixture f, String why) {
             long before = snapshot(level, f);
             int sites = OutpostSites.get(level).all.size();
             var preview = OutpostUpgrade.evaluate(level, f.cp, false);
@@ -519,11 +520,75 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             expect(preview.code() == OutpostUpgrade.Code.PROTECTED && applied.equals(preview), why + ": expected PROTECTED, got " + preview + " / " + applied);
             expect(snapshot(level, f) == before && OutpostSites.get(level).all.size() == sites && !journal(level, f),
                     why + ": protected site was written");
+            return preview.detail();
+        }
+
+        private static void protectedTerrain(ServerLevel level, Fixture f, String why, BlockPos pos) {
+            var expected = "protected terrain or construction " + level.getBlockState(pos) + " at " + pos.toShortString();
+            var reason = protectedSite(level, f, why);
+            expect(reason.endsWith(expected), why + ": expected " + expected + ", got " + reason);
+        }
+
+        private static BlockPos shrub(ServerLevel l, Fixture f, boolean crown) {
+            var stem = f.tower.offset(22, 1, 16);
+            l.setBlock(stem.below(2), Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+            l.setBlock(stem.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            l.setBlock(stem.below().east(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            l.setBlock(stem.below().east().below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+            l.setBlock(stem, Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+            if (!crown) return stem;
+            var near = Blocks.ACACIA_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
+            var mid = near.setValue(LeavesBlock.DISTANCE, 2);
+            for (var off : List.of(new BlockPos(-1, 0, -1), new BlockPos(-1, 0, 0), new BlockPos(1, 0, 0),
+                    new BlockPos(-1, 0, 1), new BlockPos(0, 0, 1)))
+                l.setBlock(stem.offset(off), near, Block.UPDATE_CLIENTS);
+            l.setBlock(stem.above(), near, Block.UPDATE_CLIENTS);
+            l.setBlock(stem.offset(1, 1, 0), mid, Block.UPDATE_CLIENTS);
+            l.setBlock(stem.offset(0, 1, 1), mid, Block.UPDATE_CLIENTS);
+            l.setBlock(stem.above(2), mid, Block.UPDATE_CLIENTS);
+            return stem;
+        }
+
+        private static BlockPos straightTree(ServerLevel l, Fixture f) {
+            var base = f.tower.offset(22, 1, 8);
+            l.setBlock(base.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+            for (int y = 0; y < 4; y++)
+                l.setBlock(base.above(y), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+            var near = Blocks.ACACIA_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
+            var mid = near.setValue(LeavesBlock.DISTANCE, 2);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx != 0 || dz != 0) l.setBlock(base.offset(dx, 3, dz), mid, Block.UPDATE_CLIENTS);
+                    l.setBlock(base.offset(dx, 4, dz), (dx == 0 && dz == 0) ? near : mid, Block.UPDATE_CLIENTS);
+                }
+            }
+            return base;
+        }
+
+        private static void leafyOak(ServerLevel level, Fixture f, boolean secondPost, boolean crosspieces, Direction.Axis axis) {
+            var base = f.tower.offset(22, 1, 8);
+            var log = Blocks.OAK_LOG.defaultBlockState();
+            var limb = log.setValue(RotatedPillarBlock.AXIS, axis);
+            int height = crosspieces ? 3 : 2;
+            for (int dx = 0; dx < 4; dx++) {
+                if (dx == 0 || dx == 3 && secondPost) {
+                    level.setBlock(base.east(dx), log, Block.UPDATE_CLIENTS);
+                    level.setBlock(base.east(dx).above(), log, Block.UPDATE_CLIENTS);
+                    if (crosspieces) level.setBlock(base.east(dx).above(2),
+                            log.setValue(RotatedPillarBlock.AXIS, Direction.Axis.Z), Block.UPDATE_CLIENTS);
+                }
+                level.setBlock(base.east(dx).above(height), limb, Block.UPDATE_CLIENTS);
+            }
+            var leaves = Blocks.OAK_LEAVES.defaultBlockState();
+            for (int dx = -1; dx <= 4; dx++) for (int dz = -1; dz <= 1; dz++) {
+                int distance = 1 + Math.abs(dz) + (dx < 0 || dx > 3 ? 1 : 0);
+                level.setBlock(base.offset(dx, height + 1, dz), leaves.setValue(LeavesBlock.DISTANCE, distance), Block.UPDATE_CLIENTS);
+            }
         }
 
         interface Body { void run(ServerLevel level, Fixture f); }
 
-        static final int COUNT = 20;
+        static final int COUNT = 38;
 
         private static BlockPos towerAt(int index) {
             return new BlockPos(1000 + 160 * index, -62, 4000);
@@ -718,6 +783,122 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
                         && job.lost && jobs.get(f.origin) == job && snapshot(l, f) == before && !journal(l, f),
                         "defeat record not respected " + preview + " / " + applied);
                 jobs.remove(f.origin);
+            });
+            var dryLeaf = Blocks.ACACIA_LEAVES.defaultBlockState()
+                    .setValue(LeavesBlock.PERSISTENT, false)
+                    .setValue(LeavesBlock.DISTANCE, 3)
+                    .setValue(LeavesBlock.WATERLOGGED, false);
+            scenario(level, i++, "dry persistent=false distance=3 acacia canopy", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                for (var p : BlockPos.betweenClosed(f.tower.offset(-8, 4, 8), f.tower.offset(-5, 6, 11)))
+                    l.setBlock(p, dryLeaf, Block.UPDATE_CLIENTS);
+                var outside = f.origin.offset(10, 1, 49);
+                l.setBlock(outside, dryLeaf, Block.UPDATE_CLIENTS);
+                upgraded(l, f, loot);
+                expect(l.getBlockState(outside).equals(dryLeaf), "upgrade edited outside footprint at " + outside);
+            });
+            scenario(level, i++, "bent acacia with tree base and grass mix", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                var trunkBase = f.tower.offset(22, 1, 8);
+                l.setBlock(trunkBase.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(trunkBase, Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(trunkBase.above(1), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(trunkBase.above(2), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var bent = trunkBase.offset(1, 3, 1);
+                l.setBlock(bent, Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(bent.above(), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                for (var p : BlockPos.betweenClosed(bent.offset(-2, 0, -2), bent.offset(2, 2, 2)))
+                    if (l.getBlockState(p).isAir()) l.setBlock(p, dryLeaf, Block.UPDATE_CLIENTS);
+                l.setBlock(trunkBase.west(), Blocks.SHORT_GRASS.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(trunkBase.south(), Blocks.SHORT_GRASS.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var outside = f.origin.offset(12, 1, 50);
+                l.setBlock(outside, Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                upgraded(l, f, loot);
+                expect(l.getBlockState(outside).is(Blocks.ACACIA_LOG), "upgrade edited outside footprint at " + outside);
+            });
+            scenario(level, i++, "eroded acacia shrub on terrain lip", false, (l, f) -> {
+                shrub(l, f, true);
+                upgraded(l, f, loot(l, f.source));
+            });
+            scenario(level, i++, "eroded shrub without crown protected", false, (l, f) -> {
+                var stem = shrub(l, f, false);
+                protectedTerrain(l, f, "eroded shrub without crown", stem);
+            });
+            scenario(level, i++, "two-high suspended post protected", false, (l, f) -> {
+                var stem = shrub(l, f, true);
+                l.setBlock(stem.above(), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                protectedTerrain(l, f, "two-high suspended post", stem);
+            });
+            scenario(level, i++, "four-high straight acacia trunk with crown", false, (l, f) -> {
+                straightTree(l, f);
+                upgraded(l, f, loot(l, f.source));
+            });
+            scenario(level, i++, "extra ground log beside trunk base protected", false, (l, f) -> {
+                var extra = straightTree(l, f).east();
+                l.setBlock(extra, Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                protectedTerrain(l, f, "extra log beside trunk", extra);
+            });
+            scenario(level, i++, "persistent player leaves protected", false, (l, f) -> {
+                var pos = f.tower.offset(-8, 4, 8);
+                l.setBlock(pos, dryLeaf.setValue(LeavesBlock.PERSISTENT, true), Block.UPDATE_CLIENTS);
+                protectedTerrain(l, f, "persistent leaves", pos);
+            });
+            scenario(level, i++, "bare placed logs protected", false, (l, f) -> {
+                var base = f.tower.offset(22, 1, 8);
+                l.setBlock(base.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(base, Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(base.above(), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(base.east(), Blocks.ACACIA_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+                protectedTerrain(l, f, "bare logs", base);
+            });
+            for (var axis : Direction.Axis.values()) {
+                scenario(level, i++, "oak doorway under foliage, grain " + axis, false, (l, f) -> {
+                    leafyOak(l, f, true, false, axis);
+                    var reason = protectedSite(l, f, "oak doorway");
+                    expect(reason.contains("protected terrain or construction Block{minecraft:oak_log}"),
+                            "expected the oak frame to block conversion, got " + reason);
+                });
+            }
+            scenario(level, i++, "oak doorway with perpendicular crosspieces protected", false, (l, f) -> {
+                leafyOak(l, f, true, true, Direction.Axis.X);
+                var reason = protectedSite(l, f, "stacked oak beams");
+                expect(reason.contains("protected terrain or construction Block{minecraft:oak_log}"),
+                        "expected the stacked frame to block conversion, got " + reason);
+            });
+            scenario(level, i++, "short oak limb on a single trunk", false, (l, f) -> {
+                leafyOak(l, f, false, false, Direction.Axis.X);
+                upgraded(l, f, loot(l, f.source));
+            });
+            scenario(level, i++, "unsupported falling terrain", false, (l, f) -> {
+                var ground = f.tower.offset(22, 0, 8);
+                l.setBlock(ground, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(ground.below(2), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                for (var block : List.of(Blocks.GRAVEL, Blocks.SAND, Blocks.RED_SAND)) {
+                    l.setBlock(ground.below(), block.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    var reason = protectedSite(l, f, "suspended " + block);
+                    expect(reason.contains("unsupported terrain") && reason.endsWith(ground.below().toShortString()),
+                            "expected suspended layer refusal, got " + reason);
+                }
+            });
+            scenario(level, i++, "gravel backed by stable stone", false, (l, f) -> {
+                var ground = f.tower.offset(22, 0, 8);
+                l.setBlock(ground, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(ground.below(2), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(ground.below(), Blocks.GRAVEL.defaultBlockState(), Block.UPDATE_CLIENTS);
+                upgraded(l, f, loot(l, f.source));
+                expect(l.getBlockState(ground.below()).is(Blocks.GRAVEL), "backed gravel changed");
+            });
+            scenario(level, i++, "waterlogged leaves protected", false, (l, f) -> {
+                var pos = f.tower.offset(-8, 4, 8);
+                l.setBlock(pos, dryLeaf.setValue(LeavesBlock.WATERLOGGED, true), Block.UPDATE_CLIENTS);
+                protectedTerrain(l, f, "waterlogged leaves", pos);
+            });
+            scenario(level, i++, "player block near natural canopy protected", false, (l, f) -> {
+                for (var p : BlockPos.betweenClosed(f.tower.offset(-8, 4, 8), f.tower.offset(-6, 5, 10)))
+                    l.setBlock(p, dryLeaf, Block.UPDATE_CLIENTS);
+                var pos = f.tower.offset(22, 1, 14);
+                l.setBlock(pos, Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                protectedTerrain(l, f, "player block near natural canopy", pos);
             });
             current = "";
             for (int n = 0; n < COUNT; n++) {
