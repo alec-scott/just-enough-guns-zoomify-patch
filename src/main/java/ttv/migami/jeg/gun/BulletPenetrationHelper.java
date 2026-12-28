@@ -2,14 +2,12 @@ package ttv.migami.jeg.gun;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -90,17 +88,14 @@ public class BulletPenetrationHelper {
 
         String ammoPath = stats.ammoItem().getPath();
 
-        // Pistol ammo
         if (ammoPath.contains("pistol")) {
             return PISTOL_POWER;
         }
 
-        // Shotgun ammo
         if (ammoPath.contains("shell") || ammoPath.contains("shotgun")) {
             return SHOTGUN_POWER;
         }
 
-        // Rifle ammo
         if (ammoPath.contains("rifle")) {
             return RIFLE_POWER;
         }

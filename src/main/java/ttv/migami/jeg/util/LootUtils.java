@@ -77,6 +77,14 @@ public final class LootUtils {
             return;
         }
 
+        // Reading a slot would unpack pending loot, so check the key first.
+        if (blockEntity instanceof RandomizableContainerBlockEntity pending && pending.getLootTable() != null) {
+            return;
+        }
+        if (blockEntity instanceof Container existing && !existing.isEmpty()) {
+            return;
+        }
+
         ServerLevel serverLevel = level.getLevel();
         boolean present = false;
         if (serverLevel != null && serverLevel.getServer() != null) {
@@ -129,7 +137,6 @@ public final class LootUtils {
         LootParams params = new LootParams.Builder(serverLevel)
             .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
             .create(LootContextParamSets.CHEST);
-        container.clearContent();
         table.fill(container, params, seed);
         removeExcludedGunLoot(container);
         boolean empty = isContainerEmpty(container);

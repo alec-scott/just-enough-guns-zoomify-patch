@@ -1,14 +1,21 @@
 package ttv.migami.jeg.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractCandleBlock;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
@@ -29,17 +36,6 @@ public abstract class TimedThrowableItemProjectile extends ThrowableItemProjecti
 
     protected TimedThrowableItemProjectile(EntityType<? extends TimedThrowableItemProjectile> type, Level level) {
         super(type, level);
-    }
-
-    protected TimedThrowableItemProjectile(
-            EntityType<? extends TimedThrowableItemProjectile> type,
-            Level level,
-            LivingEntity owner,
-            int fuseTicks
-    ) {
-        this(type, level);
-        this.setOwner(owner);
-        this.setFuse(fuseTicks);
     }
 
     @Override
@@ -159,4 +155,31 @@ public abstract class TimedThrowableItemProjectile extends ThrowableItemProjecti
     }
 
     protected abstract void explode();
+
+    /** Puts out fires, campfires and candles within {@code radius} blocks and two up and down, with one hiss if there were any. */
+    protected static void extinguishNearby(ServerLevel level, BlockPos center, int radius, float volume, float pitch) {
+        boolean extinguished = false;
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -2, -radius), center.offset(radius, 2, radius))) {
+            BlockState state = level.getBlockState(pos);
+            if (state.getBlock() instanceof BaseFireBlock) {
+                level.removeBlock(pos, false);
+                extinguished = true;
+                continue;
+            }
+            if (CampfireBlock.isLitCampfire(state)) {
+                CampfireBlock.dowse(null, level, pos, state);
+                level.setBlock(pos, state.setValue(CampfireBlock.LIT, Boolean.FALSE), 11);
+                extinguished = true;
+                continue;
+            }
+            if (AbstractCandleBlock.isLit(state)) {
+                AbstractCandleBlock.extinguish(null, state, level, pos);
+                extinguished = true;
+            }
+        }
+
+        if (extinguished) {
+            level.playSound(null, center, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, volume, pitch);
+        }
+    }
 }

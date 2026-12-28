@@ -1,10 +1,14 @@
 package ttv.migami.jeg.fabric;
 
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacementTypes;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.levelgen.Heightmap;
 import ttv.migami.jeg.entity.monster.Ghoul;
 import ttv.migami.jeg.entity.monster.phantom.AbstractTerrorPhantom;
 import ttv.migami.jeg.entity.monster.phantom.PhantomGunner;
@@ -25,8 +29,13 @@ public final class FabricEntityInit {
                 ModEntities.GHOUL.get(),
                 SpawnPlacementTypes.ON_GROUND,
                 Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                Ghoul::checkMonsterSpawnRules
+                Ghoul::checkGhoulSpawnRules
         );
+        BiomeModifications.addSpawn(BiomeSelectors.includeByKey(
+                Biomes.SOUL_SAND_VALLEY, Biomes.DARK_FOREST, Biomes.BIRCH_FOREST,
+                Biomes.OLD_GROWTH_BIRCH_FOREST, Biomes.TAIGA,
+                Biomes.OLD_GROWTH_SPRUCE_TAIGA, Biomes.OLD_GROWTH_PINE_TAIGA),
+                MobCategory.MONSTER, ModEntities.GHOUL.get(), 25, 2, 4);
         SpawnPlacements.register(
                 ModEntities.PHANTOM_GUNNER.get(),
                 SpawnPlacementTypes.NO_RESTRICTIONS,

@@ -67,11 +67,6 @@ public final class MortarRig {
         return BALLISTICS.launchVelocity(yaw, elevation);
     }
 
-    /** One tick of flight, exactly as the round moves: gravity first, then the step. */
-    public static Vec3 stepVelocity(Vec3 velocity) {
-        return BALLISTICS.step(velocity);
-    }
-
     /** Where a round comes down to {@code groundY}, ignoring terrain in between (ShellBallistics#predictToHeight). */
     public static ShellBallistics.Impact predictToHeight(Vec3 muzzle, Vec3 velocity, double groundY) {
         return BALLISTICS.predictToHeight(muzzle, velocity, groundY);

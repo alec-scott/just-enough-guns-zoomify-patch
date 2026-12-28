@@ -57,7 +57,7 @@ public final class SupportFitScreen extends AbstractContainerScreen<SupportFitMe
     }
 
     private SupportVehicleEntity truck() {
-        if (this.minecraft == null || this.minecraft.level == null) return null;
+        if (this.minecraft.level == null) return null;
         return this.minecraft.level.getEntity(this.menu.vehicleId()) instanceof SupportVehicleEntity truck ? truck : null;
     }
 
@@ -241,7 +241,7 @@ public final class SupportFitScreen extends AbstractContainerScreen<SupportFitMe
         if (event.button() == 0 && this.menu.vehicleId() >= 0) {
             for (Key key : this.keys) {
                 if (key.over(event.x(), event.y())) {
-                    if (this.minecraft != null) this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                     net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new SupportModulePayload(this.menu.vehicleId(), key.slot()));
                     return true;
                 }

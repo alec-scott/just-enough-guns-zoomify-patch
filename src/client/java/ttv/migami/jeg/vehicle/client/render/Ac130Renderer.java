@@ -30,7 +30,7 @@ public final class Ac130Renderer extends AbstractVehicleGeoRenderer<Ac130Entity>
     private static final float[] HALF_ANGLE = {34.439F, 25.101F, 9.522F, 5.695F};
 
     public Ac130Renderer(EntityRendererProvider.Context context) {
-        super(context, new NamedVehicleGeoModel("ac130"));
+        super(context, new VehicleGeoModel());
         this.withRenderLayer(new Ac130CockpitLayer<>(this));
     }
 

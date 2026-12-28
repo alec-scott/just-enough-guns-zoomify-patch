@@ -28,11 +28,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
-import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.zombie.Husk;
@@ -44,13 +42,10 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.BossEvent;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.AABB;
@@ -62,13 +57,15 @@ import ttv.migami.jeg.entity.ai.AIType;
 import ttv.migami.jeg.entity.ai.GunAttackGoal;
 import ttv.migami.jeg.event.GunEvents;
 import ttv.migami.jeg.faction.Faction;
+import ttv.migami.jeg.faction.FactionSpawnHelper;
 import ttv.migami.jeg.faction.GroupedGunnerRecovery;
 import ttv.migami.jeg.faction.GunnerManager;
 import ttv.migami.jeg.faction.GunMobValues;
 import ttv.migami.jeg.faction.GunnerArmorEquiper;
-import ttv.migami.jeg.faction.GunnerProgression;
-import ttv.migami.jeg.gun.GunStats;
-import ttv.migami.jeg.init.ModDataComponents;
+import ttv.migami.jeg.faction.GunnerMobSpawner;
+import ttv.migami.jeg.faction.GunnerType;
+import ttv.migami.jeg.faction.MobTagValues;
+import ttv.migami.jeg.faction.StuckMobTracker;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.item.GunItem;
 import ttv.migami.jeg.mixin.MobAccessor;
@@ -82,7 +79,6 @@ final class TerrorRaidManager {
     private static final ResourceKey<LootTable> REWARD_LOOT = ResourceKey.create(Registries.LOOT_TABLE, Reference.id("chests/terror_phantom_reward"));
     private static final UniformInt GROUND_RAID_WAVE_SIZE = UniformInt.of(18, 22);
     private static final UniformInt PHANTOM_WAVE_SIZE = UniformInt.of(4, 7);
-    private static final Identifier GUN_FOLLOW_RANGE_MODIFIER_ID = Reference.id("gun_follow_range_modifier");
     private static final String TERROR_RAID_MOB_TAG = "TerrorRaidMob";
     private static final String RAID_ID_TAG_PREFIX = "JEGTerrorRaidId:";
     private static final String RAID_ORIGIN_TAG_PREFIX = "JEGTerrorRaidOrigin:";
@@ -93,21 +89,8 @@ final class TerrorRaidManager {
     private static final int RAID_PLAYER_RANGE = 128;
     private static final int RAID_DUPLICATE_GUARD_TICKS = 200;
     private static final int LEGACY_RECOVERY_MERGE_DISTANCE = 192;
-    private static final int UNREACHABLE_REPATH_TICKS = 3;
-    private static final int UNREACHABLE_RELOCATE_TICKS = 8;
-    private static final int UNREACHABLE_CLEANUP_TICKS = 24;
     private static final int MAX_GROUND_SAMPLE_ATTEMPTS = 12;
     private static final double RAID_NAVIGATION_SPEED = 1.2D;
-    private static final int STATIONARY_STUCK_TICKS = 120;
-    private static final int SPIN_STUCK_TICKS = 120;
-    private static final int DISTANCE_STALL_TICKS = 120;
-    private static final double STATIONARY_MOVEMENT_THRESHOLD_SQ = 0.25D;
-    private static final float SPIN_STUCK_YAW_DELTA_DEGREES = 35.0F;
-    private static final double DISTANCE_STALL_THRESHOLD = 1.5D;
-    private static final int GROUND_RECOVERY_MIN_DISTANCE = 12;
-    private static final int GROUND_RECOVERY_MAX_DISTANCE = 28;
-    private static final int AIR_RECOVERY_MIN_DISTANCE = 20;
-    private static final int AIR_RECOVERY_MAX_DISTANCE = 28;
     private static final Map<ServerLevel, List<RaidContext>> ACTIVE_RAIDS = new HashMap<>();
     private static final Map<ServerLevel, Map<BlockPos, Long>> RECENT_RAID_TRIGGERS = new HashMap<>();
 
@@ -150,9 +133,6 @@ final class TerrorRaidManager {
         scheduleRaidTick(level, raid);
     }
 
-    static void triggerGuardianAftermath(ServerLevel level, BlockPos origin, @Nullable Player targetPlayer) {
-        triggerAirRaid(level, origin, targetPlayer);
-    }
     static void recoverRaidMob(PathfinderMob mob) {
         if (!(mob.level() instanceof ServerLevel level)) {
             return;
@@ -161,11 +141,11 @@ final class TerrorRaidManager {
             return;
         }
 
-        UUID raidId = parseUuid(readTagValue(mob, RAID_ID_TAG_PREFIX));
-        BlockPos origin = parseOrigin(readTagValue(mob, RAID_ORIGIN_TAG_PREFIX), mob.blockPosition());
-        int totalWaves = Math.max(1, parseInt(readTagValue(mob, RAID_TOTAL_WAVES_TAG_PREFIX), 1));
-        boolean airRaid = Boolean.parseBoolean(readTagValue(mob, RAID_AIR_TAG_PREFIX));
-        UUID targetPlayerId = parseUuid(readTagValue(mob, RAID_TARGET_TAG_PREFIX));
+        UUID raidId = MobTagValues.parseUuid(MobTagValues.read(mob, RAID_ID_TAG_PREFIX));
+        BlockPos origin = parseOrigin(MobTagValues.read(mob, RAID_ORIGIN_TAG_PREFIX), mob.blockPosition());
+        int totalWaves = Math.max(1, parseInt(MobTagValues.read(mob, RAID_TOTAL_WAVES_TAG_PREFIX), 1));
+        boolean airRaid = Boolean.parseBoolean(MobTagValues.read(mob, RAID_AIR_TAG_PREFIX));
+        UUID targetPlayerId = MobTagValues.parseUuid(MobTagValues.read(mob, RAID_TARGET_TAG_PREFIX));
 
         List<RaidContext> raids = ACTIVE_RAIDS.computeIfAbsent(level, ignored -> new ArrayList<>());
         RaidContext raid = raidId != null ? findContextById(raids, raidId) : null;
@@ -192,32 +172,13 @@ final class TerrorRaidManager {
     }
 
     private static void spawnLootCrates(ServerLevel level, BlockPos origin) {
-        placeBarrelWithLoot(level, findTerrain(level, origin), SUPPLY_LOOT);
-        placeBarrelWithLoot(level, findTerrain(level, origin.offset(2, 0, 2)), REWARD_LOOT);
-    }
-
-    private static BlockPos findTerrain(ServerLevel level, BlockPos pos) {
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(pos.getX(), pos.getY(), pos.getZ());
-        while (cursor.getY() > level.getMinY() && level.isEmptyBlock(cursor)) {
-            cursor.move(0, -1, 0);
-        }
-        if (!level.getBlockState(cursor).isAir()) {
-            cursor.move(0, 1, 0);
-        }
-        return cursor.immutable();
+        placeBarrelWithLoot(level, FactionSpawnHelper.dropToGround(level, origin), SUPPLY_LOOT);
+        placeBarrelWithLoot(level, FactionSpawnHelper.dropToGround(level, origin.offset(2, 0, 2)), REWARD_LOOT);
     }
 
     private static void placeBarrelWithLoot(ServerLevel level, BlockPos pos, ResourceKey<LootTable> lootTable) {
         level.setBlock(pos, Blocks.BARREL.defaultBlockState(), 3);
         LootUtils.fillContainer(level, pos, lootTable, level.getRandom());
-        var blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity randomizable) {
-            // Barrel successfully placed with loot table
-        } else if (blockEntity instanceof net.minecraft.world.Container container) {
-            // Barrel successfully filled as container
-        } else {
-            // Barrel placed without container block entity
-        }
     }
 
     private static void spawnGroundRaidWave(ServerLevel level, BlockPos origin, int waveNumber, @Nullable Player targetPlayer, RaidContext raid) {
@@ -225,13 +186,12 @@ final class TerrorRaidManager {
         int mobCount = GROUND_RAID_WAVE_SIZE.sample(random);
         raid.wavesSpawned = Math.max(raid.wavesSpawned, waveNumber + 1);
 
-        int successfulSpawns = 0;
         for (int i = 0; i < mobCount; i++) {
             net.minecraft.world.entity.Mob mob = createUndeadForWave(level, random, waveNumber);
             BlockPos spawnPos = null;
             for (int attempt = 0; attempt < MAX_GROUND_SAMPLE_ATTEMPTS; attempt++) {
                 BlockPos candidate = sampleGroundPosition(level, origin, random, 6, 12);
-                if (!isSafeGroundPosition(level, candidate)) {
+                if (!FactionSpawnHelper.isSafeGroundPosition(level, candidate)) {
                     continue;
                 }
                 mob.setPos(candidate.getX() + 0.5D, candidate.getY(), candidate.getZ() + 0.5D);
@@ -264,7 +224,6 @@ final class TerrorRaidManager {
             if (!mob.isRemoved()) {
                 boolean added = level.addFreshEntity(mob);
                 if (added) {
-                    successfulSpawns++;
                     raid.trackSpawn(mob);
                 }
             }
@@ -297,31 +256,27 @@ final class TerrorRaidManager {
                 boolean isCloseRange = mob.getRandom().nextBoolean();
                 int stopRange = isCloseRange ? 7 : 20;
 
-                Item gun = faction.getRandomGun(isCloseRange, mob.level(), mob.getRandom());
+                String gunnerType = GunnerType.keyFor(pathfinderMob);
+                Item gun = faction.getRandomGun(isCloseRange, mob.level(), mob.getRandom(), gunnerType);
                 AIType aiType = AIType.values()[mob.getRandom().nextInt(AIType.values().length)];
                 boolean elite = (mob.getRandom().nextFloat() < GunMobValues.eliteChance && GunMobValues.elitesEnabled);
                 int aiLevel = faction.getAiLevel() + (elite ? 1 : 0);
 
                 if (elite) {
-                    gun = faction.getEliteGun(mob.level(), mob.getRandom());
+                    gun = faction.getEliteGun(mob.level(), mob.getRandom(), gunnerType);
                     applyEliteAttributes(pathfinderMob);
                 }
 
-                if (!mob.level().isClientSide() && !hasGunAttackGoal(pathfinderMob)) {
+                if (!mob.level().isClientSide() && !GunnerMobSpawner.hasGunAttackGoal(pathfinderMob)) {
                     getGoalSelector(pathfinderMob).addGoal(2, new GunAttackGoal<>(pathfinderMob, stopRange, 1.2F, aiType, aiLevel));
                     mob.addTag("GunAttackAssigned");
                 }
 
-                ItemStack modifiedGun = createModifiedGun(pathfinderMob, gun);
+                ItemStack modifiedGun = GunnerMobSpawner.createModifiedGun(pathfinderMob, gun);
                 mob.setItemSlot(EquipmentSlot.MAINHAND, modifiedGun);
-                extendFollowRange(pathfinderMob);
+                GunnerMobSpawner.extendFollowRange(pathfinderMob);
             }
         }
-    }
-
-    private static boolean hasGunAttackGoal(PathfinderMob mob) {
-        return getGoalSelector(mob).getAvailableGoals().stream()
-                .anyMatch(goal -> goal.getGoal() instanceof GunAttackGoal<?>);
     }
 
     private static GoalSelector getGoalSelector(PathfinderMob mob) {
@@ -331,38 +286,9 @@ final class TerrorRaidManager {
     private static void applyEliteAttributes(PathfinderMob mob) {
         mob.addTag("EliteGunner");
         mob.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
-        // Use the bulletproof armor system instead of manually equipping turtle helmet
-        // Elite armor will be equipped through the armor equiper system in equipGunnerImmediately
-        // Using alternative effect since DAMAGE_BOOST doesn't exist in 1.21.10
-        mob.addEffect(new MobEffectInstance(MobEffects.REGENERATION, -1, 1, false, true));
+        // The caller equips every raid mob's armour right after this (GunnerArmorEquiper).
+        mob.addEffect(new MobEffectInstance(MobEffects.STRENGTH, -1, 1, false, true));
         mob.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, -1, 0, false, false));
-    }
-
-    private static ItemStack createModifiedGun(PathfinderMob mob, Item gun) {
-        ItemStack gunStack = new ItemStack(gun);
-        if (gun instanceof GunItem gunItem) {
-            GunStats stats = gunItem.getStats();
-            // Ground-raid gunners need a loaded weapon on spawn or they can stall before their first reload.
-            gunStack.set(ttv.migami.jeg.init.ModDataComponents.GUN_AMMO.get(),
-                        Math.max(1, stats.magazineSize()));
-        }
-        GunnerProgression.prepareDroppedWeapon(mob, gunStack);
-        return gunStack;
-    }
-
-    private static void extendFollowRange(PathfinderMob mob) {
-        AttributeInstance attribute = mob.getAttribute(Attributes.FOLLOW_RANGE);
-        if (attribute != null) {
-            double additionalRange = 64 - attribute.getBaseValue();
-            AttributeModifier modifier = new AttributeModifier(
-                    GUN_FOLLOW_RANGE_MODIFIER_ID,
-                    additionalRange,
-                    AttributeModifier.Operation.ADD_VALUE
-            );
-            if (!attribute.hasModifier(GUN_FOLLOW_RANGE_MODIFIER_ID)) {
-                attribute.addPermanentModifier(modifier);
-            }
-        }
     }
 
     private static net.minecraft.world.entity.Mob createUndeadForWave(ServerLevel level, RandomSource random, int waveNumber) {
@@ -370,55 +296,41 @@ final class TerrorRaidManager {
         int roll = random.nextInt(100);
 
         net.minecraft.world.entity.Mob mob;
-        String mobType;
 
         if (waveNumber == 0) {
             // Wave 1: zombies, zombie_villagers, husks with lower-tier guns
             if (roll < 40) {
                 mob = new Zombie(net.minecraft.world.entity.EntityType.ZOMBIE, level);
-                mobType = "Zombie";
             } else if (roll < 70) {
                 mob = new ZombieVillager(net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER, level);
-                mobType = "ZombieVillager";
             } else if (roll < 85) {
                 mob = new Husk(net.minecraft.world.entity.EntityType.HUSK, level);
-                mobType = "Husk";
             } else {
                 mob = new Skeleton(net.minecraft.world.entity.EntityType.SKELETON, level);
-                mobType = "Skeleton";
             }
         } else if (waveNumber == 1) {
             // Wave 2: mix of zombies, skeletons, strays with mid-tier guns
             if (roll < 35) {
                 mob = new Zombie(net.minecraft.world.entity.EntityType.ZOMBIE, level);
-                mobType = "Zombie";
             } else if (roll < 65) {
                 mob = new Skeleton(net.minecraft.world.entity.EntityType.SKELETON, level);
-                mobType = "Skeleton";
             } else if (roll < 85) {
                 mob = new Stray(net.minecraft.world.entity.EntityType.STRAY, level);
-                mobType = "Stray";
             } else {
                 mob = new ZombieVillager(net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER, level);
-                mobType = "ZombieVillager";
             }
         } else {
             // Wave 3: all types with higher-tier guns
             if (roll < 25) {
                 mob = new Zombie(net.minecraft.world.entity.EntityType.ZOMBIE, level);
-                mobType = "Zombie";
             } else if (roll < 45) {
                 mob = new ZombieVillager(net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER, level);
-                mobType = "ZombieVillager";
             } else if (roll < 60) {
                 mob = new Stray(net.minecraft.world.entity.EntityType.STRAY, level);
-                mobType = "Stray";
             } else if (roll < 80) {
                 mob = new Skeleton(net.minecraft.world.entity.EntityType.SKELETON, level);
-                mobType = "Skeleton";
             } else {
                 mob = new Husk(net.minecraft.world.entity.EntityType.HUSK, level);
-                mobType = "Husk";
             }
         }
 
@@ -448,13 +360,6 @@ final class TerrorRaidManager {
         }
     }
 
-    private static void assignInitialTarget(ServerLevel level, net.minecraft.world.entity.Mob mob, BlockPos origin, double range) {
-        Player target = level.getNearestEntity(Player.class, TargetingConditions.forCombat().range(range), null, origin.getX() + 0.5D, origin.getY() + 0.5D, origin.getZ() + 0.5D, new AABB(origin).inflate(range));
-        if (target != null) {
-            mob.setTarget(target);
-        }
-    }
-
     private static void assignDirectTarget(ServerLevel level, net.minecraft.world.entity.Mob mob, @Nullable Player targetPlayer, BlockPos spawnPos, double range, BlockPos raidOrigin) {
         Player target = level.getNearestEntity(Player.class, TargetingConditions.forCombat().range(range), null,
                 spawnPos.getX() + 0.5D, spawnPos.getY() + 0.5D, spawnPos.getZ() + 0.5D, new AABB(spawnPos).inflate(range));
@@ -472,8 +377,8 @@ final class TerrorRaidManager {
             // Increase follow range to ensure mobs can track the player over long distances
             if (mob instanceof PathfinderMob pathfinderMob) {
                 AttributeInstance followRange = pathfinderMob.getAttribute(Attributes.FOLLOW_RANGE);
-                if (followRange != null && !followRange.hasModifier(GUN_FOLLOW_RANGE_MODIFIER_ID)) {
-                    extendFollowRange(pathfinderMob);
+                if (followRange != null && !followRange.hasModifier(GunnerMobSpawner.GUN_FOLLOW_RANGE_MODIFIER_ID)) {
+                    GunnerMobSpawner.extendFollowRange(pathfinderMob);
                 }
             }
         }
@@ -519,28 +424,6 @@ final class TerrorRaidManager {
         return best;
     }
 
-    @Nullable
-    private static String readTagValue(net.minecraft.world.entity.Mob mob, String prefix) {
-        for (String tag : mob.entityTags()) {
-            if (tag.startsWith(prefix)) {
-                return tag.substring(prefix.length());
-            }
-        }
-        return null;
-    }
-
-    @Nullable
-    private static UUID parseUuid(@Nullable String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
-    }
-
     private static int parseInt(@Nullable String value, int fallback) {
         if (value == null || value.isBlank()) {
             return fallback;
@@ -566,23 +449,6 @@ final class TerrorRaidManager {
             return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
         } catch (NumberFormatException ignored) {
             return fallback;
-        }
-    }
-
-    private static void replaceTagValue(net.minecraft.world.entity.Mob mob, String prefix, @Nullable String value) {
-        List<String> stale = new ArrayList<>();
-        for (String tag : mob.entityTags()) {
-            if (tag.startsWith(prefix)) {
-                stale.add(tag);
-            }
-        }
-
-        for (String tag : stale) {
-            mob.removeTag(tag);
-        }
-
-        if (value != null && !value.isBlank()) {
-            mob.addTag(prefix + value);
         }
     }
 
@@ -650,12 +516,12 @@ final class TerrorRaidManager {
             var entity = level.getEntity(mobId);
             if (!(entity instanceof net.minecraft.world.entity.Mob mob) || !mob.isAlive() || mob.isRemoved()) {
                 retiredMobs.add(mobId);
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
             if (!mob.entityTags().contains(TERROR_RAID_MOB_TAG)) {
                 retiredMobs.add(mobId);
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
 
@@ -667,7 +533,7 @@ final class TerrorRaidManager {
                     mob.setTarget(null);
                 }
                 mob.setAggressive(false);
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
 
@@ -692,23 +558,20 @@ final class TerrorRaidManager {
 
     private static boolean checkUnreachableAndRecover(ServerLevel level, RaidContext raid, UUID mobId, net.minecraft.world.entity.Mob mob, Player preferred) {
         if (!(mob instanceof PathfinderMob pathfinderMob)) {
-            raid.clearMobTracking(mobId);
+            raid.stuckMobs.clear(mobId);
             return false;
         }
 
-        int stationaryTicks = updateStationaryTicks(raid, mobId, mob);
-        int spinTicks = updateSpinTicks(raid, mobId, mob);
-        int distanceStallTicks = updateDistanceStallTicks(raid, mobId, mob, preferred);
-        int stuckSeverity = Math.max(stationaryTicks, Math.max(spinTicks, distanceStallTicks));
-        if (stuckSeverity < 60) {
+        int stuckTicks = raid.stuckMobs.update(mobId, mob, preferred);
+        if (stuckTicks < 60) {
             return false;
         }
-        if (stuckSeverity < STATIONARY_STUCK_TICKS) {
+        if (stuckTicks < StuckMobTracker.STUCK_TICKS) {
             forceRepath(pathfinderMob, preferred);
             return false;
         }
 
-        int eligibleCount = Math.min(3, countEligibleRecoveryMobs(raid, level, preferred));
+        int eligibleCount = raid.stuckMobs.countStuck(level, raid.activeMobIds, preferred);
         boolean recovered;
         if (raid.airRaid) {
             Vec3 relocate = sampleAirPosition(level, preferred.blockPosition(), level.getRandom(), 4, 8, 6, 10);
@@ -729,72 +592,12 @@ final class TerrorRaidManager {
             );
         }
         if (recovered) {
-            raid.incrementRelocationCount(mobId);
-            raid.clearMobTracking(mobId);
+            raid.stuckMobs.clear(mobId);
             return false;
         }
 
         forceRepath(pathfinderMob, preferred);
         return false;
-    }
-
-    private static int updateStationaryTicks(RaidContext raid, UUID mobId, net.minecraft.world.entity.Mob mob) {
-        Vec3 currentPos = mob.position();
-        Vec3 lastPos = raid.lastPositions.put(mobId, currentPos);
-        if (lastPos == null || lastPos.distanceToSqr(currentPos) >= STATIONARY_MOVEMENT_THRESHOLD_SQ) {
-            raid.stationaryTicks.remove(mobId);
-            return 0;
-        }
-        return raid.stationaryTicks.merge(mobId, 20, Integer::sum);
-    }
-
-    private static int updateSpinTicks(RaidContext raid, UUID mobId, net.minecraft.world.entity.Mob mob) {
-        float currentYaw = mob.getYRot();
-        Float lastYaw = raid.lastYaws.put(mobId, currentYaw);
-        if (lastYaw == null) {
-            raid.spinTicks.remove(mobId);
-            return 0;
-        }
-        float delta = Math.abs(Mth.wrapDegrees(currentYaw - lastYaw));
-        if (delta < SPIN_STUCK_YAW_DELTA_DEGREES) {
-            raid.spinTicks.remove(mobId);
-            return 0;
-        }
-        return raid.spinTicks.merge(mobId, 20, Integer::sum);
-    }
-
-    private static int updateDistanceStallTicks(RaidContext raid, UUID mobId, net.minecraft.world.entity.Mob mob, Player preferred) {
-        double distanceSq = mob.distanceToSqr(preferred);
-        Double lastDistanceSq = raid.lastTargetDistanceSq.put(mobId, distanceSq);
-        if (lastDistanceSq == null || lastDistanceSq - distanceSq > DISTANCE_STALL_THRESHOLD) {
-            raid.distanceStallTicks.remove(mobId);
-            return 0;
-        }
-        return raid.distanceStallTicks.merge(mobId, 20, Integer::sum);
-    }
-
-    private static int countEligibleRecoveryMobs(RaidContext raid, ServerLevel level, Player preferred) {
-        int eligible = 0;
-        for (UUID id : raid.activeMobIds) {
-            var entity = level.getEntity(id);
-            if (!(entity instanceof net.minecraft.world.entity.Mob mob) || !(mob instanceof PathfinderMob)) {
-                continue;
-            }
-            if (preferred.hasLineOfSight(mob)) {
-                continue;
-            }
-            int severity = Math.max(
-                    raid.stationaryTicks.getOrDefault(id, 0),
-                    Math.max(raid.spinTicks.getOrDefault(id, 0), raid.distanceStallTicks.getOrDefault(id, 0))
-            );
-            if (severity >= STATIONARY_STUCK_TICKS) {
-                eligible++;
-                if (eligible >= 3) {
-                    return eligible;
-                }
-            }
-        }
-        return eligible;
     }
 
     private static void forceRepath(PathfinderMob mob, Player preferred) {
@@ -804,106 +607,6 @@ final class TerrorRaidManager {
         var path = mob.getNavigation().createPath(preferred, 0);
         if (path != null) {
             mob.getNavigation().moveTo(path, RAID_NAVIGATION_SPEED);
-        }
-    }
-
-    @Nullable
-    private static net.minecraft.world.entity.Mob recreateRaidMob(ServerLevel level, RaidContext raid, PathfinderMob mob, Player preferred, boolean localOnly) {
-        if (raid.airRaid) {
-            return recreateAirRaidMob(level, raid, mob, preferred, localOnly);
-        }
-        return recreateGroundRaidMob(level, raid, mob, preferred, localOnly);
-    }
-
-    @Nullable
-    private static net.minecraft.world.entity.Mob recreateGroundRaidMob(ServerLevel level, RaidContext raid, PathfinderMob mob, Player preferred, boolean localOnly) {
-        BlockPos recoveryPos = localOnly
-                ? ttv.migami.jeg.faction.FactionSpawnHelper.findLocalGroundRecoveryPosition(
-                        level,
-                        mob,
-                        raid.origin,
-                        preferred,
-                        GROUND_RECOVERY_MIN_DISTANCE,
-                        GROUND_RECOVERY_MAX_DISTANCE,
-                        8,
-                        false
-                )
-                : ttv.migami.jeg.faction.FactionSpawnHelper.findValidatedGroundRecoveryPosition(
-                        level,
-                        mob,
-                        raid.origin,
-                        preferred,
-                        GROUND_RECOVERY_MIN_DISTANCE,
-                        GROUND_RECOVERY_MAX_DISTANCE,
-                        12,
-                        false
-                );
-        if (recoveryPos == null) {
-            return null;
-        }
-
-        var created = ttv.migami.jeg.faction.FactionSpawnHelper.repositionMob(level, mob, recoveryPos, EntitySpawnReason.EVENT);
-        if (!(created instanceof net.minecraft.world.entity.Mob replacement)) {
-            return null;
-        }
-        copyRaidState(mob, replacement);
-        raid.trackReplacement(replacement);
-        replacement.setTarget(preferred);
-        replacement.setAggressive(true);
-
-        if (!level.addFreshEntity(replacement)) {
-            return null;
-        }
-
-        if (replacement instanceof PathfinderMob replacementPathfinder) {
-            ttv.migami.jeg.faction.FactionSpawnHelper.moveToTargetWithPathFallback(replacementPathfinder, preferred);
-        }
-        return replacement;
-    }
-
-    @Nullable
-    private static net.minecraft.world.entity.Mob recreateAirRaidMob(ServerLevel level, RaidContext raid, PathfinderMob mob, Player preferred, boolean localOnly) {
-        Vec3 recoveryPos = localOnly
-                ? ttv.migami.jeg.faction.FactionSpawnHelper.findLocalAirRecoveryPosition(level, raid.origin, preferred, AIR_RECOVERY_MIN_DISTANCE, AIR_RECOVERY_MAX_DISTANCE, 6, 12)
-                : sampleAirPosition(level, preferred.blockPosition(), level.getRandom(), AIR_RECOVERY_MIN_DISTANCE, AIR_RECOVERY_MAX_DISTANCE, 6, 12);
-        if (recoveryPos == null) {
-            return null;
-        }
-        var created = ttv.migami.jeg.faction.FactionSpawnHelper.repositionMobInAir(level, mob, recoveryPos, EntitySpawnReason.EVENT);
-        if (!(created instanceof net.minecraft.world.entity.Mob replacement)) {
-            return null;
-        }
-        copyRaidState(mob, replacement);
-        raid.trackReplacement(replacement);
-        replacement.setTarget(preferred);
-        replacement.setAggressive(true);
-
-        if (!level.addFreshEntity(replacement)) {
-            return null;
-        }
-
-        if (replacement instanceof PathfinderMob replacementPathfinder) {
-            ttv.migami.jeg.faction.FactionSpawnHelper.moveToTargetWithPathFallback(replacementPathfinder, preferred);
-        }
-        return replacement;
-    }
-
-    private static void copyRaidState(net.minecraft.world.entity.Mob original, net.minecraft.world.entity.Mob replacement) {
-        replacement.setHealth(Math.min(replacement.getMaxHealth(), original.getHealth()));
-        replacement.setCustomName(original.getCustomName());
-        replacement.setCustomNameVisible(original.isCustomNameVisible());
-        replacement.setItemSlot(EquipmentSlot.MAINHAND, original.getMainHandItem().copy());
-        replacement.setItemSlot(EquipmentSlot.OFFHAND, original.getOffhandItem().copy());
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
-                replacement.setItemSlot(slot, original.getItemBySlot(slot).copy());
-            }
-        }
-        for (MobEffectInstance effect : original.getActiveEffects()) {
-            replacement.addEffect(new MobEffectInstance(effect));
-        }
-        for (String tag : original.entityTags()) {
-            replacement.addTag(tag);
         }
     }
 
@@ -963,14 +666,7 @@ final class TerrorRaidManager {
         private final boolean airRaid;
         private final int totalWaves;
         private final Set<UUID> activeMobIds = new HashSet<>();
-        private final Map<UUID, Integer> unreachableTicks = new HashMap<>();
-        private final Map<UUID, Integer> relocationCounts = new HashMap<>();
-        private final Map<UUID, Vec3> lastPositions = new HashMap<>();
-        private final Map<UUID, Integer> stationaryTicks = new HashMap<>();
-        private final Map<UUID, Float> lastYaws = new HashMap<>();
-        private final Map<UUID, Integer> spinTicks = new HashMap<>();
-        private final Map<UUID, Double> lastTargetDistanceSq = new HashMap<>();
-        private final Map<UUID, Integer> distanceStallTicks = new HashMap<>();
+        private final StuckMobTracker stuckMobs = new StuckMobTracker();
         private final ServerBossEvent bossBar;
         private int spawnedTotal;
         private int wavesSpawned;
@@ -993,15 +689,7 @@ final class TerrorRaidManager {
             if (this.activeMobIds.add(mob.getUUID())) {
                 this.spawnedTotal++;
             }
-            clearMobTracking(mob.getUUID());
-            applyRaidTags(mob);
-        }
-
-        private void trackReplacement(net.minecraft.world.entity.Mob mob) {
-            if (this.activeMobIds.add(mob.getUUID())) {
-                this.spawnedTotal = Math.max(this.spawnedTotal, this.activeMobIds.size());
-            }
-            clearMobTracking(mob.getUUID());
+            this.stuckMobs.clear(mob.getUUID());
             applyRaidTags(mob);
         }
 
@@ -1009,18 +697,18 @@ final class TerrorRaidManager {
             if (this.activeMobIds.add(mob.getUUID())) {
                 this.spawnedTotal = Math.max(this.spawnedTotal, this.activeMobIds.size());
             }
-            clearMobTracking(mob.getUUID());
+            this.stuckMobs.clear(mob.getUUID());
             applyRaidTags(mob);
         }
 
         private void applyRaidTags(net.minecraft.world.entity.Mob mob) {
             mob.addTag(TERROR_RAID_MOB_TAG);
-            replaceTagValue(mob, RAID_ID_TAG_PREFIX, this.raidId.toString());
-            replaceTagValue(mob, RAID_ORIGIN_TAG_PREFIX, this.origin.getX() + "," + this.origin.getY() + "," + this.origin.getZ());
-            replaceTagValue(mob, RAID_TOTAL_WAVES_TAG_PREFIX, Integer.toString(this.totalWaves));
-            replaceTagValue(mob, RAID_WAVES_SPAWNED_TAG_PREFIX, Integer.toString(this.wavesSpawned));
-            replaceTagValue(mob, RAID_AIR_TAG_PREFIX, Boolean.toString(this.airRaid));
-            replaceTagValue(mob, RAID_TARGET_TAG_PREFIX, this.targetPlayerId != null ? this.targetPlayerId.toString() : null);
+            MobTagValues.replace(mob, RAID_ID_TAG_PREFIX, this.raidId.toString());
+            MobTagValues.replace(mob, RAID_ORIGIN_TAG_PREFIX, this.origin.getX() + "," + this.origin.getY() + "," + this.origin.getZ());
+            MobTagValues.replace(mob, RAID_TOTAL_WAVES_TAG_PREFIX, Integer.toString(this.totalWaves));
+            MobTagValues.replace(mob, RAID_WAVES_SPAWNED_TAG_PREFIX, Integer.toString(this.wavesSpawned));
+            MobTagValues.replace(mob, RAID_AIR_TAG_PREFIX, Boolean.toString(this.airRaid));
+            MobTagValues.replace(mob, RAID_TARGET_TAG_PREFIX, this.targetPlayerId != null ? this.targetPlayerId.toString() : null);
         }
 
         private void refreshActiveMobs(ServerLevel level) {
@@ -1034,7 +722,7 @@ final class TerrorRaidManager {
                 return missing;
             });
             for (UUID mobId : removed) {
-                clearMobTracking(mobId);
+                this.stuckMobs.clear(mobId);
             }
         }
 
@@ -1044,29 +732,6 @@ final class TerrorRaidManager {
             }
             int defeated = Math.max(0, this.spawnedTotal - this.activeMobIds.size());
             return 1.0F - ((float) defeated / (float) this.spawnedTotal);
-        }
-
-        private int incrementUnreachableTicks(UUID mobId) {
-            return this.unreachableTicks.merge(mobId, 1, Integer::sum);
-        }
-
-        private void incrementRelocationCount(UUID mobId) {
-            this.relocationCounts.merge(mobId, 1, Integer::sum);
-        }
-
-        private int getRelocationCount(UUID mobId) {
-            return this.relocationCounts.getOrDefault(mobId, 0);
-        }
-
-        private void clearMobTracking(UUID mobId) {
-            this.unreachableTicks.remove(mobId);
-            this.relocationCounts.remove(mobId);
-            this.lastPositions.remove(mobId);
-            this.stationaryTicks.remove(mobId);
-            this.lastYaws.remove(mobId);
-            this.spinTicks.remove(mobId);
-            this.lastTargetDistanceSq.remove(mobId);
-            this.distanceStallTicks.remove(mobId);
         }
     }
 
@@ -1078,7 +743,7 @@ final class TerrorRaidManager {
             int x = origin.getX() + Mth.floor(Math.cos(angle) * radius);
             int z = origin.getZ() + Mth.floor(Math.sin(angle) * radius);
             BlockPos candidate = resolveGroundSpawn(level, x, z);
-            if (isSafeGroundPosition(level, candidate)) {
+            if (FactionSpawnHelper.isSafeGroundPosition(level, candidate)) {
                 return candidate;
             }
             fallback = candidate;
@@ -1101,36 +766,6 @@ final class TerrorRaidManager {
             checkPos = checkPos.above();
         }
         return spawnPos;
-    }
-
-    private static boolean isSafeGroundPosition(ServerLevel level, BlockPos spawnPos) {
-        if (!level.getWorldBorder().isWithinBounds(spawnPos)) {
-            return false;
-        }
-
-        BlockState feetState = level.getBlockState(spawnPos);
-        BlockState headState = level.getBlockState(spawnPos.above());
-        BlockState groundState = level.getBlockState(spawnPos.below());
-        if (isLeafBlock(feetState) || isLeafBlock(headState) || isLeafBlock(groundState)) {
-            return false;
-        }
-        if (!feetState.getCollisionShape(level, spawnPos).isEmpty()) {
-            return false;
-        }
-        if (!headState.getCollisionShape(level, spawnPos.above()).isEmpty()) {
-            return false;
-        }
-        if (groundState.isAir()) {
-            return false;
-        }
-        if (!level.getFluidState(spawnPos).isEmpty() || !level.getFluidState(spawnPos.above()).isEmpty()) {
-            return false;
-        }
-        return true;
-    }
-
-    private static boolean isLeafBlock(BlockState state) {
-        return state.is(BlockTags.LEAVES);
     }
 
     private static Vec3 sampleAirPosition(ServerLevel level, BlockPos origin, RandomSource random, int minRadius, int maxRadius, int minHeight, int maxHeight) {

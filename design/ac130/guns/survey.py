@@ -2,11 +2,12 @@
 
 usage: python -I survey.py <media> <start> <end>
 """
+import os
 import subprocess, sys
 import numpy as np
 from scipy import signal
 
-FFMPEG = r"C:\Users\User\AppData\Roaming\Syncios YouTube Video Downloader\bin\win32\ffmpeg.exe"
+FFMPEG = os.environ.get("FFMPEG") or "ffmpeg"
 SR = 48000
 
 

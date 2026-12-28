@@ -140,16 +140,6 @@ public final class AircraftLights {
         LightSet(List<PointLight> lights, Searchlight searchlight) {
             this(lights, searchlight, List.of(), null, false);
         }
-
-        /** Some of its lights work with the engines off ({@link #onBattery}). */
-        public boolean hasBatteryLights() {
-            for (PointLight light : this.lights) {
-                if (onBattery(light.kind())) {
-                    return true;
-                }
-            }
-            return false;
-        }
     }
 
     private static final int RED = 0xFF2A1A;
@@ -159,8 +149,10 @@ public final class AircraftLights {
     private static final int SEARCH_WHITE = 0xFFF2DC;
     private static final int FORMATION_GREEN = 0x8CFFB0;
 
-    /** Construction work lamps share the existing beam, spill and optional dynamic-ground-light implementation. */
-    /** Work lamps on the radiator guard and canopy, tail lamps, the amber beacon; the beam from the guard lamps. */
+    /**
+     * Work lamps on the radiator guard and canopy, tail lamps, the amber beacon; the beam from the guard lamps. They share
+     * the existing beam, spill and optional dynamic-ground-light implementation.
+     */
     private static final LightSet BULLDOZER = new LightSet(List.of(
             new PointLight(Kind.POSITION, -7.6F, 26.4F, -35.4F, SEARCH_WHITE, .16F, 1, .14F, 0),
             new PointLight(Kind.POSITION, 7.6F, 26.4F, -35.4F, SEARCH_WHITE, .16F, 1, .14F, 0),
@@ -671,9 +663,8 @@ public final class AircraftLights {
     /**
      * Brightness of a light this instant, 0..1. A beacon flashes about once every 1.2 seconds with a short tail, as a
      * rotating or LED beacon does; a strobe double-flashes every 1.4 seconds. {@code seed} puts each aircraft on its own
-     * beat.
+     * beat. Brake and reversing lamps follow what the vehicle is doing.
      */
-    /** Brake and reversing lamps follow what the vehicle is doing; other lights flash on their own beat. */
     public static float flash(VehicleEntity vehicle, PointLight light, float seconds, float seed) {
         if (vehicle instanceof ttv.migami.jeg.vehicle.entity.SupportVehicleEntity truck) {
             // The server's flags, or what this client sees the hull do (as every other road vehicle): the driver's client

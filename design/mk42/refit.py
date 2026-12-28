@@ -22,6 +22,7 @@ from PIL import Image
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 import refit_lib as L  # noqa: E402
+from refit_lib import data_bounds, to_data  # noqa: E402
 import render_geo as R  # noqa: E402
 
 ID = "mk42"
@@ -125,16 +126,6 @@ def rename_lod(src, level):
     raw = L.to_face_uv(L.load_json(src / f"geo/vehicle_lod/{SBW_ID}_lod{level}.geo.json"))
     mapping = {b["name"]: lod_name(b["name"]) for b in L.bones_of(raw)}
     return L.rename_bones(raw, mapping, f"geometry.jeg.{ID}_lod{level}")
-
-
-def to_data(point_px):
-    """File pixels (front -Z) to vehicle-data blocks (+Z forward)."""
-    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
-
-
-def data_bounds(lo_px, hi_px):
-    a, b = to_data(lo_px), to_data(hi_px)
-    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
 
 
 def main():

@@ -22,12 +22,7 @@ import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
-import ttv.migami.jeg.vehicle.entity.Bl132Entity;
-import ttv.migami.jeg.vehicle.entity.HowitzerEntity;
-import ttv.migami.jeg.vehicle.entity.Mk42Entity;
 import ttv.migami.jeg.vehicle.entity.MortarEntity;
-import ttv.migami.jeg.vehicle.entity.TowEntity;
-import ttv.migami.jeg.vehicle.entity.Type63Entity;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**

@@ -12,7 +12,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
@@ -24,9 +23,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import ttv.migami.jeg.Reference;
@@ -282,10 +279,6 @@ public final class SupportModules {
         return false;
     }
 
-    public SupportVehicleEntity vehicle() {
-        return this.vehicle;
-    }
-
     // ---- Saving.
 
     public void save(ValueOutput out) {
@@ -390,7 +383,6 @@ public final class SupportModules {
         }
     }
 
-    /** A module's own inventory, usable only near the vehicle. */
     /**
      * Where a fitting is, in the world, for its sounds: a bay or bunk where its cell is (out with the slide-outs while
      * deployed), the lockers under the body, the roof mount and the lamp hook.
@@ -477,6 +469,7 @@ public final class SupportModules {
         @Override public void clearContent() { this.inner.clearContent(); }
     }
 
+    /** A module's own inventory, usable only near the vehicle. */
     public final class ModuleContainer extends SimpleContainer {
         ModuleContainer(int size) {
             super(size);

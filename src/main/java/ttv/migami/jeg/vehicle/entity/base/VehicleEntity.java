@@ -163,6 +163,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final EntityDataAccessor<Integer> DATA_DOORS_RIGHT_AT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> DATA_WEAPON_AMMO_BY_SLOT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_WEAPON_RESERVE_AMMO_BY_SLOT = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.STRING);
+    // Five reserved yftm.38 wire slots. Keep the order, serializers and defaults for later vehicle and subclass IDs.
     private static final EntityDataAccessor<Integer> DATA_SELECTED_WEAPON_AMMO = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_SELECTED_WEAPON_RESERVE_AMMO = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_SELECTED_WEAPON_RELOADING = SynchedEntityData.defineId(VehicleEntity.class, EntityDataSerializers.BOOLEAN);
@@ -463,7 +464,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final double AI_HELICOPTER_SPAWN_UPWARD_SPEED = 0.16D;
     private static final float AI_HELICOPTER_SPAWN_ROTOR_SPEED = 0.09F;
     private static final double VEHICLE_ENTITY_COLLISION_SEARCH_EXPANSION = 0.45D;
-    private static final double VEHICLE_ENTITY_COLLISION_DAMPING = 0.45D;
     private static final double VEHICLE_EXPLOSION_KNOCKBACK_REFERENCE_MASS = 16.0D;
     private static final double VEHICLE_EXPLOSION_KNOCKBACK_MIN_SCALE = 0.04D;
     private static final double VEHICLE_EXPLOSION_KNOCKBACK_MAX_SCALE = 0.22D;
@@ -1283,34 +1283,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.entityData.get(DATA_RIFLE_AMMO);
     }
 
-    public int selectedVehicleWeaponAmmo() {
-        return this.hasVehicleWeapons() ? this.entityData.get(DATA_SELECTED_WEAPON_AMMO) : 0;
-    }
-
     public int selectedVehicleWeaponAmmo(Entity passenger) {
         int slot = this.selectedVehicleWeaponIndex(passenger);
         return slot < 0 ? 0 : this.weaponAmmoFromSyncedData(slot);
     }
 
-    public int selectedVehicleWeaponReserveAmmo() {
-        return this.hasVehicleWeapons() ? this.entityData.get(DATA_SELECTED_WEAPON_RESERVE_AMMO) : 0;
-    }
-
-    public int selectedVehicleWeaponReserveAmmo(Entity passenger) {
-        int slot = this.selectedVehicleWeaponIndex(passenger);
-        return slot < 0 ? 0 : this.weaponReserveAmmoFromSyncedData(slot);
-    }
-
-    public boolean selectedVehicleWeaponReloading() {
-        return this.hasVehicleWeapons() && this.entityData.get(DATA_SELECTED_WEAPON_RELOADING);
-    }
-
     public boolean selectedVehicleWeaponReloading(Entity passenger) {
         return this.selectedVehicleWeaponReloadTicks(passenger) > 0;
-    }
-
-    public int selectedVehicleWeaponReloadTicks() {
-        return this.hasVehicleWeapons() ? this.entityData.get(DATA_SELECTED_WEAPON_RELOAD_TICKS) : 0;
     }
 
     public int selectedVehicleWeaponReloadTicks(Entity passenger) {
@@ -1371,19 +1350,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.selectedVehicleWeaponIndexForSeat(this.seatIndexForPassenger(passenger, fallbackIndex));
     }
 
-    public boolean isSelectedVehicleWeaponGuided() {
-        VehicleWeaponInfo weapon = this.selectedWeapon();
-        return weapon != null && weapon.guided();
-    }
-
     public boolean isSelectedVehicleWeaponGuided(Entity passenger) {
         VehicleWeaponInfo weapon = this.selectedWeapon(passenger);
         return weapon != null && weapon.guided();
-    }
-
-    public boolean isSelectedVehicleWeaponLockOn() {
-        VehicleWeaponInfo weapon = this.selectedWeapon();
-        return weapon != null && weapon.guided() && VehicleMissileProfile.get(weapon.weaponId()).usesLockOn();
     }
 
     public boolean isSelectedVehicleWeaponLockOn(Entity passenger) {
@@ -1999,10 +1968,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return "truck".equals(this.vehicleDataId().getPath());
     }
 
-    public boolean isSpeedboatVehicle() {
-        return "speedboat".equals(this.vehicleDataId().getPath());
-    }
-
     public boolean isAh6Vehicle() {
         return "ah6".equals(this.vehicleDataId().getPath());
     }
@@ -2035,7 +2000,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     public boolean hasFocusedSightHud(Entity passenger) {
-        if (!(passenger instanceof LivingEntity living) || passenger.getVehicle() != this || !this.hasVehicleWeapons()) {
+        if (!(passenger instanceof LivingEntity) || passenger.getVehicle() != this || !this.hasVehicleWeapons()) {
             return false;
         }
         int fallbackIndex = this.getPassengers().indexOf(passenger);
@@ -2285,14 +2250,10 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     /**
-     * A heavy drive's speed toward an aim {@code error} degrees away: it speeds up by a tenth of its {@code rate} a tick,
+     * A heavy drive's speed toward an aim {@code error} degrees away: it reaches its {@code rate} in {@code spinUpTicks},
      * no faster than lets it brake to a stop on the aim at the same rate (v = sqrt(2 a d)), so the turret starts, runs and
      * settles like a mass being driven, not at the mouse's speed (the user's review, 2026-11-18).
      */
-    static float slewSpeed(float speed, float error, float rate) {
-        return slewSpeed(speed, error, rate, TURRET_SPIN_UP_TICKS);
-    }
-
     static float slewSpeed(float speed, float error, float rate, float spinUpTicks) {
         float accel = rate / spinUpTicks;
         float wanted = Math.signum(error) * Math.min(rate, (float) Math.sqrt(2.0F * accel * Math.abs(error)));
@@ -2448,15 +2409,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** Whose tow key (N) this vehicle answers: the driver's, or a gun's crew where the key works the gun (the PLZ-05). */
     public boolean takesTowKeyFrom(net.minecraft.world.entity.player.Player player) {
         return this.getControllingPassenger() == player;
-    }
-
-    /** True while a slew-limited turret is still turning toward its gunner's aim. */
-    public boolean turretSlewing() {
-        if (Float.isNaN(this.turretAimTargetYaw) || !this.vehicleData().defaults().turret().slewLimited()) {
-            return false;
-        }
-        return Math.abs(Mth.wrapDegrees(this.turretAimTargetYaw - this.turretYaw())) > 0.05F
-                || Math.abs(this.turretAimTargetPitch - this.turretPitch()) > 0.05F;
     }
 
     /**
@@ -2722,24 +2674,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     /** Where a point of the jet is now, in the world. */
     private Vec3 jetPoint(double[] local) {
         return this.position().add(this.rotateLocalOffsetWithPose(local[0], local[1], local[2], 1.0F));
-    }
-
-    /**
-     * Particles along the stretch a point of the jet covered this tick, so a fast jet leaves a continuous trail rather
-     * than puffs blocks apart.
-     */
-    private void jetTrail(net.minecraft.core.particles.ParticleOptions particle, double[] local, int count, double spread, double drift) {
-        Vec3 now = this.jetPoint(local);
-        Vec3 moved = this.position().subtract(this.xo, this.yo, this.zo);
-        for (int i = 0; i < count; i++) {
-            double along = count <= 1 ? 0.0D : i / (double) count;
-            Vec3 at = now.subtract(moved.scale(along));
-            this.level().addAlwaysVisibleParticle(particle, true,
-                    at.x + (this.random.nextDouble() - 0.5D) * spread,
-                    at.y + (this.random.nextDouble() - 0.5D) * spread,
-                    at.z + (this.random.nextDouble() - 0.5D) * spread,
-                    moved.x * drift, moved.y * drift + 0.01D, moved.z * drift);
-        }
     }
 
     /**
@@ -4271,16 +4205,16 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     protected void configureVehicleRound(BulletEntity bullet, VehicleWeaponInfo weapon) {
     }
 
-    /**
-     * Server: fires a gun with nobody at it (an air defence on automatic), along {@code direction}, through the shared
-     * gun path's ammunition, energy, fire rate, muzzle flash and firing loop. The rounds are the vehicle's own.
-     * Returns whether a round left the muzzle.
-     */
     /** Whether fire with nobody at the gun costs nothing (a base defence on automatic: unlimited ammunition). */
     protected boolean unmannedFireIsFree() {
         return false;
     }
 
+    /**
+     * Server: fires a gun with nobody at it (an air defence on automatic), along {@code direction}, through the shared
+     * gun path's ammunition, energy, fire rate, muzzle flash and firing loop. The rounds are the vehicle's own.
+     * Returns whether a round left the muzzle.
+     */
     protected boolean fireUnmanned(int slot, Vec3 direction) {
         var weapons = this.vehicleData().defaults().weapons();
         if (slot < 0 || slot >= weapons.size() || this.isTurretDamaged() || this.isWeaponSlotReloading(slot)
@@ -4482,6 +4416,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 + " selected " + (this.weaponController() == null ? "none" : String.valueOf(this.selectedVehicleWeaponId(this.weaponController())));
     }
     private int nextHoldLockQueryTick;
+    private int nextLockingWarningTick;
 
     /**
      * Server, each tick fire is held with a Maverick selected: builds the lock on what the aiming mark is on (the same cone,
@@ -4528,6 +4463,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
         if (this.holdLockProgress < needed) {
             this.setHoldLock(this.holdLockEntityId, this.holdLockPoint, this.holdLockProgress + 1);
+            if (this.holdLockProgress == 1 && needed > 1 && this.holdLockEntityId >= 0) {
+                this.warnLockingTarget(this.holdLockEntityId);
+            }
         }
         return this.holdLockProgress >= needed;
     }
@@ -4837,6 +4775,18 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
         // Smoke and cover are checked every tick like the full search does (one small query and one ray on this target).
         return this.canSeeMissileTarget(eye, center, held) ? held : null;
+    }
+
+    private void warnLockingTarget(int targetId) {
+        if (this.tickCount < this.nextLockingWarningTick || !this.shouldWarnSeekTarget()) {
+            return;
+        }
+        Entity target = this.level().getEntity(targetId);
+        if (target instanceof ServerPlayer || target instanceof VehicleEntity vehicle
+                && hasRadarWarningSystem(vehicle) && vehicle.activeWarningMessageKey().isEmpty()) {
+            this.nextLockingWarningTick = this.tickCount + VEHICLE_WARNING_SOUND_INTERVAL_TICKS;
+            warnTarget(target, "subtitle.jeg.vehicle.locking_warning", VehicleSoundHelper.lockingWarning(), 14.0F, 1.7F);
+        }
     }
 
     private void warnSeekTarget(Entity target) {
@@ -6147,19 +6097,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return count;
     }
 
-    private boolean hasAmmo(Identifier ammoId) {
-        return this.countAmmo(ammoId) > 0;
-    }
-
-    private boolean usesSharedVehicleReloadSystem() {
-        Identifier weaponId = this.selectedVehicleWeaponId();
-        if (weaponId == null) {
-            return false;
-        }
-        GunStats stats = VehicleWeaponStats.get(weaponId);
-        return stats != null && stats.usesMagazine() && !stats.isInventoryFed();
-    }
-
     private boolean usesSharedVehicleReloadSystem(Entity passenger) {
         Identifier weaponId = this.selectedVehicleWeaponId(passenger);
         if (weaponId == null) {
@@ -6190,28 +6127,8 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
     }
 
-    private int selectedWeaponLoadedAmmo() {
-        return this.weaponLoadedAmmo(this.selectedVehicleWeaponIndex());
-    }
-
     private int selectedWeaponLoadedAmmo(Entity passenger) {
         return this.weaponLoadedAmmo(this.selectedVehicleWeaponIndex(passenger));
-    }
-
-    private int selectedWeaponReserveAmmo() {
-        VehicleWeaponInfo weapon = this.selectedWeapon();
-        return weapon == null ? 0 : this.countAmmo(weapon);
-    }
-
-    private int selectedWeaponReserveAmmo(Entity passenger) {
-        VehicleWeaponInfo weapon = this.selectedWeapon(passenger);
-        return weapon == null ? 0 : this.countAmmo(weapon);
-    }
-
-    private int selectedWeaponMagazineSize() {
-        Identifier weaponId = this.selectedVehicleWeaponId();
-        GunStats stats = weaponId == null ? null : VehicleWeaponStats.get(weaponId);
-        return stats == null ? 0 : Math.max(0, stats.magazineSize());
     }
 
     private int selectedWeaponMagazineSize(Entity passenger) {
@@ -6241,17 +6158,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return slot < 0 ? 0 : this.reloadTicksByWeaponSlot.getOrDefault(slot, 0);
     }
 
-    /** The lowest weapon slot that is reloading, or -1. */
-    private int firstReloadingWeaponSlot() {
-        int first = -1;
-        for (var entry : this.reloadTicksByWeaponSlot.entrySet()) {
-            if (entry.getValue() > 0 && (first < 0 || entry.getKey() < first)) {
-                first = entry.getKey();
-            }
-        }
-        return first;
-    }
-
     /** Whether this weapon slot could start a reload now: it takes magazines, is not full or already reloading, and there is ammo aboard. */
     private boolean canReloadWeaponSlot(int slot) {
         var weapons = this.vehicleData().defaults().weapons();
@@ -6263,14 +6169,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return magazineSize > 0
                 && this.weaponLoadedAmmo(slot) < magazineSize
                 && this.countAmmo(weapons.get(slot)) > 0;
-    }
-
-    private boolean canReloadSelectedWeapon() {
-        return this.canReloadWeaponSlot(this.selectedVehicleWeaponIndex());
-    }
-
-    private boolean canReloadSelectedWeapon(Entity passenger) {
-        return this.canReloadWeaponSlot(this.selectedVehicleWeaponIndex(passenger));
     }
 
     private void startWeaponReload(Entity passenger) {
@@ -6346,18 +6244,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return false;
     }
 
-    public boolean canReloadSelectedVehicleWeapon() {
-        return this.canReloadSelectedWeapon();
-    }
-
-    public boolean canReloadSelectedVehicleWeapon(Entity passenger) {
-        return this.canReloadSelectedWeapon(passenger);
-    }
-
-    public int selectedVehicleWeaponMagazineSize() {
-        return this.selectedWeaponMagazineSize();
-    }
-
     public int selectedVehicleWeaponMagazineSize(Entity passenger) {
         return this.selectedWeaponMagazineSize(passenger);
     }
@@ -6383,34 +6269,12 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     private void syncSelectedWeaponAmmoState() {
         if (!this.hasVehicleWeapons()) {
-            this.entityData.set(DATA_SELECTED_WEAPON_AMMO, 0);
-            this.entityData.set(DATA_SELECTED_WEAPON_RESERVE_AMMO, 0);
-            this.entityData.set(DATA_SELECTED_WEAPON_RELOADING, false);
-            this.entityData.set(DATA_SELECTED_WEAPON_RELOAD_TICKS, 0);
-            this.entityData.set(DATA_RELOADING_WEAPON, -1);
             this.entityData.set(DATA_WEAPON_RELOAD_TICKS_BY_SLOT, "");
             this.entityData.set(DATA_SELECTED_WEAPONS_BY_SEAT, "");
             this.entityData.set(DATA_WEAPON_AMMO_BY_SLOT, "");
             this.entityData.set(DATA_WEAPON_RESERVE_AMMO_BY_SLOT, "");
             return;
         }
-        int selectedSlot = this.selectedVehicleWeaponIndex();
-        VehicleWeaponInfo weapon = this.selectedWeapon();
-        if (!this.usesSharedVehicleReloadSystem()) {
-            this.entityData.set(DATA_SELECTED_WEAPON_AMMO, weapon == null ? 0 : this.countAmmo(weapon));
-            this.entityData.set(DATA_SELECTED_WEAPON_RESERVE_AMMO, 0);
-            this.entityData.set(DATA_SELECTED_WEAPON_RELOADING, false);
-            this.entityData.set(DATA_SELECTED_WEAPON_RELOAD_TICKS, 0);
-            this.entityData.set(DATA_RELOADING_WEAPON, -1);
-            this.syncPerSeatSelectedWeaponState();
-            this.syncWeaponAmmoMaps();
-            return;
-        }
-        this.entityData.set(DATA_SELECTED_WEAPON_AMMO, this.weaponLoadedAmmo(selectedSlot));
-        this.entityData.set(DATA_SELECTED_WEAPON_RESERVE_AMMO, this.selectedWeaponReserveAmmo());
-        this.entityData.set(DATA_SELECTED_WEAPON_RELOADING, this.isWeaponSlotReloading(selectedSlot));
-        this.entityData.set(DATA_SELECTED_WEAPON_RELOAD_TICKS, this.weaponReloadTicks(selectedSlot));
-        this.entityData.set(DATA_RELOADING_WEAPON, this.firstReloadingWeaponSlot());
         this.syncPerSeatSelectedWeaponState();
         this.syncWeaponAmmoMaps();
     }
@@ -6807,11 +6671,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     private static final double AIRCRAFT_TRACK_MIN_RANGE = 96.0D;
     private static final int AIRCRAFT_TRACK_INTERVAL_TICKS = 4;
 
-    /**
-     * An aircraft is heard far beyond the range the server sends the vehicle itself to players (its view distance): every
-     * few ticks, players further off but within earshot are told where it is, how hard its engine runs and whether its
-     * gun fires, and their client plays its distant sound from that (FarAircraftAudio).
-     */
     /** Whether players beyond entity range are sent this vehicle's position for its far sound (aircraft by default). */
     protected boolean sendsFarSoundTracks() {
         return VehicleSoundHelper.isAircraft(this) || this.groundSounds() != null;
@@ -6865,6 +6724,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.isJetGunFiring();
     }
 
+    /**
+     * An aircraft is heard far beyond the range the server sends the vehicle itself to players (its view distance): every
+     * few ticks, players further off but within earshot are told where it is, how hard its engine runs and whether its
+     * gun fires, and their client plays its distant sound from that (FarAircraftAudio).
+     */
     private void sendFarAircraftSound() {
         if (this.tickCount % AIRCRAFT_TRACK_INTERVAL_TICKS != 0 || this.isWrecked() || !this.sendsFarSoundTracks()
                 || !(this.level() instanceof ServerLevel level)) {
@@ -6936,16 +6800,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
         SeatInfo seat = this.seatForPassenger(passenger, fallbackIndex);
         return seat.zoomCamera().useFixedCameraPos();
-    }
-
-    public Vec3 aircraftCameraPositionFor(Entity passenger, float partialTick) {
-        int fallbackIndex = this.getPassengers().indexOf(passenger);
-        if (fallbackIndex < 0) {
-            return passenger.getEyePosition(partialTick);
-        }
-        var camera = this.seatForPassenger(passenger, fallbackIndex).zoomCamera();
-        Vec3 offset = this.cameraOffsetWithPose(camera.aircraftX(), camera.aircraftY(), camera.aircraftZ(), partialTick);
-        return this.interpolatedVehiclePosition(partialTick).add(offset);
     }
 
     public Vec3 detachedPoseCameraPositionFor(Entity passenger, float partialTick) {
@@ -7327,6 +7181,23 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     protected VehicleInput landInput() {
         return this.input;
+    }
+
+    /**
+     * Turns a gun that stands on the ground with A/D. A player gunner's client is authoritative for the vehicle's yaw
+     * (vanilla sends it up in its vehicle-move packet), so the gun turns there and the server follows. Turned on the
+     * server, it would be overwritten by the client's yaw every tick (found by MortarClientGameTest).
+     */
+    protected final void turnMountByKeys(float degreesPerTick) {
+        Entity gunner = this.getControllingPassenger();
+        VehicleInput input = this.landInput();
+        if (!(gunner instanceof Player) || input == null || input.strafeAxis() == 0 || this.isWrecked()) {
+            return;
+        }
+        boolean authoritative = this.level().isClientSide() ? this.isLocalInstanceAuthoritative() : !(gunner instanceof ServerPlayer);
+        if (authoritative) {
+            this.setYRot(Mth.wrapDegrees(this.getYRot() - input.strafeAxis() * degreesPerTick));
+        }
     }
 
     private void tickServerMovement() {
@@ -8215,14 +8086,13 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         double verticalSpeedBeforeDrag = velocity.y;
         int forwardAxis = this.input.forwardAxis();
         int verticalAxis = this.input.verticalAxis();
-        int steeringAxis = this.steeringAxis();
         boolean playerPilot = this.getControllingPassenger() instanceof Player;
         // Player pilots fly forward with W, so only the ascend key climbs; AI pilots keep forward-as-collective.
         boolean up = verticalAxis > 0 || (!playerPilot && forwardAxis > 0);
         boolean down = verticalAxis < 0 || autoland;
         boolean back = forwardAxis < 0 || this.input.brake();
         double mobility = this.mobilityMultiplier();
-        LivingEntity pilot = this.getControllingPassenger() instanceof LivingEntity living ? living : null;
+        LivingEntity pilot = this.getControllingPassenger();
         float currentRotorSpeed = this.propellerSpeed();
         double powerAdd = engine.increment();
         double powerReduce = engine.decrement();
@@ -8623,10 +8493,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.resetAirborneImpactTracking();
     }
 
-    public double slingGravity() {
-        return GRAVITY;
-    }
-
     public void releaseFromSling(Vec3 velocity) {
         // Aircraft and cargo can tick in either order. Normal movement resumes on the next world tick.
         this.slungUntil = this.level().getGameTime();
@@ -8766,7 +8632,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
                 : Mth.lerp(partialTick, this.xRotO, this.getXRot());
     }
 
-    /** Out of player control (landed, power loss, AI) the thrust tilt and rotor lag ease back to neutral. */
     /**
      * A client taking over a helicopter's flight (its player now the pilot) starts from the helicopter as it is: its
      * attitude, at rest, and its engines as the server has them. Its own flight model still held what it had when that
@@ -8807,7 +8672,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         // The whole state goes to the simulation (an observer's copy can be a tick or two behind, and a turning helicopter
         // has a heading and a velocity it has since left); the drawn pose eases from where it was drawn, a real jump snaps.
         double fromX = this.getX(), fromY = this.getY(), fromZ = this.getZ();
-        float fromYaw = this.getYRot(), fromPitch = this.getXRot();
+        float fromYaw = this.getYRot();
         boolean ease = this.position().distanceToSqr(x, y, z) < 36.0D;
         this.setPos(x, y, z);
         this.setDeltaMovement(motionX, motionY, motionZ);
@@ -8856,6 +8721,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         this.holdPowerTick = 0;
     }
 
+    /** Out of player control (landed, power loss, AI) the thrust tilt and rotor lag ease back to neutral. */
     private void settleWeightyHelicopterState() {
         this.heliTiltPitch *= 0.8F;
         this.heliTiltRoll = Mth.wrapDegrees(this.heliTiltRoll) * 0.8F;
@@ -9078,7 +8944,7 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         String warningKey = this.helicopterDangerWarningKey(forcedDescent);
         this.showVehicleWarning(warningKey);
         for (Entity passenger : this.getPassengers()) {
-            if (passenger instanceof ServerPlayer player) {
+            if (passenger instanceof ServerPlayer) {
                 this.playVehicleWarningSound(warningKey, VehicleSoundHelper.missileWarning(), HELICOPTER_DANGEROUS_DESCENT_WARNING_VOLUME, 1.0F);
             }
         }
@@ -9193,10 +9059,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return lift;
     }
 
-    private void tickServerBoatMovement(EngineInfo engine) {
-        this.tickBoatMovement(engine, true);
-    }
-
     protected double mobilityMultiplier() {
         double multiplier = (this.isEngineDamaged() ? 0.35D : 1.0D) * this.partDriveAuthority();
         if (this.isLeftWheelDamaged()) {
@@ -9266,10 +9128,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         if (passenger instanceof LivingEntity living) {
             living.fallDistance = 0.0F;
         }
-    }
-
-    private Vec3 rotateSeatOffset(SeatInfo seat) {
-        return this.seatOffset(seat, 0.0D, 1.0F);
     }
 
     private Vec3 seatOffset(SeatInfo seat, double eyeHeight, float partialTick) {
@@ -9496,10 +9354,9 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
     }
 
     /**
-     * Whether a seat rides on the turret (a hatch in its roof, the PLZ-05's): its position, given in hull coordinates
-     * with the turret straight ahead, turns with the turret.
+     * Whether a seat rides on the turret (a hatch in its roof, the PLZ-05's; the data's "turret_riders"): its position,
+     * given in hull coordinates with the turret straight ahead, turns with the turret.
      */
-    /** A seat that rides the turret (a hatch on its roof) and turns with it: the data's "turret_riders". */
     protected boolean seatRidesTurret(SeatInfo seat) {
         return this.vehicleData().turretRiders().contains(seat.index());
     }
@@ -9628,12 +9485,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return new Vec3(worldPosition.x - origin.x, worldPosition.y - origin.y, worldPosition.z - origin.z);
     }
 
-    private Vec3 rotateLocalOffsetWithPoseNoRoll(double localX, double localY, double localZ, float partialTick) {
-        Vec3 origin = this.interpolatedVehiclePosition(partialTick);
-        Vector4d worldPosition = this.vehiclePoseTransformNoRoll(partialTick).transform(new Vector4d(localX, localY, localZ, 1.0D));
-        return new Vec3(worldPosition.x - origin.x, worldPosition.y - origin.y, worldPosition.z - origin.z);
-    }
-
     private Vec3 rotateLocalDirectionWithPose(double localX, double localY, double localZ, float partialTick) {
         Vector4d localOrigin = this.vehiclePoseRotation(partialTick).transform(new Vector4d(0.0D, 0.0D, 0.0D, 1.0D));
         Vector4d worldDirection = this.vehiclePoseRotation(partialTick).transform(new Vector4d(localX, localY, localZ, 1.0D));
@@ -9715,24 +9566,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         org.joml.Vector3d offset = JetFlight.pose(angles[0], angles[1], angles[2])
                 .transform(new org.joml.Vector3d(camera.aircraftX(), camera.aircraftY() - pivotY, camera.aircraftZ()));
         return this.interpolatedVehiclePosition(partialTick).add(offset.x, offset.y + pivotY, offset.z);
-    }
-
-    private Matrix4d vehiclePoseTransformNoRoll(float partialTick) {
-        return this.vehiclePoseTransformWithRoll(partialTick, 0.0F);
-    }
-
-    private Matrix4d vehiclePoseTransformWithRoll(float partialTick, float roll) {
-        Vec3 origin = this.interpolatedVehiclePosition(partialTick);
-        double pivotY = this.rotateOffsetHeight();
-        Matrix4d transform = new Matrix4d();
-        transform.translate(origin.x, origin.y + pivotY, origin.z);
-        transform.rotate(Axis.YP.rotationDegrees(-Mth.rotLerp(partialTick, this.yRotO, this.getYRot())));
-        transform.rotate(Axis.XP.rotationDegrees(Mth.lerp(partialTick, this.xRotO, this.getXRot())));
-        if (roll != 0.0F) {
-            transform.rotate(Axis.ZP.rotationDegrees(roll));
-        }
-        transform.translate(0.0D, -pivotY, 0.0D);
-        return transform;
     }
 
     private Matrix4d vehiclePoseRotation(float partialTick) {
@@ -10612,11 +10445,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.cabOccupants(0);
     }
 
-    /**
-     * Riders in the enclosed seats on one side of the cab: {@code side} 1 the left (seat x at or above 0, the driver's
-     * door in the pickup), -1 the right, 0 both. Each cab door opens only for its own side's riders (the user's review,
-     * 2026-12-03: both doors swung open for the driver).
-     */
     private final java.util.Map<Integer, Integer> clientCabPassengerSides = new java.util.HashMap<>();
     private boolean clientCabTrackingInitialized;
     private int clientLeftCabDoorEvents;
@@ -10666,6 +10494,11 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         return this.clientLeftCabDoorEvents + this.clientRightCabDoorEvents;
     }
 
+    /**
+     * Riders in the enclosed seats on one side of the cab: {@code side} 1 the left (seat x at or above 0, the driver's
+     * door in the pickup), -1 the right, 0 both. Each cab door opens only for its own side's riders (the user's review,
+     * 2026-12-03: both doors swung open for the driver).
+     */
     public int cabOccupants(int side) {
         int count = 0;
         for (int index = 0; index < this.getPassengers().size(); index++) {
@@ -11651,10 +11484,6 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
         }
     }
 
-    public double getPassengersRidingOffset() {
-        return 0.45D;
-    }
-
     @Override
     public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
         int fallbackIndex = this.getPassengers().indexOf(passenger);
@@ -11919,5 +11748,4 @@ public class VehicleEntity extends Entity implements MenuProvider, ExtendedMenuP
 
     private record ArmorHit(float finalDamage, boolean penetrated) {
     }
-
 }

@@ -104,11 +104,6 @@ public final class PilotHeadLook {
         return pitch;
     }
 
-    /** Whether the head is turned (looking about, or on its way back to the nose). */
-    public static boolean turned() {
-        return yaw != 0.0F || pitch != 0.0F;
-    }
-
     /** A different aircraft or seat starts with the head forward. */
     private static void track(LocalPlayer player, VehicleEntity vehicle) {
         int index = vehicle.getSeatIndex(player);

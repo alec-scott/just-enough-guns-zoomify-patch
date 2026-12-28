@@ -2,19 +2,14 @@ package ttv.migami.jeg.gun;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
 
 public final class GunRangeHelper {
-    private static final Logger LOGGER = LoggerFactory.getLogger(GunRangeHelper.class);
     private static final double MIN_PROJECTILE_SPEED = 0.001D;
     private static final int MINIMUM_LIFE_TICKS = 4;
     private static final double RANGE_MULTIPLIER = 1.2D;
     private static final Identifier FLAMETHROWER_ID = Reference.id("flamethrower");
     private static final Identifier FLARE_GUN_ID = Reference.id("flare_gun");
-    private static final Identifier ROCKET_LAUNCHER_ID = Reference.id("rocket_launcher");
 
     private GunRangeHelper() {}
 

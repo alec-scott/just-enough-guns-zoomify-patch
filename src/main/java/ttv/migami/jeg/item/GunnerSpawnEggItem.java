@@ -17,6 +17,7 @@ import ttv.migami.jeg.faction.GunnerArmorEquiper;
 import ttv.migami.jeg.faction.GunnerManager;
 import ttv.migami.jeg.faction.GunnerMobSpawner;
 import ttv.migami.jeg.faction.GunnerProgression;
+import ttv.migami.jeg.faction.GunnerType;
 import ttv.migami.jeg.gun.GunStats;
 import ttv.migami.jeg.init.ModDataComponents;
 
@@ -52,17 +53,13 @@ public class GunnerSpawnEggItem extends ModSpawnEggItem {
         }
 
         Identifier entityTypeId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        if (entityTypeId == null) {
-            return;
-        }
-
         Faction faction = GunnerManager.getInstance().getFactionForMob(entityTypeId);
         if (faction == null) {
             return;
         }
 
         boolean closeRange = mob.getRandom().nextBoolean();
-        var gunItem = faction.getRandomGun(closeRange, mob.level(), mob.getRandom());
+        var gunItem = faction.getRandomGun(closeRange, mob.level(), mob.getRandom(), GunnerType.keyFor(pathfinderMob));
         if (gunItem == null) {
             return;
         }

@@ -82,11 +82,6 @@ public final class EnemyVehicleSpawner {
     }
 
     @Nullable
-    private static VehicleEntity spawnVehicle(ServerLevel level, BlockPos pos, float yaw, Identifier vehicleId) {
-        return spawnVehicle(level, pos, yaw, vehicleId, null, Vec3.atCenterOf(pos));
-    }
-
-    @Nullable
     private static VehicleEntity spawnVehicle(ServerLevel level, BlockPos pos, float yaw, Identifier vehicleId, @Nullable PathfinderMob existingCrew, Vec3 anchor) {
         VehicleEntity vehicle = EnemyVehicleSpawnItem.spawnVehicle(level, pos, vehicleType(vehicleId), vehicleId, null, null, false, existingCrew);
         if (vehicle != null) {

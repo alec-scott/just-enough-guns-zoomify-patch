@@ -2,7 +2,6 @@ package ttv.migami.jeg.worldgen.structure;
 
 import com.mojang.serialization.MapCodec;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -51,7 +50,6 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.DifficultyInstance;
@@ -73,6 +71,7 @@ public class SkyShipArmadaStructure extends Structure {
     private static final int MIN_RADIUS = 18;
     private static final int MAX_RADIUS = 30;
     private static final double MIN_SHIP_SPACING = 28.0D;
+    private static final int MAX_HULL_OFFSET = 112;
     private static final int HEIGHT_OFFSET = 112;
     private static final int MIN_HEIGHT = 128;
     private static final int MAX_HEIGHT = 224;
@@ -159,6 +158,8 @@ public class SkyShipArmadaStructure extends Structure {
         }
         java.util.Collections.shuffle(lootAssignments, new java.util.Random(random.nextLong()));
 
+        // Keep the original proposal stream independent of any hull repairs.
+        List<SkyShipPiece> fleet = new ArrayList<>(shipCount);
         List<BlockPos> occupied = new ArrayList<>();
         for (int i = 0; i < shipCount; i++) {
             boolean hasLoot = lootAssignments.get(i);
@@ -186,10 +187,74 @@ public class SkyShipArmadaStructure extends Structure {
             occupied.add(shipPos);
             boolean damagedElytra = hasLoot;
             SkyShipPiece piece = new SkyShipPiece(templateManager, shipPos, Rotation.getRandom(random), damagedElytra, hasLoot);
-            builder.addPiece(piece);
+            fleet.add(piece);
+        }
+
+        if (!fitFleet(fleet, anchor) && !fitGrid(fleet, anchor)) {
+            JustEnoughGuns.LOGGER.warn("[SkyShipArmada] Cannot fit ship template safely at {}", anchor);
+            return;
+        }
+        for (SkyShipPiece ship : fleet) {
+            builder.addPiece(ship);
         }
 
         builder.addPiece(new GuardianSpawnPiece(anchor));
+    }
+
+    private static boolean fitFleet(List<SkyShipPiece> fleet, BlockPos anchor) {
+        List<SkyShipPiece> placed = new ArrayList<>(fleet.size());
+        List<SkyShipPiece> displaced = new ArrayList<>();
+        for (SkyShipPiece ship : fleet) {
+            if (!tryPlace(ship, anchor, placed, 0, 0)) {
+                displaced.add(ship);
+            }
+        }
+        for (SkyShipPiece ship : displaced) {
+            boolean found = false;
+            for (BlockPos step : BlockPos.spiralAround(BlockPos.ZERO, 16, Direction.EAST, Direction.SOUTH)) {
+                if (tryPlace(ship, anchor, placed, step.getX() * 4, step.getZ() * 4)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean fitGrid(List<SkyShipPiece> fleet, BlockPos anchor) {
+        // Stock hulls extend at most 14 from their centers, leaving origins at least 56 - 2*14 apart.
+        List<SkyShipPiece> placed = new ArrayList<>(fleet.size());
+        for (int i = 0; i < fleet.size(); i++) {
+            SkyShipPiece ship = fleet.get(i);
+            BlockPos center = ship.getBoundingBox().getCenter();
+            int dx = anchor.getX() + (i % 4 * 56 - 84) - center.getX();
+            int dz = anchor.getZ() + (i / 4 * 56 - 56) - center.getZ();
+            if (!tryPlace(ship, anchor, placed, dx, dz)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean tryPlace(SkyShipPiece ship, BlockPos anchor, List<SkyShipPiece> placed, int dx, int dz) {
+        BoundingBox bounds = ship.getBoundingBox().moved(dx, 0, dz);
+        if (bounds.minX() < anchor.getX() - MAX_HULL_OFFSET || bounds.maxX() > anchor.getX() + MAX_HULL_OFFSET
+                || bounds.minZ() < anchor.getZ() - MAX_HULL_OFFSET || bounds.maxZ() > anchor.getZ() + MAX_HULL_OFFSET) {
+            return false;
+        }
+        BlockPos origin = ship.templatePosition().offset(dx, 0, dz);
+        for (SkyShipPiece other : placed) {
+            if (bounds.intersects(other.getBoundingBox())
+                    || origin.distSqr(other.templatePosition()) < MIN_SHIP_SPACING * MIN_SHIP_SPACING) {
+                return false;
+            }
+        }
+        ship.move(dx, 0, dz);
+        placed.add(ship);
+        return true;
     }
 
     private boolean isTooClose(BlockPos candidate, List<BlockPos> occupied) {
@@ -229,9 +294,19 @@ public class SkyShipArmadaStructure extends Structure {
         }
 
         public SkyShipPiece(StructureTemplateManager manager, CompoundTag nbt) {
-            super(ModStructures.SKY_SHIP_ARMADA_PIECE.get(), nbt, manager, location -> makeSettings(Rotation.valueOf(nbt.getString("Rot").orElse("NONE"))));
+            super(ModStructures.SKY_SHIP_ARMADA_PIECE.get(), nbt, manager, location -> makeSettings(readRotation(nbt)));
             this.hasLootChest = nbt.getBoolean(LOOT_FLAG).orElse(true);
             this.damagedElytra = nbt.getBoolean(DAMAGE_FLAG).orElse(this.hasLootChest);
+        }
+
+        private static Rotation readRotation(CompoundTag nbt) {
+            String name = nbt.getString("Rot").orElse("");
+            for (Rotation rotation : Rotation.values()) {
+                if (rotation.name().equals(name)) {
+                    return rotation;
+                }
+            }
+            return Rotation.NONE;
         }
 
         @Override
@@ -248,9 +323,12 @@ public class SkyShipArmadaStructure extends Structure {
             if (this.hasLootChest && this.damagedElytra) {
                 placeDamagedElytra(level, random);
             }
-            if (!this.hasLootChest) {
-                carveDamagedSections(level, box, random);
+            // Each chunk must agree on which third is missing before choosing sentry sites.
+            int damage = hasLootChest ? -1 : RandomSource.create(Mth.getSeed(templatePosition)).nextInt(3);
+            if (damage >= 0) {
+                carveDamagedSections(level, box, damage);
             }
+            placeSentries(level, box, random, damage);
         }
 
         @Override
@@ -273,7 +351,7 @@ public class SkyShipArmadaStructure extends Structure {
                     BlockState chestState = level.getBlockState(chestPos);
                     var created = BlockEntityType.CHEST.create(chestPos, chestState);
                     if (created != null) {
-                        level.getLevel().setBlockEntity(created);
+                        level.getChunk(chestPos).setBlockEntity(created);
                     }
                 }
 
@@ -296,61 +374,65 @@ public class SkyShipArmadaStructure extends Structure {
                 }
                 this.elytraMarkers.add(pos.immutable());
                 JustEnoughGuns.LOGGER.debug("[SkyShipArmada] Recorded Elytra marker {} (lootShip={} hasLoot={})", pos, this.damagedElytra, hasLootChest);
-            } else if ("Sentry".equals(marker)) {
-                placeGunnerSpawner(level, pos, random);
             }
+        }
+
+        private void placeSentries(ServerLevelAccessor level, BoundingBox box, RandomSource random, int damage) {
+            // Two vanilla sentries are outside. Read the unrotated markers across the whole
+            // template, then let only the chunk containing each interior site place it.
+            for (var marker : template().filterBlocks(BlockPos.ZERO, new StructurePlaceSettings(), Blocks.STRUCTURE_BLOCK)) {
+                if (marker.nbt() == null || !"Sentry".equals(marker.nbt().getString("metadata").orElse(""))) {
+                    continue;
+                }
+                BlockPos site = sentrySite(marker.pos(), damage);
+                if (site == null) {
+                    continue;
+                }
+                BlockPos pos = sentryWorldPosition(site);
+                if (box.isInside(pos) && boundingBox.isInside(pos) && isInteriorSpawnerPosition(level, pos)) {
+                    placeGunnerSpawner(level, pos, random);
+                }
+            }
+        }
+
+        private BlockPos sentryWorldPosition(BlockPos site) {
+            return StructureTemplate.calculateRelativePosition(placeSettings, site).offset(templatePosition);
+        }
+
+        private static BlockPos sentrySite(BlockPos marker, int damage) {
+            if (marker.equals(new BlockPos(6, 4, 8))) {
+                return damage == 0 ? new BlockPos(3, 6, 23) : marker;
+            }
+            if (marker.equals(new BlockPos(8, 6, 27))) {
+                return damage == 2 ? new BlockPos(9, 6, 23) : new BlockPos(6, 3, 17);
+            }
+            if (marker.equals(new BlockPos(4, 11, 27))) {
+                return damage == 2 ? new BlockPos(3, 6, 23) : new BlockPos(4, 3, 12);
+            }
+            return null;
         }
 
         private void placeGunnerSpawner(ServerLevelAccessor level, BlockPos pos, RandomSource random) {
-            if (!this.boundingBox.isInside(pos)) {
+            BlockState state = Blocks.SPAWNER.defaultBlockState();
+            if (!level.setBlock(pos, state, 18)) {
                 return;
             }
-
-            if (!isInteriorSpawnerPosition(level, pos)) {
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
-                return;
-            }
-
-            BlockState spawnerState = Blocks.SPAWNER.defaultBlockState();
-            level.setBlock(pos, spawnerState, 18);
-            if (!(level.getBlockEntity(pos) instanceof SpawnerBlockEntity)) {
-                var created = BlockEntityType.MOB_SPAWNER.create(pos, spawnerState);
-                if (created != null) {
-                    level.getLevel().setBlockEntity(created);
-                }
-            }
-
-            if (level.getLevel() instanceof ServerLevel serverLevel) {
-                BlockPos targetPos = pos.immutable();
-                long spawnSeed = random.nextLong();
-                MainThreadLevelActionScheduler.scheduleNextTick(serverLevel, () -> configureGunnerSpawner(serverLevel, targetPos, spawnSeed));
-            }
-        }
-
-        private void configureGunnerSpawner(ServerLevel serverLevel, BlockPos pos, long spawnSeed) {
-            if (!serverLevel.hasChunkAt(pos)) {
-                return;
-            }
-
-            var blockEntity = serverLevel.getBlockEntity(pos);
-            SpawnerBlockEntity spawner;
-            if (blockEntity instanceof SpawnerBlockEntity existing) {
-                spawner = existing;
+            // Configure before attachment so generation never sends a level update or saves a default spawner.
+            SpawnerBlockEntity spawner = new SpawnerBlockEntity(pos, state);
+            long seed = random.nextLong();
+            spawner.setEntityId(ModEntities.PHANTOM_GUNNER.get(), RandomSource.create(seed));
+            if (level instanceof ServerLevel live) {
+                live.setBlockEntity(spawner);
             } else {
-                BlockState state = serverLevel.getBlockState(pos);
-                if (!state.is(Blocks.SPAWNER)) {
-                    return;
-                }
-                spawner = new SpawnerBlockEntity(pos, state);
-                serverLevel.setBlockEntity(spawner);
+                level.getChunk(pos).setBlockEntity(spawner);
             }
 
-            RandomSource spawnerRandom = RandomSource.create(spawnSeed);
-            spawner.setEntityId(ModEntities.PHANTOM_GUNNER.get(), spawnerRandom);
-            spawner.setChanged();
-
-            RandomSource spawnRandom = RandomSource.create(spawnSeed ^ 0x5deece66dL);
-            spawnImmediateGunner(serverLevel, pos, spawnRandom);
+            ServerLevel server = level.getLevel();
+            MainThreadLevelActionScheduler.scheduleNextTick(server, () -> {
+                if (server.hasChunkAt(pos) && server.getBlockState(pos).is(Blocks.SPAWNER)) {
+                    spawnImmediateGunner(server, pos, RandomSource.create(seed ^ 0x5deece66dL));
+                }
+            });
         }
 
         private void scheduleDamagedElytraFrame(ServerLevel serverLevel, BlockPos marker, Direction facing) {
@@ -374,93 +456,22 @@ public class SkyShipArmadaStructure extends Structure {
             JustEnoughGuns.LOGGER.debug("[SkyShipArmada] Spawned broken Elytra frame at {}", marker);
         }
 
-        private void scheduleGuardianSpawn(ServerLevel serverLevel, BlockPos anchorBase, long spawnSeed) {
-            scheduleGuardianSpawn(serverLevel, anchorBase, spawnSeed, 100);
-        }
-
-        private void scheduleGuardianSpawn(ServerLevel serverLevel, BlockPos anchorBase, long spawnSeed, int attemptsLeft) {
-            MainThreadLevelActionScheduler.scheduleNextTick(serverLevel, () -> {
-                if (!serverLevel.hasChunkAt(anchorBase)) {
-                    if (attemptsLeft > 0) {
-                        scheduleGuardianSpawn(serverLevel, anchorBase, spawnSeed, attemptsLeft - 1);
-                    }
-                    return;
-                }
-                spawnGuardian(serverLevel, anchorBase, spawnSeed);
-            });
-        }
-
-        private void spawnGuardian(ServerLevel serverLevel, BlockPos anchorBase, long spawnSeed) {
-            if (!serverLevel.hasChunkAt(anchorBase)) {
-                return;
-            }
-            if (!serverLevel.getEntitiesOfClass(TerrorPhantomGuardian.class, new AABB(anchorBase).inflate(GUARDIAN_TETHER_RADIUS, 192.0D, GUARDIAN_TETHER_RADIUS)).isEmpty()) {
-                return;
-            }
-            TerrorPhantomGuardian guardian = ModEntities.TERROR_PHANTOM_GUARDIAN.get().create(serverLevel, EntitySpawnReason.EVENT);
-            if (guardian == null) {
-                return;
-            }
-            int deckHeight = findDeckHeight(serverLevel, anchorBase);
-            BlockPos deckAnchor = new BlockPos(anchorBase.getX(), deckHeight, anchorBase.getZ());
-            BlockPos spawnAbove = deckAnchor.above(14);
-            RandomSource spawnRandom = RandomSource.create(spawnSeed);
-            guardian.setPos(spawnAbove.getX() + 0.5D, spawnAbove.getY(), spawnAbove.getZ() + 0.5D);
-            guardian.setYRot(spawnRandom.nextFloat() * 360.0F);
-            guardian.setXRot(0.0F);
-            guardian.yRotO = guardian.getYRot();
-            guardian.xRotO = guardian.getXRot();
-            DifficultyInstance difficulty = new DifficultyInstance(serverLevel.getDifficulty(), serverLevel.getGameTime(), 0L, serverLevel.getMoonBrightness(spawnAbove));
-            guardian.finalizeSpawn(serverLevel, difficulty, EntitySpawnReason.EVENT, null);
-            guardian.initialiseDeckAnchor(deckAnchor, GUARDIAN_TETHER_RADIUS);
-            serverLevel.addFreshEntity(guardian);
-        }
-
-        private int findDeckHeight(ServerLevel serverLevel, BlockPos base) {
-            MutableBlockPos cursor = new MutableBlockPos();
-            int minY = serverLevel.dimensionType().minY();
-            int top = Math.min(minY + serverLevel.dimensionType().logicalHeight() - 1, base.getY() + 48);
-            int bottom = Math.max(minY, base.getY() - 48);
-            for (int y = top; y >= bottom; y--) {
-                cursor.set(base.getX(), y, base.getZ());
-                BlockState state = serverLevel.getBlockState(cursor);
-                if (!state.isAir() && !state.getCollisionShape(serverLevel, cursor).isEmpty()) {
-                    return y;
-                }
-            }
-            return base.getY();
-        }
-
         private boolean isInteriorSpawnerPosition(ServerLevelAccessor level, BlockPos pos) {
-            BlockState below = level.getBlockState(pos.below());
-            boolean solidFloor = !below.isAir() && !below.getCollisionShape(level, pos.below()).isEmpty();
-            if (!solidFloor) {
-                return false;
-            }
+            return level.getBlockState(pos).isAir()
+                    && level.getBlockState(pos.above()).isAir()
+                    && level.getBlockState(pos.above(2)).isAir()
+                    && isHull(level.getBlockState(pos.below()))
+                    && (isHull(level.getBlockState(pos.above(3))) || isHull(level.getBlockState(pos.above(4))));
+        }
 
-            int solidWalls = 0;
-            for (Direction direction : Direction.Plane.HORIZONTAL) {
-                BlockPos neighborPos = pos.relative(direction);
-                BlockState neighbor = level.getBlockState(neighborPos);
-                if (!neighbor.isAir() && !neighbor.getCollisionShape(level, neighborPos).isEmpty()) {
-                    solidWalls++;
-                }
-            }
-
-            boolean hasCeiling = false;
-            for (int dy = 1; dy <= 2; dy++) {
-                BlockPos abovePos = pos.above(dy);
-                BlockState aboveState = level.getBlockState(abovePos);
-                if (!aboveState.isAir() && !aboveState.getCollisionShape(level, abovePos).isEmpty()) {
-                    hasCeiling = true;
-                    break;
-                }
-            }
-
-            return hasCeiling || solidWalls >= 2;
+        private static boolean isHull(BlockState state) {
+            return state.is(Blocks.PURPUR_BLOCK) || state.is(Blocks.PURPUR_PILLAR);
         }
 
         private void spawnImmediateGunner(ServerLevel level, BlockPos pos, RandomSource random) {
+            if (!level.hasChunksAt(pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) {
+                return;
+            }
             var gunner = ModEntities.PHANTOM_GUNNER.get().create(level, EntitySpawnReason.SPAWNER);
             if (gunner == null) {
                 return;
@@ -472,6 +483,22 @@ public class SkyShipArmadaStructure extends Structure {
             gunner.setYRot(random.nextFloat() * 360.0F);
             gunner.setPersistenceRequired();
             gunner.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), EntitySpawnReason.SPAWNER, null);
+            gunner.refreshDimensions();
+            if (!level.noCollision(gunner)) {
+                // Clear the cabin wall even after first-tick growth to 1.84 wide, staying over the spawner.
+                Direction inward;
+                if (pos.equals(sentryWorldPosition(new BlockPos(3, 6, 23)))) {
+                    inward = getRotation().rotate(Direction.EAST);
+                } else if (pos.equals(sentryWorldPosition(new BlockPos(9, 6, 23)))) {
+                    inward = getRotation().rotate(Direction.WEST);
+                } else {
+                    return;
+                }
+                gunner.setPos(x + inward.getStepX() * 0.4375D, y, z + inward.getStepZ() * 0.4375D);
+                if (!level.noCollision(gunner)) {
+                    return;
+                }
+            }
             level.addFreshEntity(gunner);
         }
 
@@ -480,9 +507,6 @@ public class SkyShipArmadaStructure extends Structure {
                 return;
             }
             ServerLevel serverLevel = level.getLevel();
-            if (serverLevel == null) {
-                return;
-            }
             Direction facing = this.getRotation().rotate(Direction.SOUTH);
             JustEnoughGuns.LOGGER.debug("[SkyShipArmada] Processing {} Elytra markers for ship {} (loot={})", this.elytraMarkers.size(), this.templatePosition, this.hasLootChest);
             for (BlockPos marker : this.elytraMarkers) {
@@ -504,17 +528,17 @@ public class SkyShipArmadaStructure extends Structure {
         @Override
         protected void addAdditionalSaveData(StructurePieceSerializationContext context, CompoundTag tag) {
             super.addAdditionalSaveData(context, tag);
+            tag.putString("Rot", placeSettings.getRotation().name());
             tag.putBoolean(DAMAGE_FLAG, this.damagedElytra);
             tag.putBoolean(LOOT_FLAG, this.hasLootChest);
         }
 
-        private void carveDamagedSections(ServerLevelAccessor level, BoundingBox box, RandomSource random) {
+        private void carveDamagedSections(ServerLevelAccessor level, BoundingBox box, int mode) {
             StructureTemplate template = this.template();
             Vec3i size = template.getSize();
             int length = size.getZ();
             int third = Math.max(1, length / 3);
 
-            int mode = random.nextInt(3);
             int startZ;
             int endZ;
             if (mode == 0) {

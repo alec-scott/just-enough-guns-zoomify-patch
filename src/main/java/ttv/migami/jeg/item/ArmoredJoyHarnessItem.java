@@ -58,13 +58,8 @@ public final class ArmoredJoyHarnessItem extends Item {
     private final DyeColor color;
     @Nullable
     private final Component materialComponent;
-    private final float initialPlating;
     private final float maxPlating;
     private final HarnessTier tier;
-
-    public ArmoredJoyHarnessItem(@Nullable DyeColor color, Properties properties, float initialPlating, float maxPlating, @Nullable Component materialComponent) {
-        this(color, properties, initialPlating, maxPlating, materialComponent, HarnessTier.BASE);
-    }
 
     public ArmoredJoyHarnessItem(@Nullable DyeColor color, Properties properties, float initialPlating, float maxPlating, @Nullable Component materialComponent, HarnessTier tier) {
         super(properties
@@ -73,7 +68,6 @@ public final class ArmoredJoyHarnessItem extends Item {
                 .component(ModDataComponents.ARMORED_HARNESS_PLATING.get(), initialPlating)
                 .component(ModDataComponents.ARMORED_HARNESS_REPAIR_COOLDOWN.get(), 0));
         this.color = color;
-        this.initialPlating = initialPlating;
         this.maxPlating = maxPlating;
         this.materialComponent = materialComponent;
         this.tier = tier;
@@ -113,17 +107,8 @@ public final class ArmoredJoyHarnessItem extends Item {
         return net.minecraft.resources.ResourceKey.create(net.minecraft.world.item.equipment.EquipmentAssets.ROOT_ID, Reference.id(name));
     }
 
-    @Nullable
-    public DyeColor getColor() {
-        return this.color;
-    }
-
     public float getMaxPlating() {
         return this.maxPlating;
-    }
-
-    public float getInitialPlating() {
-        return this.initialPlating;
     }
 
     public HarnessTier tier() {
@@ -172,13 +157,11 @@ public final class ArmoredJoyHarnessItem extends Item {
 
         if (!level.isClientSide()) {
             ItemStack equipped = stack.copyWithCount(1);
-            HappyGhastArmorHelper.setPlating(equipped, this.initialPlating);
             Vec3 pos = ghast.position();
 
             if (!current.isEmpty()) {
                 ghast.setBodyArmorItem(equipped);
                 HappyGhastArmorHelper.syncAbsorption(ghast);
-                HappyGhastArmorEvents.notifyPassengers(ghast);
                 level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.ARMOR_EQUIP_IRON, SoundSource.NEUTRAL, 1.0F, 1.15F);
 
                 ItemStack returned = current.copy();
@@ -196,7 +179,6 @@ public final class ArmoredJoyHarnessItem extends Item {
 
             ghast.setBodyArmorItem(equipped);
             HappyGhastArmorHelper.syncAbsorption(ghast);
-            HappyGhastArmorEvents.notifyPassengers(ghast);
             level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.ARMOR_EQUIP_IRON, SoundSource.NEUTRAL, 1.0F, 1.15F);
             if (!player.getAbilities().instabuild) {
                 stack.shrink(1);

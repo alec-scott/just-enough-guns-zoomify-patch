@@ -138,7 +138,7 @@ public final class MortarEntity extends VehicleEntity implements ttv.migami.jeg.
     public void tick() {
         this.elevationO = this.elevation();
         super.tick();
-        this.tickTraverse();
+        this.turnMountByKeys(TRAVERSE_RATE);
         if (!(this.level() instanceof ServerLevel level)) {
             return;
         }
@@ -169,23 +169,6 @@ public final class MortarEntity extends VehicleEntity implements ttv.migami.jeg.
             if (drill == 1) {
                 this.fire(level);
             }
-        }
-    }
-
-    /**
-     * A/D traverse. A player gunner's client is authoritative for the vehicle's position and yaw (vanilla sends them up
-     * in its vehicle-move packet), so the mortar turns there, and the server takes the new bearing from that packet;
-     * turning it on the server would be overwritten by the client's yaw every tick (found by MortarClientGameTest).
-     */
-    private void tickTraverse() {
-        Entity gunner = this.getControllingPassenger();
-        VehicleInput input = this.landInput();
-        if (!(gunner instanceof Player) || input == null || input.strafeAxis() == 0 || this.isWrecked()) {
-            return;
-        }
-        boolean authoritative = this.level().isClientSide() ? this.isLocalInstanceAuthoritative() : !(gunner instanceof ServerPlayer);
-        if (authoritative) {
-            this.setYRot(Mth.wrapDegrees(this.getYRot() - input.strafeAxis() * TRAVERSE_RATE));
         }
     }
 

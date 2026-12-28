@@ -2,7 +2,6 @@
 package ttv.migami.jeg.gun;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.Collections;
 import net.minecraft.resources.Identifier;
@@ -12,7 +11,6 @@ public final class GunDefinitions {
     private GunDefinitions() {}
 
     public static final Map<Identifier, GunStats> ALL;
-    public static final Set<Identifier> IDS;
 
     static {
         Map<Identifier, GunStats> map = new LinkedHashMap<>();
@@ -64,7 +62,6 @@ map.put(Identifier.fromNamespaceAndPath(Reference.MOD_ID, "infantry_rifle"), new
 map.put(Identifier.fromNamespaceAndPath(Reference.MOD_ID, "typhoonee"), new GunStats(Identifier.fromNamespaceAndPath(Reference.MOD_ID, "typhoonee"), Identifier.fromNamespaceAndPath("jeg", "rocket"), "jeg:single_item", 8, 60, 20, 20, 11.0093F, 16F, 8, true, false, 0F, 1, Identifier.fromNamespaceAndPath("jeg", "item.typhoonee.fire"), null, Identifier.fromNamespaceAndPath("jeg", "item.typhoonee.fire"), Identifier.fromNamespaceAndPath("jeg", "item.pistol.reload"), Identifier.fromNamespaceAndPath("jeg", "item.pistol.cock"), null, null, null, 0.05F, 56575, 1.5F));
         map.put(Identifier.fromNamespaceAndPath(Reference.MOD_ID, "waterpipe_shotgun"), new GunStats(Identifier.fromNamespaceAndPath(Reference.MOD_ID, "waterpipe_shotgun"), Identifier.fromNamespaceAndPath("jeg", "handmade_shell"), "jeg:mag_fed", 1, 24, 0, 8, 8F, 6F, 9, false, false, 13F, 8, Identifier.fromNamespaceAndPath("jeg", "item.waterpipe_shotgun.fire"), null, Identifier.fromNamespaceAndPath("jeg", "item.waterpipe_shotgun.enchanted_fire"), Identifier.fromNamespaceAndPath("minecraft", "entity.item_frame.remove_item"), Identifier.fromNamespaceAndPath("jeg", "item.pump_shotgun.shell"), Identifier.fromNamespaceAndPath("jeg", "item.pump_shotgun.pump"), Identifier.fromNamespaceAndPath("jeg", "item.pump_shotgun.pump_pull"), Identifier.fromNamespaceAndPath("jeg", "item.pump_shotgun.pump_release"), GunStats.STANDARD_BULLET_PROJECTILE_SIZE, -256, 2F));
         ALL = Collections.unmodifiableMap(map);
-        IDS = ALL.keySet();
     }
 }
 

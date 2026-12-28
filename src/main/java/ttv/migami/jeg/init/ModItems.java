@@ -331,7 +331,7 @@ public final class ModItems {
             Reference.id("typhoonee")
     );
 
-    private static final Set<String> AMMO_IDS = Set.of(
+    private static final List<String> AMMO_IDS = List.of(
             "pistol_ammo",
             "rifle_ammo",
             "small_shell",

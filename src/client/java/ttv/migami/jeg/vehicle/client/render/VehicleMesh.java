@@ -110,20 +110,12 @@ public final class VehicleMesh {
         return CACHE.computeIfAbsent(id, VehicleMesh::read);
     }
 
-    public boolean isEmpty() {
-        return this.parts.isEmpty();
-    }
-
     /**
      * Draws every part on its bone in this render pass, with {@code texture}: opaque parts in the cutout pass (lit and
      * shadowed by shader packs as the boxes are), glass in the translucent one. Linings are drawn only when {@code near}
-     * (the camera close enough to see inside), which halves the cost of a vehicle seen from afar.
+     * (the camera close enough to see inside), which halves the cost of a vehicle seen from afar. The glass parts are
+     * drawn with {@code glassTexture}.
      */
-    public void attach(RenderPassInfo<?> pass, Identifier texture, boolean near) {
-        this.attach(pass, texture, texture, near);
-    }
-
-    /** As {@link #attach(RenderPassInfo, Identifier, boolean)}, the glass parts drawn with {@code glassTexture}. */
     public void attach(RenderPassInfo<?> pass, Identifier texture, Identifier glassTexture, boolean near) {
         this.attach(pass, texture, glassType(pass, glassTexture, near), near);
     }

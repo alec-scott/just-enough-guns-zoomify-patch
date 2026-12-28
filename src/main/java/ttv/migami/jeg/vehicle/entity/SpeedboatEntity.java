@@ -1,10 +1,6 @@
 package ttv.migami.jeg.vehicle.entity;
 
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -45,17 +41,6 @@ public final class SpeedboatEntity extends AutoDefenceEntity {
     @Override
     protected boolean engagesOnItsOwn() {
         return super.engagesOnItsOwn() && !(this.passengerForSeat(GUNNER_SEAT) instanceof Player);
-    }
-
-    @Override
-    protected int targetPriority(Entity entity) {
-        if (!(entity instanceof LivingEntity living) || !(entity instanceof Enemy) || !living.isAlive() || living.isInvisible()) {
-            return -1;
-        }
-        if (entity instanceof Mob mob && (mob.getTarget() instanceof Player || mob.getTarget() != null && !(mob.getTarget() instanceof Enemy))) {
-            return 0;
-        }
-        return 1;
     }
 
     @Override

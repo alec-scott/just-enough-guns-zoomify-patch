@@ -128,10 +128,14 @@ public final class OutpostUpgrade {
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) ->
                 dispatcher.register(Commands.literal("jeg").then(Commands.literal("outpost")
                         .requires(s -> s.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
-                        .then(Commands.literal("upgrade").executes(c -> command(c.getSource(), true))
+                        .then(Commands.literal("upgrade").executes(c -> command(c.getSource(), true, false))
                                 .then(OutpostWorldScan.commands())
-                                .then(Commands.literal("preview").executes(c -> command(c.getSource(), false)))
-                                .then(Commands.literal("status").executes(c -> command(c.getSource(), false)))))));
+                                .then(Commands.literal("force")
+                                        .requires(s -> s.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
+                                        .executes(c -> command(c.getSource(), true, true))
+                                        .then(Commands.literal("preview").executes(c -> command(c.getSource(), false, true))))
+                                .then(Commands.literal("preview").executes(c -> command(c.getSource(), false, false)))
+                                .then(Commands.literal("status").executes(c -> command(c.getSource(), false, false)))))));
     }
 
     private static OutpostUpgrade state(ServerLevel level) {
@@ -293,7 +297,7 @@ public final class OutpostUpgrade {
         if (changed) com.mojang.logging.LogUtils.getLogger().info("Outpost {} {}", origin, result);
     }
 
-    private static int command(CommandSourceStack source, boolean apply) {
+    private static int command(CommandSourceStack source, boolean apply, boolean force) {
         var level = source.getLevel();
         if (!Outposts.enabled(level)) {
             source.sendFailure(Component.literal("Enable jeg:outposts in the Overworld."));
@@ -310,7 +314,7 @@ public final class OutpostUpgrade {
             state(level).queued.remove(nearest.site.origin);
             state(level).retry.put(nearest.site.origin, level.getGameTime() + 1200);
         }
-        String result = inspect(level, nearest, apply);
+        String result = force ? inspectForced(level, nearest, apply) : inspect(level, nearest, apply);
         source.sendSuccess(() -> Component.literal(nearest.site.center.toShortString() + " | " + result), false);
         return result.startsWith("Deferred") || result.startsWith("Error") ? 0 : 1;
     }
@@ -321,6 +325,16 @@ public final class OutpostUpgrade {
     }
 
     static String inspect(ServerLevel level, Candidate candidate, boolean apply, java.util.function.LongPredicate loaded) {
+        return inspect(level, candidate, apply, loaded, false);
+    }
+
+    static String inspectForced(ServerLevel level, Candidate candidate, boolean apply) {
+        if (!Outposts.enabled(level)) return "Deferred: pack disabled";
+        return inspect(level, candidate, apply, level::areEntitiesLoaded, true);
+    }
+
+    private static String inspect(ServerLevel level, Candidate candidate, boolean apply,
+                                  java.util.function.LongPredicate loaded, boolean force) {
         var registered = OutpostSites.get(level).all.get(candidate.site.origin);
         if (registered != null) candidate = new Candidate(registered, null, null);
         if (candidate.site.layoutVersion >= VERSION) {
@@ -329,7 +343,7 @@ public final class OutpostUpgrade {
         }
         if (SERIALIZER_ERROR != null) return SERIALIZER_ERROR;
         try {
-            return new OutpostUpgradePlan(level, candidate).run(apply, loaded);
+            return new OutpostUpgradePlan(level, candidate, force).run(apply, loaded);
         } catch (Exception e) {
             if (!(e instanceof IllegalArgumentException)) com.mojang.logging.LogUtils.getLogger().error("Upgrade failed", e);
             return (e instanceof IllegalArgumentException ? "Deferred: " : "Error: ") + e.getMessage();

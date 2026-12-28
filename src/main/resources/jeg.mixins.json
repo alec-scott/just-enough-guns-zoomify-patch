@@ -23,6 +23,7 @@
     "GunnerWaterConversionMixin",
     "HappyGhastArmorDamageMixin",
     "LivingEntityDeathDropsMixin",
+    "MedalBurnMixin",
     "EnchantmentCompatibilityMixin",
     "AnvilMenuGunEnchantMixin",
     "EnchantmentHelperGunEnchantMixin",

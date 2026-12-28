@@ -33,6 +33,7 @@ import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.faction.GunnerMobSpawner;
 import ttv.migami.jeg.faction.GunnerProgression;
 import ttv.migami.jeg.init.ModDataComponents;
+import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.mixin.MobAccessor;
@@ -404,8 +405,23 @@ final class OutpostGuards {
         var navigation = guard.getNavigation();
         if (!active && home.closerToCenterThan(guard.position(), 1.5)) {
             if (!navigation.isDone() && !home.equals(navigation.getTargetPos())) navigation.stop();
+            // The usual one-node allowance leaves this guard in the YX-100 sweep. Try one exact step per return.
+            if (navigation.isDone() && site.variant == Outposts.POLAR && site.profile.version() == 3
+                    && site.profile.region() == OutpostRegion.SNOW && home.equals(site.at(37, 1, 33))
+                    && guard.blockPosition().equals(site.at(36, 1, 33))
+                    && !guard.getUUID().equals(site.polarStepAttempt)
+                    && !site.responders.contains(guard.getUUID())
+                    && OutpostFleet.of(site, site.profile.region()).pad() == ModEntities.YX100.get()) {
+                var repair = OutpostRepair.get(level);
+                if (repair == null || repair.defeated(site) || !freePost(level, home)) return;
+                site.polarStepAttempt = guard.getUUID();
+                var path = navigation.createPath(home, 0);
+                if (path != null && path.canReach() && home.equals(path.getNodePos(path.getNodeCount() - 1)))
+                    navigation.moveTo(path, 1.0);
+            }
             return;
         }
+        if (guard.getUUID().equals(site.polarStepAttempt)) site.polarStepAttempt = null;
 
         // In Creative the group musters visibly at the gate without attacking the player.
         BlockPos goal = active && guard.isWithinHome() ? muster(site, home) : home;
@@ -478,7 +494,7 @@ final class OutpostGuards {
         // Off the walkways: step straight onto the nearest road or the walkway, never across the pad or sentry.
         if (z >= 37) return site.at(x, 1, SOUTH_Z);
         if (z <= 25) return site.at(x, 1, NORTH_Z);
-        if (x >= 28 && x <= 30 && z <= 27) return site.at(WALK_X, 1, z);
+        if (x >= 28 && x <= 30 && z <= 28) return site.at(WALK_X, 1, z);
         if (x >= 28 || x <= 20) return site.at(x, 1, SOUTH_Z);
         return site.at(WALK_X, 1, Mth.clamp(z, NORTH_Z, SOUTH_Z));
     }

@@ -1,24 +1,13 @@
 package ttv.migami.jeg.client;
 
-import net.minecraft.sounds.SoundSource;
 import ttv.migami.jeg.init.ModSounds;
 import ttv.migami.jeg.gun.GunWeight;
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -55,7 +44,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import ttv.migami.jeg.gun.MinigunSpin;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
@@ -69,7 +57,6 @@ import ttv.migami.jeg.client.render.entity.PhantomGunnerGeoRenderer;
 import ttv.migami.jeg.client.render.entity.RaidEntityRenderer;
 import ttv.migami.jeg.client.render.entity.TerrorPhantomGeoRenderer;
 import ttv.migami.jeg.client.screen.AttachmentScreen;
-import ttv.migami.jeg.compat.ClientHooks;
 import ttv.migami.jeg.entity.monster.phantom.PhantomGunner;
 import ttv.migami.jeg.gun.GunScopeSupport;
 import ttv.migami.jeg.init.ModEffects;
@@ -113,7 +100,6 @@ import ttv.migami.jeg.vehicle.menu.VehicleChargingStationMenu;
 import ttv.migami.jeg.vehicle.menu.VehicleMenu;
 
 public final class FabricClientBootstrap {
-    private static final Gson GSON = new Gson();
     private static final Identifier MUZZLE_FLASH_TEXTURE = Reference.id("textures/effect/muzzle_flash.png");
     private static final double THIRD_PERSON_MUZZLE_FORWARD_OFFSET = 1.35D;
     private static final Identifier OVERHEAT_TEXTURE = Reference.id("textures/gui/timer/overheat.png");
@@ -124,33 +110,10 @@ public final class FabricClientBootstrap {
     private static final int OFFHAND_FULL_PROMPT_TICKS = 30;
     private static final Component MAGAZINE_UNLOAD_PROMPT = Component.translatable("jeg.magazine.unload.prompt");
     private static final Component OFFHAND_FULL_PROMPT = Component.translatable("jeg.magazine.offhand_full.prompt");
-    // Fabric 26.1 gun geo models point the muzzle toward negative local Z.
-    private static final float MODEL_FRONT_CLUSTER_DEPTH = 0.45F;
-    private static final float MODEL_FRONT_FACE_EPSILON = 0.02F;
-    private static final List<String> FIRST_PERSON_MUZZLE_BONE_PRIORITY = List.of("front", "barrel", "gun_body", "bow_body");
-    private static final Set<String> HIDDEN_FIRST_PERSON_BONES = Set.of(
-            "left_arm",
-            "right_arm",
-            "fake_left_arm",
-            "fake_right_arm",
-            "attachment_bone",
-            "railing",
-            "silencer",
-            "makeshift_stock",
-            "light_stock",
-            "tactical_stock",
-            "weighted_stock",
-            "light_grip",
-            "vertical_grip",
-            "angled_grip",
-            "extended_mag",
-            "extended_mag_2",
-            "drum_mag",
-            "drum_mag_2"
-    );
     private static boolean registered;
     private static String lastContextualPromptText = "";
     private static boolean attackHeldLastTick;
+    private static boolean triggerDownLastTick;
     private static boolean aimingStateLastSent;
     private static boolean swapOffhandHeldLastTick;
     private static int offhandFullPromptTicks;
@@ -209,7 +172,6 @@ public final class FabricClientBootstrap {
             Map.entry("fire_sweeper", new MuzzleFlashProfile(0.8D, 0.0D, 4.645D, -10.635D)),
             Map.entry("phantom_smg", new MuzzleFlashProfile(0.8D, 0.0D, 4.45D, -2.205D))
     );
-    private static final Map<Identifier, Optional<Vector3f>> FIRST_PERSON_MUZZLE_ANCHORS = new ConcurrentHashMap<>();
     private static FirstPersonGunPoseState firstPersonGunPose;
     private static StunRingingSound stunRingingSound;
 
@@ -243,6 +205,7 @@ public final class FabricClientBootstrap {
         }
         registered = true;
 
+        AnimatedGunItem.setClientAccess(new GunClientAccessImpl());
         KeyBindings.init();
         ParticleFactoryRegistry.init();
         ttv.migami.jeg.vehicle.client.Ac130Airshow.init();
@@ -281,23 +244,6 @@ public final class FabricClientBootstrap {
             return net.minecraft.world.InteractionResult.PASS;
         });
 
-        ClientHooks.setImpl(new ClientHooks.Impl() {
-            @Override
-            public void addDryFireRecoil(float amount) {
-                GunRecoilHandler.addDryFire(amount);
-            }
-
-            @Override
-            public void addShotRecoil(float amount) {
-                GunRecoilHandler.addShot(amount);
-            }
-
-            @Override
-            public void addBulletTrail(net.minecraft.world.phys.Vec3 start, net.minecraft.world.phys.Vec3 end, int color, float size) {
-                BulletTrailRenderer.addInstantTrail(start, end, color, size);
-            }
-        });
-
         ClientNetworkHandler.initClient();
         ClientSetup.registerClientExtensions(new RegisterClientExtensionsEvent());
 
@@ -323,10 +269,10 @@ public final class FabricClientBootstrap {
         EntityRendererRegistry.register(ModEntities.LAV150.get(), Lav150Renderer::new);
         EntityRendererRegistry.register(ModEntities.LAV25.get(), Lav25Renderer::new);
         EntityRendererRegistry.register(ModEntities.LAVAD.get(), LavAdRenderer::new);
-        EntityRendererRegistry.register(ModEntities.PICKUP.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup"));
-        EntityRendererRegistry.register(ModEntities.PICKUP_HMG.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_hmg"));
-        EntityRendererRegistry.register(ModEntities.PICKUP_ROCKET.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_rocket"));
-        EntityRendererRegistry.register(ModEntities.PICKUP_TOW.get(), context -> new ttv.migami.jeg.vehicle.client.render.PickupRenderer<>(context, "pickup_tow"));
+        EntityRendererRegistry.register(ModEntities.PICKUP.get(), ttv.migami.jeg.vehicle.client.render.PickupRenderer::new);
+        EntityRendererRegistry.register(ModEntities.PICKUP_HMG.get(), ttv.migami.jeg.vehicle.client.render.PickupRenderer::new);
+        EntityRendererRegistry.register(ModEntities.PICKUP_ROCKET.get(), ttv.migami.jeg.vehicle.client.render.PickupRenderer::new);
+        EntityRendererRegistry.register(ModEntities.PICKUP_TOW.get(), ttv.migami.jeg.vehicle.client.render.PickupRenderer::new);
         EntityRendererRegistry.register(ModEntities.SPEEDBOAT.get(), SpeedboatRenderer::new);
         EntityRendererRegistry.register(ModEntities.AH6.get(), Ah6Renderer::new);
         EntityRendererRegistry.register(ModEntities.CH47.get(), ttv.migami.jeg.vehicle.client.render.Ch47Renderer::new);
@@ -454,6 +400,7 @@ public final class FabricClientBootstrap {
             firstPersonGunPose = null;
             CrosshairHandler.reset();
             attackHeldLastTick = false;
+            triggerDownLastTick = false;
             aimingStateLastSent = false;
             swapOffhandHeldLastTick = false;
             offhandFullPromptTicks = 0;
@@ -663,6 +610,7 @@ public final class FabricClientBootstrap {
         LocalPlayer player = client.player;
         if (player == null || client.level == null) {
             attackHeldLastTick = false;
+            triggerDownLastTick = false;
             aimingStateLastSent = false;
             nextVisualShotTickMain = 0L;
             resetRocketHold(false);
@@ -680,6 +628,12 @@ public final class FabricClientBootstrap {
 
         ItemStack heldMain = player.getMainHandItem();
         ItemStack heldOff = player.getOffhandItem();
+
+        boolean triggerDown = client.options.keyAttack.isDown();
+        if (triggerDownLastTick && !triggerDown) {
+            releaseTriggers(player);
+        }
+        triggerDownLastTick = triggerDown;
 
         boolean drawLocked = GunItem.isDrawOperationLocked(heldMain);
         while (!handsBannedInVehicle(player) && consumeUnlockedClick(KeyBindings.ATTACHMENTS, drawLocked)) {
@@ -712,11 +666,6 @@ public final class FabricClientBootstrap {
                     CrosshairHandler.onGunFired();
                     forceExitScopedAdsAfterShot(heldMain, gun);
                 }
-            } else if (attackHeldLastTick && !gun.isAutomatic() && GunItem.isTriggerLocked(heldMain)) {
-                GunItem.clearTriggerLock(heldMain);
-                ClientNetworkHandler.sendTriggerRelease(InteractionHand.MAIN_HAND);
-                nextVisualShotTickMain = 0L;
-                GunRecoilHandler.releaseTrigger();
             } else {
                 nextVisualShotTickMain = 0L;
                 GunRecoilHandler.releaseTrigger();
@@ -736,6 +685,7 @@ public final class FabricClientBootstrap {
 
         while (!handsBannedInVehicle(player) && consumeUnlockedClick(KeyBindings.MELEE, drawLocked)) {
             if (heldMain.getItem() instanceof GunItem && !GunItem.isDrawOperationLocked(heldMain) && canUseGunMelee(player, heldMain)) {
+                AnimatedGunItem.triggerClientMelee(player);
                 GunItem.cancelReloadForImmediateAction(player, heldMain);
                 ClientNetworkHandler.sendMelee();
             }
@@ -760,8 +710,18 @@ public final class FabricClientBootstrap {
         }
     }
 
+    private static void releaseTriggers(LocalPlayer player) {
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack.getItem() instanceof GunItem gun && !gun.isAutomatic()) {
+                GunItem.clearTriggerLock(stack);
+                ClientNetworkHandler.sendTriggerRelease(hand);
+            }
+        }
+    }
+
     private static boolean canUseGunMelee(LocalPlayer player, ItemStack stack) {
-        return !isMeleeBlockedGun(stack)
+        return !GunItem.isMeleeBlocked(stack)
                 && !GunItem.isDrawOperationLocked(stack)
                 && !player.getCooldowns().isOnCooldown(stack);
     }
@@ -779,16 +739,6 @@ public final class FabricClientBootstrap {
     private static void drainClicks(net.minecraft.client.KeyMapping key) {
         while (key.consumeClick()) {
         }
-    }
-
-    private static boolean isMeleeBlockedGun(ItemStack stack) {
-        if (!(stack.getItem() instanceof GunItem gun)) {
-            return false;
-        }
-        String path = gun.getStats().id().getPath();
-        return "minigun".equals(path)
-                || path.endsWith("bow")
-                || path.endsWith("blowpipe");
     }
 
     private static boolean shouldInterceptOffhandSwap(LocalPlayer player) {
@@ -827,7 +777,6 @@ public final class FabricClientBootstrap {
 
     private static void applyLocalVisualRecoil(LocalPlayer player, ItemStack stack, GunItem gun) {
         GunRecoilHandler.onShot(gun.getStats(), GunAttachments.modifiers(stack));
-        AnimatedGunItem.suppressSprintAnimationBriefly();
     }
 
     private static boolean canPredictShot(LocalPlayer player, ItemStack stack, GunItem gun, boolean attackHeldLastTick) {
@@ -1120,10 +1069,6 @@ public final class FabricClientBootstrap {
             if (rocketHoldStartSent) {
                 ClientNetworkHandler.sendHoldFire(InteractionHand.MAIN_HAND, false);
             }
-            if (attackHeldLastTick && GunItem.isTriggerLocked(stack)) {
-                GunItem.clearTriggerLock(stack);
-                ClientNetworkHandler.sendTriggerRelease(InteractionHand.MAIN_HAND);
-            }
             resetRocketHold(false);
             nextVisualShotTickMain = 0L;
             GunRecoilHandler.stopImmediate();
@@ -1414,321 +1359,4 @@ public final class FabricClientBootstrap {
     private static boolean usesAlternateMuzzleFlash(ItemStack held) {
         return held.getItem() instanceof GunItem gun && ALT_MUZZLE_FLASH_IDS.contains(gun.getStats().id().getPath());
     }
-
-    private static Vec3 computeFirstPersonMuzzlePosition(Minecraft minecraft, LocalPlayer player, ItemStack held) {
-        FirstPersonGunPoseState poseState = firstPersonGunPose;
-        if (poseState == null || poseState.arm != player.getMainArm()) {
-            return null;
-        }
-
-        var camera = minecraft.gameRenderer.getMainCamera();
-        Vec3 cameraPos = camera.position();
-        Vector3f localAnchor = firstPersonMuzzleAnchor(held);
-        if (localAnchor == null) {
-            return null;
-        }
-        Vector3f cameraSpace = poseState.pose.transformPosition(localAnchor, new Vector3f());
-        cameraSpace.rotate(camera.rotation());
-        return cameraPos.add(cameraSpace.x(), cameraSpace.y(), cameraSpace.z());
-    }
-
-    private static Vector3f firstPersonMuzzleAnchor(ItemStack held) {
-        if (!(held.getItem() instanceof GunItem gun)) {
-            return null;
-        }
-        Optional<Vector3f> cached = FIRST_PERSON_MUZZLE_ANCHORS.computeIfAbsent(
-                gun.getStats().id(),
-                FabricClientBootstrap::loadFirstPersonMuzzleAnchor
-        );
-        return cached.map(Vector3f::new).orElse(null);
-    }
-
-    private static Optional<Vector3f> loadFirstPersonMuzzleAnchor(Identifier gunId) {
-        Identifier modelId = Reference.id("geckolib/models/item/gun/" + gunId.getPath() + ".geo.json");
-        try {
-            var resource = Minecraft.getInstance().getResourceManager().getResource(modelId);
-            if (resource.isEmpty()) {
-                return Optional.empty();
-            }
-
-            try (var in = resource.get().open();
-                 var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                JsonObject root = GSON.fromJson(reader, JsonObject.class);
-                if (root == null || !root.has("minecraft:geometry") || !root.get("minecraft:geometry").isJsonArray()) {
-                    return Optional.empty();
-                }
-
-                JsonArray geometries = root.getAsJsonArray("minecraft:geometry");
-                if (geometries.isEmpty() || !geometries.get(0).isJsonObject()) {
-                    return Optional.empty();
-                }
-
-                JsonObject geometry = geometries.get(0).getAsJsonObject();
-                if (!geometry.has("bones") || !geometry.get("bones").isJsonArray()) {
-                    return Optional.empty();
-                }
-
-                return resolvePreciseMuzzleAnchor(geometry.getAsJsonArray("bones"));
-            }
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
-    }
-
-    private static Optional<Vector3f> resolvePreciseMuzzleAnchor(JsonArray bones) {
-        Map<String, BoneDefinition> definitions = parseBoneDefinitions(bones);
-        if (definitions.isEmpty()) {
-            return Optional.empty();
-        }
-
-        Map<String, Matrix4f> transformCache = new HashMap<>();
-        for (String candidateName : FIRST_PERSON_MUZZLE_BONE_PRIORITY) {
-            BoneDefinition root = definitions.get(candidateName);
-            if (root == null || shouldSkipFirstPersonBone(root.name())) {
-                continue;
-            }
-
-            List<CubeFrontSample> samples = new ArrayList<>();
-            collectVisibleCubeSamples(root, definitions, transformCache, samples);
-            Vector3f anchor = resolveFrontClusterAnchor(samples);
-            if (anchor != null) {
-                return Optional.of(anchor);
-            }
-        }
-
-        return Optional.empty();
-    }
-
-    private static Map<String, BoneDefinition> parseBoneDefinitions(JsonArray bones) {
-        Map<String, BoneDefinition> definitions = new HashMap<>();
-        for (JsonElement boneElement : bones) {
-            if (!(boneElement instanceof JsonObject boneObject)) {
-                continue;
-            }
-            BoneDefinition definition = parseBoneDefinition(boneObject);
-            if (definition == null) {
-                continue;
-            }
-            definitions.put(definition.name(), definition);
-        }
-
-        for (BoneDefinition definition : definitions.values()) {
-            if (!definition.parent().isEmpty()) {
-                BoneDefinition parent = definitions.get(definition.parent());
-                if (parent != null) {
-                    parent.children().add(definition.name());
-                }
-            }
-        }
-
-        return definitions;
-    }
-
-    private static BoneDefinition parseBoneDefinition(JsonObject bone) {
-        if (!bone.has("name") || !bone.get("name").isJsonPrimitive()) {
-            return null;
-        }
-
-        String name = bone.get("name").getAsString();
-        String parent = bone.has("parent") && bone.get("parent").isJsonPrimitive()
-                ? bone.get("parent").getAsString()
-                : "";
-        Vector3f pivot = readVec3f(bone.get("pivot"));
-        Vector3f rotation = readVec3f(bone.get("rotation"));
-        List<CubeDefinition> cubes = new ArrayList<>();
-        if (bone.has("cubes") && bone.get("cubes").isJsonArray()) {
-            for (JsonElement cubeElement : bone.getAsJsonArray("cubes")) {
-                if (!(cubeElement instanceof JsonObject cubeObject)) {
-                    continue;
-                }
-                CubeDefinition cube = parseCubeDefinition(cubeObject);
-                if (cube != null) {
-                    cubes.add(cube);
-                }
-            }
-        }
-        return new BoneDefinition(name, parent, pivot, rotation, cubes, new ArrayList<>());
-    }
-
-    private static CubeDefinition parseCubeDefinition(JsonObject cube) {
-        if (!cube.has("origin") || !cube.has("size")) {
-            return null;
-        }
-
-        Vector3f origin = readVec3f(cube.get("origin"));
-        Vector3f size = readVec3f(cube.get("size"));
-        float inflate = cube.has("inflate") && cube.get("inflate").isJsonPrimitive()
-                ? cube.get("inflate").getAsFloat()
-                : 0.0F;
-        if (inflate != 0.0F) {
-            origin.sub(inflate, inflate, inflate);
-            size.add(inflate * 2.0F, inflate * 2.0F, inflate * 2.0F);
-        }
-
-        Vector3f pivot = readVec3f(cube.get("pivot"));
-        Vector3f rotation = readVec3f(cube.get("rotation"));
-        return new CubeDefinition(origin, size, pivot, rotation);
-    }
-
-    private static void collectVisibleCubeSamples(
-            BoneDefinition root,
-            Map<String, BoneDefinition> definitions,
-            Map<String, Matrix4f> transformCache,
-            List<CubeFrontSample> samples
-    ) {
-        if (shouldSkipFirstPersonBone(root.name())) {
-            return;
-        }
-
-        Matrix4f boneTransform = resolveBoneTransform(root, definitions, transformCache);
-        for (CubeDefinition cube : root.cubes()) {
-            CubeFrontSample sample = sampleCubeFront(cube, boneTransform);
-            if (sample != null) {
-                samples.add(sample);
-            }
-        }
-
-        for (String childName : root.children()) {
-            BoneDefinition child = definitions.get(childName);
-            if (child != null) {
-                collectVisibleCubeSamples(child, definitions, transformCache, samples);
-            }
-        }
-    }
-
-    private static Matrix4f resolveBoneTransform(
-            BoneDefinition bone,
-            Map<String, BoneDefinition> definitions,
-            Map<String, Matrix4f> transformCache
-    ) {
-        Matrix4f cached = transformCache.get(bone.name());
-        if (cached != null) {
-            return new Matrix4f(cached);
-        }
-
-        Matrix4f transform = new Matrix4f();
-        if (!bone.parent().isEmpty()) {
-            BoneDefinition parent = definitions.get(bone.parent());
-            if (parent != null) {
-                transform.set(resolveBoneTransform(parent, definitions, transformCache));
-            }
-        }
-        transform.mul(rotationMatrixAroundPivot(bone.pivot(), bone.rotation()));
-        transformCache.put(bone.name(), new Matrix4f(transform));
-        return transform;
-    }
-
-    private static Matrix4f rotationMatrixAroundPivot(Vector3f pivot, Vector3f rotationDeg) {
-        return new Matrix4f()
-                .translate(pivot.x(), pivot.y(), pivot.z())
-                .rotateZ((float) Math.toRadians(rotationDeg.z()))
-                .rotateY((float) Math.toRadians(rotationDeg.y()))
-                .rotateX((float) Math.toRadians(rotationDeg.x()))
-                .translate(-pivot.x(), -pivot.y(), -pivot.z());
-    }
-
-    private static CubeFrontSample sampleCubeFront(CubeDefinition cube, Matrix4f boneTransform) {
-        Matrix4f cubeTransform = new Matrix4f(boneTransform);
-        if (cube.hasRotation()) {
-            cubeTransform.mul(rotationMatrixAroundPivot(cube.pivot(), cube.rotation()));
-        }
-
-        List<Vector3f> vertices = new ArrayList<>(8);
-        float minZ = Float.POSITIVE_INFINITY;
-        Vector3f origin = cube.origin();
-        Vector3f size = cube.size();
-        for (int x = 0; x < 2; x++) {
-            for (int y = 0; y < 2; y++) {
-                for (int z = 0; z < 2; z++) {
-                    Vector3f vertex = new Vector3f(
-                            origin.x() + (x == 0 ? 0.0F : size.x()),
-                            origin.y() + (y == 0 ? 0.0F : size.y()),
-                            origin.z() + (z == 0 ? 0.0F : size.z())
-                    );
-                    cubeTransform.transformPosition(vertex);
-                    vertices.add(vertex);
-                    minZ = Math.min(minZ, vertex.z());
-                }
-            }
-        }
-
-        Vector3f faceCenter = new Vector3f();
-        int faceVertexCount = 0;
-        for (Vector3f vertex : vertices) {
-            if (vertex.z() <= minZ + MODEL_FRONT_FACE_EPSILON) {
-                faceCenter.add(vertex);
-                faceVertexCount++;
-            }
-        }
-        if (faceVertexCount == 0) {
-            return null;
-        }
-
-        faceCenter.div(faceVertexCount);
-        float weight = Math.max(0.001F, Math.abs(size.x() * size.y()));
-        return new CubeFrontSample(faceCenter, minZ, weight);
-    }
-
-    private static Vector3f resolveFrontClusterAnchor(List<CubeFrontSample> samples) {
-        if (samples.isEmpty()) {
-            return null;
-        }
-
-        float frontMostZ = Float.POSITIVE_INFINITY;
-        for (CubeFrontSample sample : samples) {
-            frontMostZ = Math.min(frontMostZ, sample.frontZ());
-        }
-
-        float clusterThreshold = frontMostZ + MODEL_FRONT_CLUSTER_DEPTH;
-        Vector3f weightedCenter = new Vector3f();
-        float totalWeight = 0.0F;
-        for (CubeFrontSample sample : samples) {
-            if (sample.frontZ() > clusterThreshold) {
-                continue;
-            }
-            weightedCenter.fma(sample.weight(), sample.center());
-            totalWeight += sample.weight();
-        }
-
-        if (totalWeight <= 0.0F) {
-            return null;
-        }
-
-        weightedCenter.div(totalWeight);
-        return new Vector3f(weightedCenter.x(), weightedCenter.y(), frontMostZ);
-    }
-
-    private static boolean shouldSkipFirstPersonBone(String boneName) {
-        return HIDDEN_FIRST_PERSON_BONES.contains(boneName);
-    }
-
-    private static Vector3f readVec3f(JsonElement element) {
-        if (!(element instanceof JsonArray array) || array.size() < 3) {
-            return new Vector3f();
-        }
-        return new Vector3f(
-                array.get(0).isJsonPrimitive() ? array.get(0).getAsFloat() : 0.0F,
-                array.get(1).isJsonPrimitive() ? array.get(1).getAsFloat() : 0.0F,
-                array.get(2).isJsonPrimitive() ? array.get(2).getAsFloat() : 0.0F
-        );
-    }
-
-    private record BoneDefinition(
-            String name,
-            String parent,
-            Vector3f pivot,
-            Vector3f rotation,
-            List<CubeDefinition> cubes,
-            List<String> children
-    ) {}
-
-    private record CubeDefinition(Vector3f origin, Vector3f size, Vector3f pivot, Vector3f rotation) {
-        private boolean hasRotation() {
-            return Math.abs(rotation.x()) > 1.0E-4F
-                    || Math.abs(rotation.y()) > 1.0E-4F
-                    || Math.abs(rotation.z()) > 1.0E-4F;
-        }
-    }
-
-    private record CubeFrontSample(Vector3f center, float frontZ, float weight) {}
 }

@@ -101,7 +101,7 @@ public class EnemyVehicleRaidClientGameTest implements FabricClientGameTest {
                         shots.add(projectile.getUUID());
                     }
                 }
-                return new float[] {(float) vehicle.distanceTo(player), Math.abs(Mth.wrapDegrees(gunYaw - toPlayer)), vehicle.turretPitch()};
+                return new float[] {vehicle.distanceTo(player), Math.abs(Mth.wrapDegrees(gunYaw - toPlayer)), vehicle.turretPitch()};
             });
             if (startAim < 0.0F) {
                 startAim = state[1];

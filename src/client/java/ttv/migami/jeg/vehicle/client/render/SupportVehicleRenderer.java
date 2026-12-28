@@ -27,7 +27,7 @@ public final class SupportVehicleRenderer extends AbstractVehicleGeoRenderer<Sup
             net.minecraft.client.renderer.block.model.BlockDisplayContext.create();
 
     public SupportVehicleRenderer(EntityRendererProvider.Context context) {
-        super(context, new NamedVehicleGeoModel("truck"));
+        super(context, new VehicleGeoModel());
         this.blockModels = context.getBlockModelResolver();
         this.withRenderLayer(new SupportCockpitLayer(this));
         this.withRenderLayer(new SupportTowBarLayer(this));

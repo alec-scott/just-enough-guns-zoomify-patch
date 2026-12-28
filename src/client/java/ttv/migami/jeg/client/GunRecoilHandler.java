@@ -22,8 +22,6 @@ public final class GunRecoilHandler {
     private static final float FIRST_SHOT_SIDEWAYS_RECOIL = 0.5F;
     private static final float BURST_SIDEWAYS_RECOIL = 0.12F;
 
-    private static float recoil;
-    private static float previous;
     /** Spring-driven gun kick (0 = rest, ~1 = full kick); integrated in sub-steps so shots blend instead of snapping. */
     private static double gunRecoilNormal;
     private static double previousGunRecoilNormal;
@@ -44,14 +42,8 @@ public final class GunRecoilHandler {
     private GunRecoilHandler() {}
 
     public static void tick() {
-        previous = recoil;
         tickCameraRecoil();
         tickGunRecoil();
-        recoil = (float) Math.max(0.0D, gunRecoilNormal);
-    }
-
-    public static void onShot(GunStats stats) {
-        onShot(stats, AttachmentModifiers.NONE);
     }
 
     public static void onShot(GunStats stats, AttachmentModifiers modifiers) {
@@ -71,8 +63,9 @@ public final class GunRecoilHandler {
         }
         if (recoilAngle > 0.0F || recoilKick > 0.0F) {
             // Slower guns settle more slowly; rapid fire stacks with diminishing returns instead of snapping to full kick.
-            gunRecoilOmega = GUN_RECOIL_BASE_OMEGA * Mth.clamp(6.0D / Math.max(4, stats.fireDelay()), 0.4D, 1.0D);
-            addGunRecoilImpulse(1.0D);
+            double durationScale = 1.0D - Mth.clamp(parameters.durationOffset(), 0.0F, 0.95F);
+            gunRecoilOmega = (GUN_RECOIL_BASE_OMEGA / durationScale) * Mth.clamp(6.0D / Math.max(4, stats.fireDelay()), 0.4D, 1.0D);
+            addGunRecoilImpulse();
         }
         gunRecoilAngle = recoilAngle;
         gunRecoilKick = recoilKick;
@@ -81,23 +74,11 @@ public final class GunRecoilHandler {
         if (gunRecoilNormal < BURST_SETTLED_RECOIL) {
             gunRecoilRandom = RANDOM.nextFloat();
         }
+        suppressSprintPose();
+    }
+
+    public static void suppressSprintPose() {
         suppressSprintPoseUntilNanos = System.nanoTime() + SPRINT_POSE_SUPPRESSION_NANOS;
-    }
-
-    public static void addShot(float amount) {
-        cameraRecoil = Math.max(0.0F, amount);
-        progressCameraRecoil = 0.0F;
-        cameraRecoilDirection = RANDOM.nextBoolean() ? 1 : -1;
-    }
-
-    public static void addDryFire(float amount) {
-        cameraRecoil = Math.max(cameraRecoil, amount * 0.35F);
-        progressCameraRecoil = 0.0F;
-        cameraRecoilDirection = RANDOM.nextBoolean() ? 1 : -1;
-        addGunRecoilImpulse(0.25D);
-        gunRecoilAngle = Math.max(gunRecoilAngle, amount);
-        gunRecoilKick = 0.0F;
-        gunRecoilRandom = RANDOM.nextFloat();
     }
 
     private static void tickCameraRecoil() {
@@ -137,9 +118,9 @@ public final class GunRecoilHandler {
         }
     }
 
-    private static void addGunRecoilImpulse(double strength) {
+    private static void addGunRecoilImpulse() {
         double stacked = Mth.clamp(gunRecoilNormal, 0.0D, 1.0D);
-        gunRecoilVelocity += GUN_RECOIL_IMPULSE * gunRecoilOmega * strength * (1.0D - 0.5D * stacked);
+        gunRecoilVelocity += GUN_RECOIL_IMPULSE * gunRecoilOmega * (1.0D - 0.5D * stacked);
     }
 
     private static void tickGunRecoil() {
@@ -168,8 +149,6 @@ public final class GunRecoilHandler {
     }
 
     public static void stopImmediate() {
-        recoil = 0.0F;
-        previous = 0.0F;
         gunRecoilNormal = 0.0D;
         previousGunRecoilNormal = 0.0D;
         gunRecoilVelocity = 0.0D;
@@ -181,16 +160,8 @@ public final class GunRecoilHandler {
         progressCameraRecoil = 0.0F;
     }
 
-    public static float getRecoil(float partialTick) {
-        return Mth.lerp(partialTick, previous, recoil);
-    }
-
     public static boolean isSuppressingSprintPose() {
         return System.nanoTime() < suppressSprintPoseUntilNanos;
-    }
-
-    public static float current() {
-        return recoil;
     }
 
     public static double getGunRecoilNormal(float partialTick) {

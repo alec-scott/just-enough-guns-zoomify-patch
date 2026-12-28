@@ -16,6 +16,14 @@ public final class FabricCreativeTabs {
                 }
             });
             ModItems.AMMO.values().forEach(holder -> entries.accept(holder.get()));
+            entries.accept(ModItems.MORTAR.get());
+            entries.accept(ModItems.MORTAR_ROUND.get());
+            entries.accept(ModItems.TOW.get());
+            entries.accept(ModItems.ROCKET_107MM_HE.get());
+            entries.accept(ModItems.ROCKET_107MM_AP.get());
+            entries.accept(ModItems.ROCKET_107MM_CM.get());
+            entries.accept(ModItems.SHELL_105MM_HE.get());
+            entries.accept(ModItems.SHELL_105MM_SMOKE.get());
             entries.accept(ModItems.SHELL_5IN_HE.get());
             entries.accept(ModItems.SHELL_5IN_AP.get());
             entries.accept(ModItems.SHELL_5IN_CM.get());

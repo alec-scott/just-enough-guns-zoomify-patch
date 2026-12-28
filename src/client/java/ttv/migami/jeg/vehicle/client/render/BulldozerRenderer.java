@@ -33,7 +33,7 @@ public final class BulldozerRenderer extends AbstractVehicleGeoRenderer<Bulldoze
         }
     }
 
-    public BulldozerRenderer(EntityRendererProvider.Context context) { super(context, new NamedVehicleGeoModel("bulldozer")); }
+    public BulldozerRenderer(EntityRendererProvider.Context context) { super(context, new VehicleGeoModel()); }
 
     /**
      * The earth the blade carries (the user, 2026-11-19: "the earth building up on the blade"): while the blade cuts (the
@@ -106,8 +106,8 @@ public final class BulldozerRenderer extends AbstractVehicleGeoRenderer<Bulldoze
         // user's review, 2026-11-18).
         float[] lever = LEVERS.computeIfAbsent(dozer, d -> new float[3]);
         float ease = Math.min(1.0F, net.minecraft.client.Minecraft.getInstance().getDeltaTracker().getRealtimeDeltaTicks() * 0.25F);
-        lever[0] += ((float) (dozer.leftTravel(1) + dozer.rightTravel(1) - dozer.leftTravel(0) - dozer.rightTravel(0)) - lever[0]) * ease;
-        lever[1] += ((float) (dozer.leftTravel(1) - dozer.rightTravel(1) - dozer.leftTravel(0) + dozer.rightTravel(0)) - lever[1]) * ease;
+        lever[0] += (dozer.leftTravel(1) + dozer.rightTravel(1) - dozer.leftTravel(0) - dozer.rightTravel(0) - lever[0]) * ease;
+        lever[1] += (dozer.leftTravel(1) - dozer.rightTravel(1) - dozer.leftTravel(0) + dozer.rightTravel(0) - lever[1]) * ease;
         lever[2] += ((dozer.bladeLift(1) - dozer.bladeLift(0)) * .5F - lever[2]) * ease;
         float liftRate = lever[2];
         double speed = lever[0];

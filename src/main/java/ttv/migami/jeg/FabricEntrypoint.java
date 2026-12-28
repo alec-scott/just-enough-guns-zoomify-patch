@@ -8,19 +8,19 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import ttv.migami.jeg.event.AttachmentRuntimeEvents;
 import ttv.migami.jeg.event.FactionEventTicker;
 import ttv.migami.jeg.event.GunEvents;
+import ttv.migami.jeg.event.MedalAwards;
 import ttv.migami.jeg.fabric.FabricCreativeTabs;
 import ttv.migami.jeg.fabric.FabricEntityInit;
 import ttv.migami.jeg.fabric.FabricRecipeUnlock;
@@ -45,7 +45,6 @@ import ttv.migami.jeg.vehicle.ai.EnemyVehicleController;
 import ttv.migami.jeg.vehicle.data.VehicleDataManager;
 import ttv.migami.jeg.vehicle.event.VehiclePassengerDamageEvents;
 import ttv.migami.jeg.vehicle.recipe.VehicleAssemblyRecipeManager;
-import net.neoforged.neoforge.common.NeoForge;
 
 public final class FabricEntrypoint implements ModInitializer {
     @Override
@@ -53,18 +52,18 @@ public final class FabricEntrypoint implements ModInitializer {
         Config.load();
 
         // Core content registration (the Fabric project reuses small NeoForge-style shims).
-        ModEntities.REGISTER.register(NeoForge.EVENT_BUS);
-        ModDataComponents.REGISTER.register(NeoForge.EVENT_BUS);
-        ModSounds.REGISTER.register(NeoForge.EVENT_BUS);
-        ModParticleTypes.REGISTER.register(NeoForge.EVENT_BUS);
-        ModEffects.REGISTER.register(NeoForge.EVENT_BUS);
-        ModStructures.STRUCTURES.register(NeoForge.EVENT_BUS);
-        ModStructures.PIECES.register(NeoForge.EVENT_BUS);
-        ModBlocks.REGISTER.register(NeoForge.EVENT_BUS);
-        ModBlockEntities.REGISTER.register(NeoForge.EVENT_BUS);
-        ModMenuTypes.REGISTER.register(NeoForge.EVENT_BUS);
+        ModEntities.REGISTER.register();
+        ModDataComponents.REGISTER.register();
+        ModSounds.REGISTER.register();
+        ModParticleTypes.REGISTER.register();
+        ModEffects.REGISTER.register();
+        ModStructures.STRUCTURES.register();
+        ModStructures.PIECES.register();
+        ModBlocks.REGISTER.register();
+        ModBlockEntities.REGISTER.register();
+        ModMenuTypes.REGISTER.register();
         // ModItems initializes spawn eggs which reference EntityTypes; register entities first.
-        ModItems.REGISTER.register(NeoForge.EVENT_BUS);
+        ModItems.REGISTER.register();
 
         // Fabric-specific hooks.
         NetworkHandler.initCommon();
@@ -114,6 +113,7 @@ public final class FabricEntrypoint implements ModInitializer {
             VehiclePassengerDamageEvents.onPassengerDamage(event);
             return !event.isCanceled();
         });
+        ServerLivingEntityEvents.AFTER_DEATH.register(MedalAwards::onDeath);
         ServerEntityEvents.EQUIPMENT_CHANGE.register((entity, slot, from, to) -> {
             LivingEquipmentChangeEvent event = new LivingEquipmentChangeEvent(entity, slot, from, to);
             GunnerMobSpawner.onLivingEquipmentChange(event);
@@ -124,16 +124,14 @@ public final class FabricEntrypoint implements ModInitializer {
             GunnerMobSpawner.onEntityJoinWorld(new EntityJoinLevelEvent(entity, level));
         });
         ServerTickEvents.END_LEVEL_TICK.register(level -> {
-            if (!(level instanceof ServerLevel serverLevel)) {
-                return;
-            }
-            for (var entity : serverLevel.getAllEntities()) {
+            for (var entity : level.getAllEntities()) {
                 if (entity instanceof Player player) {
                     AttachmentRuntimeEvents.tickPlayer(player);
                 }
-                EntityTickEvent.Post event = new EntityTickEvent.Post(entity);
-                GunnerMobSpawner.onLivingUpdate(event);
-                HappyGhastArmorEvents.onEntityTick(event);
+                if (entity instanceof PathfinderMob mob) {
+                    GunnerMobSpawner.tickGunner(mob);
+                }
+                HappyGhastArmorEvents.onEntityTick(entity);
                 EnemyVehicleController.tickEntity(entity);
             }
         });

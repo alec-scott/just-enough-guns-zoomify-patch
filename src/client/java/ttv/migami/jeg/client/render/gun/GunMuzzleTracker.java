@@ -9,15 +9,11 @@ import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.PerBoneRender;
 import com.geckolib.renderer.base.RenderPassInfo;
 import com.mojang.blaze3d.systems.RenderSystem;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -28,6 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import ttv.migami.jeg.client.compat.ShaderPacks;
 import ttv.migami.jeg.mixin.CameraAccessor;
 
 /**
@@ -61,7 +58,7 @@ public final class GunMuzzleTracker {
 
     /** Hooks the barrel bones of this render pass so the muzzle of the gun in {@code arm} is measured as it is drawn. */
     public static void track(RenderPassInfo<GeoRenderState> passInfo, int ownerId, boolean firstPersonView, HumanoidArm arm) {
-        if (IrisShadowPass.active()) {
+        if (ShaderPacks.renderingShadowPass()) {
             // Iris draws entities a second time from the sun for shadows; that pass is not where the gun shows on screen.
             return;
         }
@@ -146,37 +143,6 @@ public final class GunMuzzleTracker {
     }
 
     public record Sample(int ownerId, Vec3 world, long timeNanos, int carrierId, Vec3 carrierPosition) {}
-
-    /** Whether Iris is drawing its shadow pass, looked up reflectively so Iris stays optional. */
-    private static final class IrisShadowPass {
-        private static final MethodHandle IS_RENDERING_SHADOW_PASS = find();
-
-        private static MethodHandle find() {
-            if (!FabricLoader.getInstance().isModLoaded("iris")) {
-                return null;
-            }
-            try {
-                Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                Object instance = api.getMethod("getInstance").invoke(null);
-                return MethodHandles.publicLookup()
-                        .findVirtual(api, "isRenderingShadowPass", MethodType.methodType(boolean.class))
-                        .bindTo(instance);
-            } catch (Throwable ignored) {
-                return null;
-            }
-        }
-
-        static boolean active() {
-            if (IS_RENDERING_SHADOW_PASS == null) {
-                return false;
-            }
-            try {
-                return (boolean) IS_RENDERING_SHADOW_PASS.invokeExact();
-            } catch (Throwable ignored) {
-                return false;
-            }
-        }
-    }
 
     /** Collects the barrel's front-most vertices across one render pass; each bone of the barrel reports into it. */
     private static final class Probe implements PerBoneRender<GeoRenderState> {

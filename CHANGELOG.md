@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.2+mc26.1.2.yftm.39 - 2026-12-24
+
+### Added
+- The AC-130 now has distinct cockpit and exterior sounds for takeoff, climb, power changes, descent and touchdown.
+- Pilots in radar-equipped vehicles can hear a warning while an A-10 acquires a Maverick lock.
+
+### Changed
+- AC-130 cockpit audio is more muffled, with quieter flaps and control surfaces.
+- Pillager outpost upgrades check for protected cannons, storage and nearby construction. Back up your world and move valuable animals clear. See [the upgrade guide](docs/outpost-upgrade.md) for preview and recovery steps.
+- If a JEG server settings file is malformed or a setting has the wrong type, startup stops and reports the file. A type error also identifies the setting. Out-of-range numbers are still adjusted.
+
+### Fixed
+- A lethal hit during a Terror Phantom swarm now starts the death dive without the boss healing back to life. Eligible finishing hits on Terror Phantoms and Guardians count towards medals once.
+- Gunners make fewer repeated path searches when a wall blocks their route.
+- Phantom Gunners can spawn repeatedly on newly generated sky ships, including damaged ones. Existing ships are unchanged.
+- The dynamic crosshair and centre dot settle again after a burst without requiring another shot.
+
 ## 1.7.2+mc26.1.2.yftm.29 - 2026-11-26
 
 ### Changed

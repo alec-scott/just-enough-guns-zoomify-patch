@@ -71,11 +71,6 @@ public final class SupportRig {
         return origin.add(f.z * x / 16 - f.x * z / 16, y / 16, -f.x * x / 16 - f.z * z / 16);
     }
 
-    /** The centre of interior cell (column, row) at a level above the floor (0, 1; -1 is the floor itself), model px. */
-    public static Vec3 cellCentre(int column, int row, int level) {
-        return new Vec3(-INTERIOR_X + (column + .5) * CELL, FLOOR_Y + (level + .5) * CELL, INTERIOR_FRONT + (row + .5) * CELL);
-    }
-
     /** What occupies each cell of the deployed room. */
     public enum Cell {
         /** The van floor (and the space under it): a full block so nothing walks under the body. */

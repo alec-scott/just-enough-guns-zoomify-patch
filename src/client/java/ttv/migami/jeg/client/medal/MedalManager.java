@@ -36,10 +36,23 @@ public final class MedalManager {
         long now = System.currentTimeMillis();
         multiKillCount = now - lastKillTime <= MULTIKILL_WINDOW_MS ? multiKillCount + 1 : 1;
         lastKillTime = now;
+        // A longer streak replaces the shorter one, so quick kills do not leave a queue that plays for a minute.
+        PENDING.removeIf(Medal::streak);
+        if (current != null && current.streak()) {
+            current = null;
+        }
         enqueue(killMedalType(), sound("ui.medal.generic"));
     }
 
     public static void tick() {
+        var player = Minecraft.getInstance().player;
+        if (player == null || player.isDeadOrDying()) {
+            PENDING.clear();
+            current = null;
+            multiKillCount = 0;
+            lastKillTime = 0L;
+            return;
+        }
         if (current == null) {
             playNext();
             return;
@@ -69,6 +82,7 @@ public final class MedalManager {
                 Reference.id("textures/gui/medal/" + type.texturePath() + ".png"),
                 Component.translatable(type.translationKey()),
                 sound,
+                type.name().startsWith("MULTIKILL_"),
                 LIFETIME_TICKS
         );
         if (current == null) {

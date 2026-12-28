@@ -387,7 +387,6 @@ public class Mk42ClientGameTest implements FabricClientGameTest {
         for (int i = 0; i < 9; i++) {
             before += health(server, "mk42_cm_" + i);
         }
-        int[] counts = new int[2];
         server.runOnServer(s -> {
             var level = s.overworld();
             // Coming down at 30 degrees from 30 blocks up and back, as a fired shell would.

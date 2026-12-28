@@ -19,7 +19,6 @@ import ttv.migami.jeg.client.ScopeOverlayRenderer;
 import ttv.migami.jeg.item.GunItem;
 import ttv.migami.jeg.vehicle.client.overlay.VehicleHudOverlay;
 import ttv.migami.jeg.vehicle.entity.BulldozerEntity;
-import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 @Mixin(Gui.class)
 public final class GuiMixin {

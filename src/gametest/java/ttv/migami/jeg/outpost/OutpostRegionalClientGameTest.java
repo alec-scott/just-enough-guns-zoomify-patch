@@ -29,7 +29,6 @@ import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.outpost.OutpostProfile.Battery;
 import ttv.migami.jeg.outpost.OutpostSites.Site;
 

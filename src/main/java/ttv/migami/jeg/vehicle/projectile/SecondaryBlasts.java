@@ -62,10 +62,6 @@ public final class SecondaryBlasts {
         }
     }
 
-    static void afterAc130Impact(ServerLevel level, Vec3 impact, RandomSource random, ShellEntity shell, Entity owner) {
-        afterAc130Impact(level, impact, random, shell, owner, 1.0F);
-    }
-
     static void afterAc130Impact(ServerLevel level, Vec3 impact, RandomSource random, ShellEntity shell, Entity owner, float damageScale) {
         DamageSource source = level.damageSources().explosion(shell, owner instanceof LivingEntity living ? living : null);
         schedule(level, impact, random, AC130, source, damageScale, shell.attack());

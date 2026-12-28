@@ -9,7 +9,7 @@ import ttv.migami.jeg.vehicle.entity.SpeedboatEntity;
  */
 public final class SpeedboatRenderer extends AbstractVehicleGeoRenderer<SpeedboatEntity> {
     public SpeedboatRenderer(EntityRendererProvider.Context context) {
-        super(context, new SpeedboatGeoModel());
+        super(context, new VehicleGeoModel());
         this.withRenderLayer(new SpeedboatCockpitLayer<>(this));
     }
 }

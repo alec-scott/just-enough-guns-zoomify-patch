@@ -10,9 +10,13 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import org.jetbrains.annotations.Nullable;
 import ttv.migami.jeg.Reference;
 
 public final class ModSounds {
@@ -24,6 +28,26 @@ public final class ModSounds {
     static {
         for (Identifier id : loadSoundKeys()) {
             register(id);
+        }
+    }
+
+    /** The mod's sound with this name, or {@code fallback} if sounds.json does not have it. */
+    public static SoundEvent orDefault(String name, SoundEvent fallback) {
+        SoundEvent sound = find(Reference.id(name));
+        return sound != null ? sound : fallback;
+    }
+
+    @Nullable
+    public static SoundEvent find(Identifier id) {
+        DeferredHolder<SoundEvent, SoundEvent> holder = ALL.get(id);
+        return holder != null ? holder.get() : null;
+    }
+
+    /** Plays the mod's sound with this name where {@code entity} stands; nothing if sounds.json does not have it. */
+    public static void playAt(ServerLevel level, LivingEntity entity, String name, float volume, float pitch) {
+        SoundEvent sound = find(Reference.id(name));
+        if (sound != null) {
+            level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound, SoundSource.PLAYERS, volume, pitch);
         }
     }
 

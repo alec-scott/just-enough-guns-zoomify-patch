@@ -45,7 +45,6 @@ public final class ChinookSling {
     private static final double WINCH_RATE = 0.12D;
     /** The share of the swing's speed (against the hook) lost a tick: a swing halves in about four periods. */
     private static final double DAMPING = 0.0015D;
-    /** How far the empty hook reaches to a load's lift centre. */
     /** How far the hanging hook takes a load from: across, below the hook and above it (see candidate). */
     private static final double REACH_ACROSS = 4.5D, REACH_BELOW = 3.5D, REACH_ABOVE = 7.0D;
     /** The longest the rope pays out to a load hooked from high up (the winch then takes it in to its carrying length). */

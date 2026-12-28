@@ -1,12 +1,9 @@
 package ttv.migami.jeg.faction.raid;
 
-import java.util.List;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.gamerules.GameRules;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.faction.Faction;
@@ -46,7 +43,7 @@ public final class GunnerRaidSpawner {
             return 0;
         }
 
-        Player randomPlayer = getRandomEligiblePlayer(level, random);
+        Player randomPlayer = FactionSpawnHelper.randomEligiblePlayer(level, random);
         if (randomPlayer == null) {
             return 0;
         }
@@ -70,17 +67,5 @@ public final class GunnerRaidSpawner {
             this.nextTick = min + random.nextInt(max - min + 1);
         }
         this.nextTick += random.nextInt(12000);
-    }
-
-    private static Player getRandomEligiblePlayer(ServerLevel level, RandomSource random) {
-        List<ServerPlayer> players = level.getPlayers(player -> isEligibleTarget(level, player));
-        return players.isEmpty() ? null : players.get(random.nextInt(players.size()));
-    }
-
-    private static boolean isEligibleTarget(ServerLevel level, ServerPlayer player) {
-        return player.isAlive()
-                && !player.isSpectator()
-                && player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL
-                && !level.isCloseToVillage(player.blockPosition(), 2);
     }
 }

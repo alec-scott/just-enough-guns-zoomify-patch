@@ -13,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.outpost.OutpostSites.Site;
 import ttv.migami.jeg.vehicle.data.subdata.EngineType;
 import ttv.migami.jeg.vehicle.entity.SentryEntity;
@@ -101,6 +102,7 @@ final class OutpostPursuit {
     private boolean[] previousCells;
     private int startX, startZ, startHeading;
     private Vec3 routeGoal;
+    private Vec3 eastApproach, eastAim;
     /** Waiting at the following gap (the route is done), so a still player needs fewer searches. */
     private boolean resting;
     private int recoveries, clearTicks;
@@ -135,6 +137,15 @@ final class OutpostPursuit {
     private double lastErr, lastAlong;
     private double[] laneX, laneZ;
     private OutpostDrivers.Bay laneBay;
+    /** A long wheeled hull (the field truck) on the pad: at the shared corners its nose reaches the wall at z39. */
+    private boolean longHull;
+    /** That hull left its bay nose in, so it loops around the open pad to the gate road. */
+    private boolean padLoop;
+    private static final double LONG_HULL = 3.6;
+    // Lane corners 1 to 5 for the long hull, template-local. In reverse its tail must also pass south of the sentry.
+    private static final int[][] LONG_OUT = {{34, 26}, {33, 31}, {30, 32}, {28, 33}, {25, 35}};
+    private static final int[][] LONG_LOOP = {{34, 23}, {31, 19}, {27, 19}, {24, 24}, {24, 30}};
+    private static final int[][] LONG_RETURN = {{34, 29}, {33, 33}, {31, 34}, {26, 36}, {24, 37}};
     private int gatePoints;
     private List<Vec3> outbound;
     private int yardMinX, yardMinZ, yardMaxX, yardMaxZ;
@@ -229,6 +240,29 @@ final class OutpostPursuit {
         enterField(site);
     }
 
+    void alignEastReturn(Vec3 approach, Vec3 aim) {
+        eastApproach = approach;
+        eastAim = aim;
+    }
+
+    Vec3 eastTarget(Vec3 pos, boolean inside, boolean reverseClear, Vec3 home) {
+        if (reverseClear) {
+            eastApproach = eastAim = null;
+            discardEastRoute();
+        } else if (eastApproach != null) {
+            if (!inside && pos.subtract(eastApproach).horizontalDistanceSqr() > 3.25 * 3.25)
+                return eastApproach;
+            eastApproach = null;
+            discardEastRoute();
+        }
+        return eastAim != null ? eastAim : home;
+    }
+
+    private void discardEastRoute() {
+        routeX = routeZ = null;
+        plannedAt = Long.MIN_VALUE;
+    }
+
     boolean atLaneEnd() {
         return lane && resting;
     }
@@ -274,7 +308,13 @@ final class OutpostPursuit {
     }
 
     // Follow the road centre around the bay bollards and keep straight through the narrow gate.
-    void southLane(Site site, OutpostDrivers.Bay bay) {
+    void southLane(Site site, OutpostDrivers.Bay bay, VehicleEntity vehicle) {
+        // Unconverted sites (profile 0) can still have lamp posts at z37 that leave no room for the long return.
+        longHull = bay.direction() > 0 && site.profile.version() > 0
+                && vehicle.vehicleData().defaults().engine().type() != EngineType.TRACK
+                && vehicle.boundingBoxAtYaw(0).getZsize() / 2 > LONG_HULL;
+        padLoop = longHull && heading(vehicle.getYRot())
+                .dot(site.at(34, 1, 30).getBottomCenter().subtract(bay.home(site))) < 0;
         var points = new ArrayList<Vec3>();
         points.add(bay.home(site));
         if (bay.direction() < 0) {
@@ -283,6 +323,9 @@ final class OutpostPursuit {
             points.add(site.at(bay.x() + 4, 1, 33).getBottomCenter());
             points.add(site.at(20, 1, 33).getBottomCenter());
             points.add(site.at(23, 1, 35).getBottomCenter());
+        } else if (longHull) {
+            for (int[] corner : padLoop ? LONG_LOOP : LONG_OUT)
+                points.add(site.at(corner[0], 1, corner[1]).getBottomCenter());
         } else {
             points.add(site.at(35, 1, 30).getBottomCenter());
             points.add(site.at(34, 1, 35).getBottomCenter());
@@ -331,7 +374,7 @@ final class OutpostPursuit {
     }
 
     boolean backToBay(Site site, OutpostDrivers.Bay bay) {
-        boolean retrace = field && outbound != null && !outbound.isEmpty();
+        boolean retrace = field && outbound != null;
         if (retrace) {
             // Back along the approach instead of turning across the other crews
             // to reach the fixed apron waypoint. This preserves the bay heading.
@@ -362,6 +405,14 @@ final class OutpostPursuit {
             setCorner(3, site.at(bay.x() + 3, 1, 32));
             setCorner(4, site.at(20, 1, 32));
             setCorner(5, site.at(23, 1, 34));
+        } else if (longHull) {
+            // Recalled inside the loop: back out along it.
+            if (!padLoop || segment > LONG_LOOP.length)
+                for (int i = 0; i < LONG_RETURN.length; i++) setCorner(i + 1, longReturn(site, i));
+            if (!retrace) {
+                setCorner(7, site.at(24, 1, 51));
+                setCorner(8, site.at(22, 1, 54));
+            }
         } else {
             setCorner(1, site.at(bay.x(), 1, 30));
             setCorner(5, site.at(24, 1, 36));
@@ -393,12 +444,43 @@ final class OutpostPursuit {
         return true;
     }
 
+    private static BlockPos longReturn(Site site, int i) {
+        return site.at(LONG_RETURN[i][0], 1, LONG_RETURN[i][1]);
+    }
+
+    /**
+     * Puts a long hull standing beside its return lane, nose away from the bay, onto that lane. The yard grid has no
+     * reverse gear and cannot turn it around there. False, with nothing changed, for any other hull or place.
+     */
+    boolean joinReturn(Site site, OutpostDrivers.Bay bay, VehicleEntity vehicle) {
+        var route = new OutpostPursuit();
+        route.southLane(site, bay, vehicle);
+        if (!route.longHull || route.padLoop || !route.backToBay(site, bay)) return false;
+        Vec3 pos = vehicle.position();
+        int nearest = -1;
+        double best = 2;
+        for (int i = 0; i + 1 < route.routeX.length; i++) {
+            double[] p = route.project(pos, i);
+            double away = Math.hypot(pos.x - p[0], pos.z - p[1]);
+            Vec3 along = new Vec3(route.routeX[i + 1] - route.routeX[i], 0, route.routeZ[i + 1] - route.routeZ[i]);
+            if (away < best && along.normalize().dot(heading(vehicle.getYRot())) < -.5) {
+                best = away;
+                nearest = i;
+            }
+        }
+        if (nearest < 0) return false;
+        southLane(site, bay, vehicle);
+        backToBay(site, bay);
+        segment = nearest;
+        return true;
+    }
+
     private void setCorner(int i, BlockPos pos) {
         routeX[i] = pos.getX() + .5;
         routeZ[i] = pos.getZ() + .5;
     }
 
-    private int[] followLane(ServerLevel level, VehicleEntity vehicle, Pillager driver, ServerPlayer player) {
+    private int[] followLane(ServerLevel level, Site site, VehicleEntity vehicle, Pillager driver, ServerPlayer player) {
         Vec3 pos = vehicle.position();
         double left = remaining(pos);
         double speed = vehicle.getDeltaMovement().horizontalDistance();
@@ -407,7 +489,17 @@ final class OutpostPursuit {
             futile = 0;
             laneHoldUntil = 0;
         }
-        if (left < .55) {
+        boolean lavPad = backing && left < 2.5 && laneBay.direction() > 0 && vehicle.getType() == ModEntities.LAV25.get();
+        if (lavPad && left < .55) {
+            Vec3 offset = pos.subtract(laneBay.home(site));
+            float target = site.rotation.ordinal() * 90F;
+            // Leave braking room inside the parking tolerances. Lane projection clamps to zero past the pad.
+            boolean stopped = speed < .01 && vehicle.onGround();
+            resting = offset.lengthSqr() <= (stopped ? 1 : .95 * .95)
+                    && Math.abs(Mth.wrapDegrees(target - vehicle.getYRot())) <= (stopped ? 10 : 8);
+            if (resting) return waiting();
+            if (offset.dot(heading(target)) <= -.55) return stopped ? STOP : waiting();
+        } else if (left < .55) {
             resting = true;
             return waiting();
         }
@@ -448,7 +540,7 @@ final class OutpostPursuit {
                 err = Mth.wrapDegrees(road - Math.toDegrees(Math.atan2(cross * blend, length + rear - along)) - yaw);
             }
         }
-        if (backing && left < 1.8) {
+        if (lavPad || backing && left < 1.8) {
             int end = routeX.length - 1;
             err = Mth.wrapDegrees(Math.toDegrees(Math.atan2(routeX[end] - routeX[end - 1],
                     routeZ[end - 1] - routeZ[end])) - yaw);
@@ -502,7 +594,9 @@ final class OutpostPursuit {
         if (ahead != CLEAR) {
             if (++blockedTicks > MAX_BLOCKED_TICKS) return null;
             if (entityHit && blockedTicks % 20 == 10) clearGuard(pos);
-            if (blockedTicks % 10 == 0 && !entityHit && recover(now, "blocked")) reverse = 30;
+            // The pad's sentry never steps aside: a long tail stopped by it pulls forward and tries again.
+            boolean fixed = !entityHit || longHull && backing && hitEntity instanceof SentryEntity;
+            if (blockedTicks % 10 == 0 && fixed && recover(now, "blocked")) reverse = 30;
             return waiting();
         }
         blockedTicks = 0;
@@ -549,7 +643,7 @@ final class OutpostPursuit {
     private void gateLane(Site site, VehicleEntity vehicle) {
         for (var bay : OutpostDrivers.BAYS)
             if (vehicle.getUUID().equals(site.assets.get(bay.key())) && vehicle.position().distanceToSqr(bay.home(site)) < 4) {
-                southLane(site, bay);
+                southLane(site, bay, vehicle);
                 return;
             }
     }
@@ -559,7 +653,7 @@ final class OutpostPursuit {
         if (OutpostGuards.local(site, vehicle.blockPosition()).getZ() < 50) return;
         for (var bay : OutpostDrivers.BAYS) {
             if (!vehicle.getUUID().equals(site.assets.get(bay.key()))) continue;
-            southLane(site, bay);
+            southLane(site, bay, vehicle);
             enterField(site);
             return;
         }
@@ -637,6 +731,8 @@ final class OutpostPursuit {
                 routeX[i] = laneX[n - 1 - i];
                 routeZ[i] = laneZ[n - 1 - i];
             }
+            if (longHull)
+                for (int i = 0; i < LONG_RETURN.length; i++) setCorner(n - 2 - i, longReturn(site, i));
             lane = true;
             backing = false;
             sentryTurn = -1;
@@ -672,7 +768,7 @@ final class OutpostPursuit {
         }
         // A fall, a climb or a launch ends the drive. The grid describes one floor.
         if (Math.abs(vehicle.getBoundingBox().minY - floorY) > (field ? 1.6 : 0.6)) return STOP;
-        if (lane) return followLane(level, vehicle, driver, player);
+        if (lane) return followLane(level, site, vehicle, driver, player);
         Vec3 pos = vehicle.position();
         boolean granted = wantsPlan(now, target) && OutpostPlanBudget.grant(level, now, this);
         if (grid == null && granted)
@@ -713,20 +809,24 @@ final class OutpostPursuit {
         else if (++noRouteTicks > MAX_NO_ROUTE_TICKS) return null;
         if (routeX == null) return waiting();
 
+        boolean returnWithoutRoute = gap == 0 && noRoute && routeX.length == 2
+                && routeX[0] == routeX[1] && routeZ[0] == routeZ[1];
+        // A failed return plan has no steering target, but a scheduled straight back-off still applies.
+        if (returnWithoutRoute && (reverse == 0 || turning)) return waiting();
         double speed = Math.abs(along);
-        if (remaining < 0.6 || toPlayer < gap - 0.5 || remaining < 2.5 && toPlayer < gap + 2.5) {
+        if (!returnWithoutRoute && (remaining < 0.6 || toPlayer < gap - 0.5 || remaining < 2.5 && toPlayer < gap + 2.5)) {
             reverse = 0;
             redirect = null;
             resting = true;
             recoveries = 0;
             return waiting();
         }
-        double[] aim = lookahead(pos, 2.5 + speed * 8);
-        double err = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-(aim[0] - pos.x), aim[1] - pos.z)) - yaw);
+        double[] aim = returnWithoutRoute ? null : lookahead(pos, 2.5 + speed * 8);
+        double err = aim == null ? 0 : Mth.wrapDegrees(Math.toDegrees(Math.atan2(-(aim[0] - pos.x), aim[1] - pos.z)) - yaw);
         lastErr = err;
         lastAlong = along;
 
-        if (tracked) {
+        if (tracked && !returnWithoutRoute) {
             Vec3 forward = heading(yaw);
             double behind = (pos.x - target.x) * forward.x + (pos.z - target.z) * forward.z;
             if (redirect == null && behind > toPlayer * 0.5 && toPlayer > gap + 3 && Math.abs(err) > 90) {
@@ -776,6 +876,8 @@ final class OutpostPursuit {
             }
             reverse = 0;
         }
+
+        if (returnWithoutRoute) return waiting();
 
         // Still rolling back after a reverse: stop before driving ahead.
         if (along < -0.02) return new int[]{0, 0, 1};
@@ -999,6 +1101,14 @@ final class OutpostPursuit {
         startX = sx;
         startZ = sz;
         startHeading = heading;
+        // Neither alignment point is a parking place. Brake on a partial plan and request home next tick.
+        if (eastAim != null && routeX != null) {
+            int end = routeX.length - 1;
+            if (Mth.floor(routeX[end]) != Mth.floor(target.x) || Mth.floor(routeZ[end]) != Mth.floor(target.z)) {
+                eastApproach = eastAim = null;
+                discardEastRoute();
+            }
+        }
     }
 
     /** Within a block of the current route and short of its end. */

@@ -5,7 +5,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.ContainerData;
-import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import ttv.migami.jeg.init.ModBlocks;
@@ -21,14 +20,6 @@ public final class VehicleChargingStationMenu extends AbstractContainerMenu {
 
     private final ContainerData data;
     private final ContainerLevelAccess access;
-
-    public VehicleChargingStationMenu(int containerId, Inventory playerInventory) {
-        this(containerId, playerInventory, new SimpleContainerData(DATA_COUNT), ContainerLevelAccess.NULL);
-    }
-
-    public VehicleChargingStationMenu(int containerId, Inventory playerInventory, ContainerData data) {
-        this(containerId, playerInventory, data, ContainerLevelAccess.NULL);
-    }
 
     public VehicleChargingStationMenu(int containerId, Inventory playerInventory, ContainerData data, ContainerLevelAccess access) {
         super(ModMenuTypes.VEHICLE_CHARGING_STATION_MENU.get(), containerId);

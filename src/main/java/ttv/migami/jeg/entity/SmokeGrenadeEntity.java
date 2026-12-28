@@ -12,10 +12,6 @@ import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.AbstractCandleBlock;
-import net.minecraft.world.level.block.BaseFireBlock;
-import net.minecraft.world.level.block.CampfireBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.init.ModEffects;
 import ttv.migami.jeg.init.ModEntities;
@@ -59,7 +55,7 @@ public final class SmokeGrenadeEntity extends TimedThrowableItemProjectile {
     @Override
     protected void explode() {
         ServerLevel serverLevel = (ServerLevel) this.level();
-        SoundEvent sound = resolveSound("entity.smoke_grenade.explosion", SoundEvents.FIRE_EXTINGUISH);
+        SoundEvent sound = ModSounds.orDefault("entity.smoke_grenade.explosion", SoundEvents.FIRE_EXTINGUISH);
         serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(), sound, SoundSource.BLOCKS, 2.0F, 1.0F);
         smokeScreen(serverLevel, this.position(), 1);
     }
@@ -86,37 +82,6 @@ public final class SmokeGrenadeEntity extends TimedThrowableItemProjectile {
             cloud.addEffect(new MobEffectInstance(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(ModEffects.SMOKED.get()), 40, 0, false, false, true));
             serverLevel.addFreshEntity(cloud);
         }
-        extinguishNearbyFire(serverLevel, BlockPos.containing(at), 4 * width);
-    }
-
-    private static void extinguishNearbyFire(ServerLevel level, BlockPos center, int radius) {
-        boolean extinguished = false;
-        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -2, -radius), center.offset(radius, 2, radius))) {
-            BlockState state = level.getBlockState(pos);
-            if (state.getBlock() instanceof BaseFireBlock) {
-                level.removeBlock(pos, false);
-                extinguished = true;
-                continue;
-            }
-            if (CampfireBlock.isLitCampfire(state)) {
-                CampfireBlock.dowse(null, level, pos, state);
-                level.setBlock(pos, state.setValue(CampfireBlock.LIT, Boolean.FALSE), 11);
-                extinguished = true;
-                continue;
-            }
-            if (AbstractCandleBlock.isLit(state)) {
-                AbstractCandleBlock.extinguish(null, state, level, pos);
-                extinguished = true;
-            }
-        }
-
-        if (extinguished) {
-            level.playSound(null, center, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8F, 1.0F);
-        }
-    }
-
-    private static SoundEvent resolveSound(String path, SoundEvent fallback) {
-        var holder = ModSounds.ALL.get(Reference.id(path));
-        return holder != null ? holder.get() : fallback;
+        extinguishNearby(serverLevel, BlockPos.containing(at), 4 * width, 0.8F, 1.0F);
     }
 }

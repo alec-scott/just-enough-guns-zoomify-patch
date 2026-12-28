@@ -599,6 +599,14 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 processResources {
+    // Source backups, authoring files and tool output kept beside the live assets. The game loads none of them.
+    exclude "assets/jeg/models_backup/**", "assets/jeg/models_backup_final/**", "assets/jeg/models_backup_comprehensive/**",
+            "assets/jeg/models/item/*.json.backup", "assets/jeg/model_analysis_report.json",
+            "assets/jeg/sounds/**/*.sfk", "assets/jeg/textures/**/*.psd", "data/jeg/recipe/*.sh"
+    // Older copies of live assets. GeckoLib 5 reads only assets/jeg/geckolib, and nothing refers to the _bak files.
+    exclude "assets/jeg/geo/**", "assets/jeg/animations/**", "assets/jeg/item/cooldown_with_water.ogg",
+            "assets/jeg/models/item/non_animated_bak/**", "assets/jeg/textures/block/recycler_bak/**",
+            "assets/jeg/textures/gui/recycler_bak.png"
     inputs.property "version", project.version
     inputs.property "minecraft_version_range", project.minecraft_version_range
     filesMatching("fabric.mod.json") {

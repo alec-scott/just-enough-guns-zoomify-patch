@@ -7,8 +7,6 @@ import ttv.migami.jeg.Config;
 import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.item.BulletproofArmorItem;
 
-import java.util.EnumSet;
-
 /**
  * Utility class for equipping gunners with appropriate bulletproof armor
  * based on spawn situation and probability distributions.
@@ -107,10 +105,6 @@ public class GunnerArmorEquiper {
 
         public static GunnerArmorContext elite(net.minecraft.world.entity.PathfinderMob mob) {
             return new GunnerArmorContext(mob, false, true);
-        }
-
-        public static GunnerArmorContext eliteSpecial(net.minecraft.world.entity.PathfinderMob mob) {
-            return new GunnerArmorContext(mob, true, true);
         }
     }
 }

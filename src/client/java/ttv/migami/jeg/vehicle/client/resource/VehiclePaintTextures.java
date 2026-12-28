@@ -181,10 +181,6 @@ public final class VehiclePaintTextures {
         return unpainted == null || !unpainted[y * width + x];
     }
 
-    static boolean isPaint(int argb) {
-        return isPaint(argb, null);
-    }
-
     static boolean isPaint(int argb, float @Nullable [] factoryHue) {
         if (((argb >>> 24) & 0xFF) < 16) {
             return false;

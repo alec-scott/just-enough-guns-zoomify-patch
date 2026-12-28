@@ -79,10 +79,6 @@ public final class AttachmentMenu extends AbstractContainerMenu {
         );
     }
 
-    public boolean isLoaded() {
-        return this.loaded;
-    }
-
     public AttachmentType typeAt(int index) {
         return TYPES[index];
     }

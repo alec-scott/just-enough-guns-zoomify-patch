@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -79,7 +78,6 @@ public final class BulletTrailRenderer {
     private static final int TRACER_ALPHA = 255;
     private static final int FULL_BRIGHT = 0x00F000F0;
     private static final Map<Integer, TrailState> TRAILS = new HashMap<>();
-    private static final AtomicInteger SYNTHETIC_IDS = new AtomicInteger(-1);
     private static long lastRenderFrame = -1L;
     private static volatile Vec3 lastTracerStart;
     private static final int RECENT_TRACER_START_COUNT = 16;
@@ -92,7 +90,6 @@ public final class BulletTrailRenderer {
 
     public static void upsertLegacyTrail(BulletTrailPayload payload) {
         Minecraft mc = Minecraft.getInstance();
-        long gameTime = mc.level != null ? mc.level.getGameTime() : 0L;
         int payloadColor = payload.color();
         int count = Math.min(
                 payload.entityIds().length,
@@ -136,54 +133,11 @@ public final class BulletTrailRenderer {
             state.position = payload.positions()[i];
             state.motion = payload.motions()[i];
             state.color = payloadColor;
-            state.size = payload.size();
             state.maxAge = Math.max(2, payload.life());
             state.gravity = payload.gravity();
             state.shooterId = payload.shooterId();
-            state.trailVisible = payload.trailVisible();
-            state.lastUpdateTick = gameTime;
-            state.updateYawPitch();
             state.age = 0;
         }
-    }
-
-    /**
-     * Compatibility fallback for local-only trail calls.
-     */
-    public static void addInstantTrail(Vec3 start, Vec3 end, int color, float size) {
-        Vec3 motion = end.subtract(start);
-        if (motion.lengthSqr() < 1.0E-6) {
-            return;
-        }
-        int id = SYNTHETIC_IDS.getAndDecrement();
-        TrailState state = new TrailState(id);
-        state.origin = start;
-        state.position = start;
-        state.motion = motion;
-        state.color = color;
-        state.size = size;
-        state.maxAge = 3;
-        state.gravity = 0.0D;
-        state.shooterId = -1;
-        state.trailVisible = true;
-        state.lastUpdateTick = Minecraft.getInstance().level != null ? Minecraft.getInstance().level.getGameTime() : 0L;
-        state.updateYawPitch();
-        TRAILS.put(id, state);
-    }
-
-    public static void updateDynamicTrail(int entityId, Vec3 currentPos, int color, float size) {
-        TrailState state = TRAILS.get(entityId);
-        if (state == null) {
-            return;
-        }
-        state.position = currentPos;
-        state.color = color;
-        state.size = size;
-        state.lastUpdateTick = Minecraft.getInstance().level != null ? Minecraft.getInstance().level.getGameTime() : state.lastUpdateTick;
-    }
-
-    public static void removeDynamicTrail(int entityId) {
-        TRAILS.remove(entityId);
     }
 
     public static void tick() {
@@ -224,7 +178,6 @@ public final class BulletTrailRenderer {
             trail.position = next;
             if (trail.gravity != 0.0D) {
                 trail.motion = trail.motion.add(0.0D, trail.gravity, 0.0D);
-                trail.updateYawPitch();
             }
 
             if (cameraPos.distanceToSqr(trail.position) > 256.0D * 256.0D) {
@@ -641,12 +594,12 @@ public final class BulletTrailRenderer {
         return impactsShown;
     }
 
-    /** Where the newest network tracer starts drawing (the shooter's muzzle), for checks. */
     /** Where the newest tracer was last drawn starting, while it is still joined to the gun, for checks. */
     public static Vec3 lastDrawnStart() {
         return lastDrawnStart;
     }
 
+    /** Where the newest network tracer starts drawing (the shooter's muzzle), for checks. */
     public static Vec3 lastTracerStart() {
         return lastTracerStart;
     }
@@ -666,17 +619,12 @@ public final class BulletTrailRenderer {
         double convergeDistance = TRACER_CONVERGE_DISTANCE;
         Vec3 position = Vec3.ZERO;
         Vec3 motion = Vec3.ZERO;
-        float yaw;
-        float pitch;
         int age;
         int maxAge = 3;
         int color = 0xFFFFFF;
-        float size = 0.05F;
         double gravity;
         int shooterId = -1;
         boolean shellSegment;
-        boolean trailVisible = true;
-        long lastUpdateTick;
         /** Reached what stopped it: drawn up to that point for one tick, then removed. */
         boolean ended;
         /** Fired from a vehicle's gun: drawn with a bright head and leaves a puff where it lands. */
@@ -684,12 +632,6 @@ public final class BulletTrailRenderer {
 
         TrailState(int entityId) {
             this.entityId = entityId;
-        }
-
-        void updateYawPitch() {
-            float horizontalLength = Mth.sqrt((float) (this.motion.x * this.motion.x + this.motion.z * this.motion.z));
-            this.yaw = (float) Math.toDegrees(Mth.atan2(this.motion.x, this.motion.z));
-            this.pitch = (float) Math.toDegrees(Mth.atan2(this.motion.y, horizontalLength));
         }
     }
 }

@@ -8,12 +8,14 @@ final class Medal {
     private final Identifier texture;
     private final Component text;
     private final SoundEvent sound;
+    private final boolean streak;
     private int ticks;
 
-    Medal(Identifier texture, Component text, SoundEvent sound, int ticks) {
+    Medal(Identifier texture, Component text, SoundEvent sound, boolean streak, int ticks) {
         this.texture = texture;
         this.text = text;
         this.sound = sound;
+        this.streak = streak;
         this.ticks = ticks;
     }
 
@@ -29,8 +31,8 @@ final class Medal {
         return sound;
     }
 
-    float opacity() {
-        return ticks < 20 ? Math.max(0.0F, ticks / 20.0F) : 1.0F;
+    boolean streak() {
+        return streak;
     }
 
     boolean tick() {

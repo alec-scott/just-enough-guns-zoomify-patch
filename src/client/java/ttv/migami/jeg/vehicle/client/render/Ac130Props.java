@@ -21,26 +21,11 @@ public final class Ac130Props {
     private static final float[] LATERAL = {5.19F, -5.19F, 10.4F, -10.4F};
     private static final float[] AHEAD = {2.2F, 2.2F, 2.6F, 2.6F};
 
-    private static final boolean PARTS = hasPartDamage();
-
-    private static boolean hasPartDamage() {
-        try {
-            VehicleEntity.class.getMethod("brokenPartMask");
-            return true;
-        } catch (NoSuchMethodException missing) {
-            return false;
-        }
-    }
-
     private Ac130Props() {
     }
 
     /** What one propeller is doing right now. The mixer reads the same numbers the renderer draws. */
     public record Snapshot(float rate, float engagement, float blur, boolean broken, boolean windmilling) {
-        /** Whether the propeller is turning fast enough to see. */
-        public boolean turning() {
-            return rate > .4F;
-        }
     }
 
     public static float start(int index) {
@@ -92,8 +77,6 @@ public final class Ac130Props {
     /** Whether this propeller's own engine part is shot away (or the whole engine is dead). */
     public static boolean broken(VehicleEntity vehicle, int index) {
         if (vehicle.isEngineDamaged()) return true;
-        // Older builds of the mod have no breakable parts: only the whole-engine flag applies.
-        if (!PARTS) return false;
         int mask = vehicle.brokenPartMask();
         if (mask == 0) return false;
         var parts = vehicle.vehicleData().defaults().obb().breakableParts();

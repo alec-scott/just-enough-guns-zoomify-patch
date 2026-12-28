@@ -18,15 +18,12 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.init.ModEntities;
-import ttv.migami.jeg.particle.ColoredFlareOption;
 
 public final class VehicleDecoyEntity extends Entity {
     private static final EntityDataAccessor<Boolean> DATA_SMOKE = SynchedEntityData.defineId(VehicleDecoyEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Byte> DATA_FADE_REMAINING = SynchedEntityData.defineId(VehicleDecoyEntity.class, EntityDataSerializers.BYTE);
     private static final int FLARE_LIFE_TICKS = 200;
     private static final float FLARE_FADE_TICKS = 50.0F;
-    /** A flare's smoke: off-white. */
-    private static final int TRAIL_COLOUR = 0xFFFFFF;
     private static final int SMOKE_LIFE_TICKS = 400;
     private static final int SMOKE_IGNITE_TICKS = 4;
     private static final double SMOKE_BLOCK_RANGE = 12.0D;

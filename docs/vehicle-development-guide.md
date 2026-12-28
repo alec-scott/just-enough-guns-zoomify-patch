@@ -885,7 +885,8 @@ Lessons from the FSV-6 (`design/support/`).
 - **The driver's client owns a ridden vehicle's position.** Vanilla's move-vehicle packet lets the driver's client
   report where the vehicle is, and the server takes it. To place a ridden vehicle from the server (squaring up, lifting
   onto jacks), override `isLocalClientAuthoritative()` to return false while you do. Otherwise the server's move is
-  snapped back to the client's next tick.
+  snapped back to the client's next tick. A gun that its gunner turns with A/D calls `turnMountByKeys(degreesPerTick)`,
+  which turns it on the right side (mortar, howitzer, Type 63).
 - **A walk-in interior needs blocks.** Entity collision cannot make a hollow, rotated room. Snap the vehicle to the
   block grid and a cardinal heading when it parks, then place invisible, unbreakable shell blocks for floor, walls,
   ceiling and steps. `VehicleShellBlock` has kinds with their own collision shapes.
@@ -1330,7 +1331,7 @@ check `isWrecked()`: a wreck still exists, can be shot and seen, but has no cont
 SBW's door bones pivot mid-door, not on their hinges. Don't move pivots by hand in the generated model (a refit run
 overwrites it); turn the bone in the renderer about the real hinge with `swingAboutHinge` (rotate about the pivot, then
 translate by (I - R)(H - P), in GeckoLib's X-mirrored frame). The BMP-2's rear doors open while someone boards or leaves
-(`VehicleDoors`, from the count of those the doors let in). Check the swing in a screenshot from behind at mid-travel.
+(`VehicleEntity.doorOpen`, from the start time the server syncs). Check the swing in a screenshot from behind at mid-travel.
 
 The LAV-25's clamshell uses the model's actual hinge line on each side. Check the sign of the horizontal correction
 against GeckoLib's mirrored X and clear both translation and rotation at the closed stop. In the pack with Photon, board
@@ -1380,12 +1381,13 @@ weapon:
 - **Seats set at a floor: `"floor_seats"`.** The lift that stands a cow on the AH-6's bench (at a player's hips) floated
   the pickup's bed riders 0.6 above the bed, where a seat's height is the floor a player's feet rest on. List such seats
   in `"floor_seats"` (the pickup's bed, the technicals' gunners) and a mob rides them as a player does.
-- **Doors answer to the seats behind them.** `VehicleDoors.open` takes the count that swings them: the BMP-2's whole
-  squad, the pickup's cab alone (`VehicleEntity.cabOccupants`). Counting every passenger swung the pickup's cab doors open
-  for a gunner climbing into the bed. **Each side its own door** (2026-12-03): `cabOccupants(side)` counts the seats on
-  one side (seat `x` >= 0 is the left, the driver's), so the driver boarding opens the driver's door only; key each
-  door's state by side (`id * 4 + side + 1`) in the renderer and in the door sounds, and play each door's latch and
-  slam at that door.
+- **Doors answer to the seats behind them.** The server starts a door when someone boards or leaves through it
+  (`VehicleEntity.tickDoors`) and syncs the time: the BMP-2's whole squad, the pickup's cab alone (its `enclosed` seats).
+  Counting every passenger swung the pickup's cab doors open for a gunner climbing into the bed. **Each side its own
+  door** (2026-12-03): the seats on one side (seat `x` >= 0 is the left, the driver's) open that side's door only, so the
+  driver boarding opens the driver's door. The renderer and on-foot collision both read `doorOpen(side, partialTick)`. The
+  door sounds count `cabDoorEvents(side)`, key each door's state by side (`id * 4 + side + 1`), and play each door's latch
+  and slam at that door.
 - **A backblast thins out around the camera.** A rocket's backblast puffs fade within 4 blocks of their edge
   (`MissileBlastRenderer` `nearFade`): the rocket technical's chase camera sits where the backblast drifts, and a ripple
   turned that whole view grey. Onlookers still see the full cloud; muzzle smoke and wrecks' smoke are unchanged.
@@ -1490,7 +1492,8 @@ should go the same way, not a particle line and a damage roll.
   bursts hitting, since 3-10 hits in 24-29 bursts varied run to run.
 - **Give an AI crew a load.** An outpost vehicle spawns with an empty hold, so `outpostCrewEngage` puts one magazine (or
   40 rounds) in when the weapon has none, as JEG's raid crews get theirs (`addAmmoForAi`). An outpost crew's bullets hit
-  at half damage (`OUTPOST_CREW_DAMAGE_SCALE`). Rockets, shells and missiles hit at full damage.
+  at half damage, and so do its rockets, shells and missiles (`PillagerVehicleDamage.SCALE`,
+  [pillager-vehicle-damage.md](pillager-vehicle-damage.md)).
 
 ### Fixed-wing aircraft other than the A-10
 
@@ -1963,7 +1966,7 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   `BRAKE` and `REVERSE` halos out on vehicles with a glow texture. The lit lens and the spill on the bumper show them.
 - **A land vehicle's beacon flashes as its dome.** The FSV-6's glow texture paints its roof beacons' domes solid
   amber, so they glowed steady, with a halo over each that read as a bulb in a glass cube (2026-12-03).
-  `VehicleGlowLayer` scales the glow of vertices within `DOME_REACH` of each `BEACON` by `AircraftLights.flash`, and
+  `VehicleGlowLayer` gives each `BEACON` a box about its dome and scales the glow inside it by `AircraftLights.flash`, and
   `VehicleLightsLayer` gives such a beacon its spill on the roof but no halo. This only applies where the glow texture
   lights the dome (the FSV-6, the BD-40, whose dome also flashes by day when its other lamps are dark). A beacon with no
   glow-lit dome (the TOM-6's) keeps its halo, or it would not show at all, and so do aircraft beacons, which show as a
@@ -2084,9 +2087,10 @@ preview Ogg (`-hq.ogg`, better than the MP3), and drop an original WAV or FLAC i
   move the hotbar and grow the screen height too. Check counted stacks and both headings at GUI scales 2 and 3.
 - **Brake and reversing lights** are light kinds (`AircraftLights.Kind.BRAKE`, `REVERSE`), driven by synced
   `braking()`/`reversing()` state in `flash(vehicle, …)`. Tail lamps glow dim when lit and bright when braking.
-- **Lights on moving parts** belong to a separate light set used only when the part is fully in its working position
-  (the FSV-6's `TRUCK_MAST_UP`). Place them at the lamp's lens in the posed model, not where the part sits when
-  stowed. Screenshot them at mid-travel to show they are off.
+- **Lights on moving parts** need a light set for each position they shine in. The FSV-6's floodlights (`TRUCK_MAST`)
+  are only in the last of its `TRUCK_DEPLOYED` sets, for the mast fully up; its beacons ride up through all of them
+  (`TRUCK_STAGES`). Place each lamp at its lens in the posed model, not where the part sits when stowed. Screenshot
+  the floodlights at mid-travel to show they are off.
 - **Match the tool's footprint to the blade's.** A tool that lays or works the cut lane covers the same block columns
   the blade clears: sample the same band (`BulldozerRig.inBite` uses the edge less 0.05) at under a block apart. A
   4-block blade off the grid clears 5 columns.

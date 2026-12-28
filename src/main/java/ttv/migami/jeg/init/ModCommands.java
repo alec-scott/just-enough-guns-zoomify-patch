@@ -1,6 +1,7 @@
 package ttv.migami.jeg.init;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -15,7 +16,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +33,6 @@ import ttv.migami.jeg.faction.Faction;
 import ttv.migami.jeg.faction.FactionSpawnHelper;
 import ttv.migami.jeg.faction.GunnerManager;
 import ttv.migami.jeg.faction.patrol.PatrolEncounterManager;
-import ttv.migami.jeg.gun.GunDefinitions;
 import ttv.migami.jeg.network.NetworkHandler;
 
 public final class ModCommands {
@@ -200,16 +199,16 @@ public final class ModCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> configPatrolCommand() {
         return Commands.literal("patrol")
-                .then(configPatrolEnabledCommand())
-                .then(configPatrolIntervalDaysCommand())
-                .then(configPatrolMinimumDaysCommand())
-                .then(configPatrolSpawnChanceCommand());
+                .then(configBooleanConfigCommand("enabled", "patrol.enabled"))
+                .then(configIntConfigCommand("intervalDays", "patrol.intervalDays", 0, 30))
+                .then(configIntConfigCommand("minimumDays", "patrol.minimumDays", 0, 100))
+                .then(configDoubleConfigCommand("spawnChance", "patrol.spawnChance"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> configCombatCommand() {
         return Commands.literal("combat")
-                .then(configBulletBlockDestructionCommand())
-                .then(configMagazineFeedCommand())
+                .then(configBooleanConfigCommand("blockDamage", "combat.bulletBlockDestruction"))
+                .then(configBooleanConfigCommand("magazineFeed", "combat.magazineFeed"))
                 .then(configGunnerTerrainPlacementCommand())
                 .then(configGunnerTerrainBreakCommand());
     }
@@ -245,114 +244,31 @@ public final class ModCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> configDoubleConfigCommand(String name, String key, double min, double max) {
-        return Commands.literal(name)
-                .executes(context -> executeGetDoubleConfig(context.getSource(), key, key))
-                .then(Commands.argument("value", DoubleArgumentType.doubleArg(min, max))
-                        .executes(context -> executeSetDoubleConfig(
-                                context.getSource(),
-                                key,
-                                DoubleArgumentType.getDouble(context, "value"),
-                                key)));
+        return configValueCommand(name, key, DoubleArgumentType.doubleArg(min, max));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> configBooleanConfigCommand(String name, String key) {
-        return Commands.literal(name)
-                .executes(context -> executeGetBooleanConfig(context.getSource(), key, key))
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .executes(context -> executeSetBooleanConfig(
-                                context.getSource(),
-                                key,
-                                BoolArgumentType.getBool(context, "value"),
-                                key)));
+        return configValueCommand(name, key, BoolArgumentType.bool());
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> configIntConfigCommand(String name, String key, int min, int max) {
+        return configValueCommand(name, key, IntegerArgumentType.integer(min, max));
+    }
+
+    /** A setting: {@code name} alone reads {@code key}, with a value of the type the key holds it sets it. */
+    private static LiteralArgumentBuilder<CommandSourceStack> configValueCommand(String name, String key, ArgumentType<?> type) {
         return Commands.literal(name)
-                .executes(context -> executeGetIntConfig(context.getSource(), key, key))
-                .then(Commands.argument("value", IntegerArgumentType.integer(min, max))
-                        .executes(context -> executeSetIntConfig(
-                                context.getSource(),
-                                key,
-                                IntegerArgumentType.getInteger(context, "value"),
-                                key)));
+                .executes(context -> executeGetConfig(context.getSource(), key))
+                .then(Commands.argument("value", type)
+                        .executes(context -> executeSetConfig(context.getSource(), key, context.getArgument("value", Object.class))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> configBlockIdConfigCommand(String name, String key) {
         return Commands.literal(name)
-                .executes(context -> executeGetStringConfig(context.getSource(), key, key))
+                .executes(context -> executeGetConfig(context.getSource(), key))
                 .then(Commands.argument("value", StringArgumentType.greedyString())
                         .suggests(BLOCK_ID_SUGGESTIONS)
-                        .executes(context -> executeSetBlockIdConfig(
-                                context.getSource(),
-                                key,
-                                StringArgumentType.getString(context, "value"),
-                                key)));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> configPatrolEnabledCommand() {
-        return Commands.literal("enabled")
-                .executes(context -> executeGetBooleanConfig(context.getSource(), "patrol.enabled", "patrol.enabled"))
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .executes(context -> executeSetBooleanConfig(
-                                context.getSource(),
-                                "patrol.enabled",
-                                BoolArgumentType.getBool(context, "value"),
-                                "patrol.enabled")));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> configPatrolIntervalDaysCommand() {
-        return Commands.literal("intervalDays")
-                .executes(context -> executeGetIntConfig(context.getSource(), "patrol.intervalDays", "patrol.intervalDays"))
-                .then(Commands.argument("value", IntegerArgumentType.integer(0, 30))
-                        .executes(context -> executeSetIntConfig(
-                                context.getSource(),
-                                "patrol.intervalDays",
-                                IntegerArgumentType.getInteger(context, "value"),
-                                "patrol.intervalDays")));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> configPatrolMinimumDaysCommand() {
-        return Commands.literal("minimumDays")
-                .executes(context -> executeGetIntConfig(context.getSource(), "patrol.minimumDays", "patrol.minimumDays"))
-                .then(Commands.argument("value", IntegerArgumentType.integer(0, 100))
-                        .executes(context -> executeSetIntConfig(
-                                context.getSource(),
-                                "patrol.minimumDays",
-                                IntegerArgumentType.getInteger(context, "value"),
-                                "patrol.minimumDays")));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> configPatrolSpawnChanceCommand() {
-        return Commands.literal("spawnChance")
-                .executes(context -> executeGetDoubleConfig(context.getSource(), "patrol.spawnChance", "patrol.spawnChance"))
-                .then(Commands.argument("value", DoubleArgumentType.doubleArg(0.0D, 1.0D))
-                        .executes(context -> executeSetDoubleConfig(
-                                context.getSource(),
-                                "patrol.spawnChance",
-                                DoubleArgumentType.getDouble(context, "value"),
-                                "patrol.spawnChance")));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> configBulletBlockDestructionCommand() {
-        return Commands.literal("blockDamage")
-                .executes(context -> executeGetBooleanConfig(context.getSource(), "combat.bulletBlockDestruction", "combat.bulletBlockDestruction"))
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .executes(context -> executeSetBooleanConfig(
-                                context.getSource(),
-                                "combat.bulletBlockDestruction",
-                                BoolArgumentType.getBool(context, "value"),
-                                "combat.bulletBlockDestruction")));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> configMagazineFeedCommand() {
-        return Commands.literal("magazineFeed")
-                .executes(context -> executeGetBooleanConfig(context.getSource(), "combat.magazineFeed", "combat.magazineFeed"))
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .executes(context -> executeSetBooleanConfig(
-                                context.getSource(),
-                                "combat.magazineFeed",
-                                BoolArgumentType.getBool(context, "value"),
-                                "combat.magazineFeed")));
+                        .executes(context -> executeSetBlockIdConfig(context.getSource(), key, StringArgumentType.getString(context, "value"))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> configGunnerTerrainPlacementCommand() {
@@ -384,27 +300,9 @@ public final class ModCommands {
         return 1;
     }
 
-    private static int executeGetBooleanConfig(CommandSourceStack source, String key, String displayName) {
-        boolean enabled = (Boolean) Config.getConfigValue(key);
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_value", displayName, enabled), false);
-        return 1;
-    }
-
-    private static int executeGetIntConfig(CommandSourceStack source, String key, String displayName) {
-        int value = (Integer) Config.getConfigValue(key);
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_value", displayName, value), false);
-        return 1;
-    }
-
-    private static int executeGetDoubleConfig(CommandSourceStack source, String key, String displayName) {
-        double value = (Double) Config.getConfigValue(key);
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_value", displayName, value), false);
-        return 1;
-    }
-
-    private static int executeGetStringConfig(CommandSourceStack source, String key, String displayName) {
-        String value = (String) Config.getConfigValue(key);
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_value", displayName, value), false);
+    private static int executeGetConfig(CommandSourceStack source, String key) {
+        Object value = Config.getConfigValue(key);
+        source.sendSuccess(() -> Component.translatable("commands.jeg.config_value", key, value), false);
         return 1;
     }
 
@@ -420,52 +318,24 @@ public final class ModCommands {
         }
     }
 
-    private static int executeSetBooleanConfig(CommandSourceStack source, String key, boolean value, String displayName) {
+    private static int executeSetConfig(CommandSourceStack source, String key, Object value) {
         if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             source.sendFailure(Component.translatable("commands.jeg.no_permission"));
             return 0;
         }
-        boolean oldValue = (Boolean) Config.getConfigValue(key);
+        Object oldValue = Config.getConfigValue(key);
         Config.setConfigValue(key, value);
         Config.saveServerConfig();
         if (key.startsWith("ui.") || key.equals("combat.magazineFeed") || key.startsWith("vehicle.helicopter.")) {
             NetworkHandler.broadcastUiConfig(source.getServer());
-        }
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_set", displayName, oldValue, value), true);
-        return 1;
-    }
-
-    private static int executeSetIntConfig(CommandSourceStack source, String key, int value, String displayName) {
-        if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            source.sendFailure(Component.translatable("commands.jeg.no_permission"));
-            return 0;
-        }
-        int oldValue = (Integer) Config.getConfigValue(key);
-        Config.setConfigValue(key, value);
-        Config.saveServerConfig();
-        if ("patrol.intervalDays".equals(key)) {
+        } else if (key.equals("patrol.intervalDays")) {
             FactionEventTicker.reschedulePatrolSpawner();
         }
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_set", displayName, oldValue, value), true);
+        source.sendSuccess(() -> Component.translatable("commands.jeg.config_set", key, oldValue, value), true);
         return 1;
     }
 
-    private static int executeSetDoubleConfig(CommandSourceStack source, String key, double value, String displayName) {
-        if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            source.sendFailure(Component.translatable("commands.jeg.no_permission"));
-            return 0;
-        }
-        double oldValue = (Double) Config.getConfigValue(key);
-        Config.setConfigValue(key, value);
-        Config.saveServerConfig();
-        if (key.startsWith("vehicle.helicopter.")) {
-            NetworkHandler.broadcastUiConfig(source.getServer());
-        }
-        source.sendSuccess(() -> Component.translatable("commands.jeg.config_set", displayName, oldValue, value), true);
-        return 1;
-    }
-
-    private static int executeSetBlockIdConfig(CommandSourceStack source, String key, String value, String displayName) {
+    private static int executeSetBlockIdConfig(CommandSourceStack source, String key, String value) {
         if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             source.sendFailure(Component.translatable("commands.jeg.no_permission"));
             return 0;
@@ -475,7 +345,7 @@ public final class ModCommands {
             String oldValue = (String) Config.getConfigValue(key);
             Config.setConfigValue(key, normalizedValue);
             Config.saveServerConfig();
-            source.sendSuccess(() -> Component.translatable("commands.jeg.config_set", displayName, oldValue, normalizedValue), true);
+            source.sendSuccess(() -> Component.translatable("commands.jeg.config_set", key, oldValue, normalizedValue), true);
             return 1;
         } catch (IllegalArgumentException ex) {
             source.sendFailure(Component.literal(ex.getMessage()));

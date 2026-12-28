@@ -69,16 +69,9 @@ public final class GunAttachments {
     public static Optional<Identifier> id(ItemStack gunStack, AttachmentType type) {
         ItemStack stored = stackFromComponent(gunStack, type);
         if (!stored.isEmpty()) {
-            Identifier id = BuiltInRegistries.ITEM.getKey(stored.getItem());
-            if (id != null) {
-                return Optional.of(id);
-            }
+            return Optional.of(BuiltInRegistries.ITEM.getKey(stored.getItem()));
         }
-        String raw = gunStack.get(component(type));
-        if (raw == null || raw.isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(Identifier.tryParse(raw));
+        return idFromComponent(gunStack, type);
     }
 
     public static Optional<ItemStack> stack(ItemStack gunStack, AttachmentType type) {
@@ -97,10 +90,8 @@ public final class GunAttachments {
             return;
         }
         Identifier id = BuiltInRegistries.ITEM.getKey(attachmentStack.getItem());
-        if (id != null) {
-            gunStack.set(component(type), id.toString());
-            gunStack.set(stackComponent(type), new StoredAttachmentStack(attachmentStack));
-        }
+        gunStack.set(component(type), id.toString());
+        gunStack.set(stackComponent(type), new StoredAttachmentStack(attachmentStack));
     }
 
     public static Optional<AttachmentItem> item(ItemStack gunStack, AttachmentType type) {
@@ -204,9 +195,6 @@ public final class GunAttachments {
             return false;
         }
         Identifier id = BuiltInRegistries.ITEM.getKey(item);
-        if (id == null) {
-            return false;
-        }
         gunStack.set(component(type), id.toString());
         gunStack.set(stackComponent(type), new StoredAttachmentStack(attachmentStack));
         removeDamage(gunStack, type);
@@ -235,9 +223,6 @@ public final class GunAttachments {
             return false;
         }
         Identifier id = BuiltInRegistries.ITEM.getKey(attachmentStack.getItem());
-        if (id == null) {
-            return false;
-        }
         gunStack.set(component(type), id.toString());
         gunStack.set(stackComponent(type), new StoredAttachmentStack(attachmentStack));
         return true;
@@ -270,8 +255,7 @@ public final class GunAttachments {
     }
 
     private static boolean isMagazineCapacityAttachment(Item item) {
-        Identifier id = BuiltInRegistries.ITEM.getKey(item);
-        return id != null && MAGAZINE_CAPACITY_ATTACHMENTS.contains(id);
+        return MAGAZINE_CAPACITY_ATTACHMENTS.contains(BuiltInRegistries.ITEM.getKey(item));
     }
 
     public static boolean canUseAttachmentSlot(ItemStack gunStack, AttachmentType type) {
@@ -306,6 +290,14 @@ public final class GunAttachments {
             case BARREL -> stack.is(ItemTags.SWORDS);
             default -> false;
         };
+    }
+
+    /** Any sword, also a modded one that is missing from the swords tag. */
+    public static boolean isBayonet(ItemStack stack) {
+        if (stack.is(ItemTags.SWORDS)) {
+            return true;
+        }
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_sword");
     }
 
     private static boolean isMakeshiftStock(Item item) {

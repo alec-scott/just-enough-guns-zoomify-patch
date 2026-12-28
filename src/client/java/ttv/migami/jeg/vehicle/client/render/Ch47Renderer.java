@@ -67,7 +67,7 @@ public final class Ch47Renderer extends AbstractVehicleGeoRenderer<ChinookEntity
     private final BlockModelResolver blockModels;
 
     public Ch47Renderer(EntityRendererProvider.Context context) {
-        super(context, new Ch47GeoModel());
+        super(context, new VehicleGeoModel());
         this.blockModels = context.getBlockModelResolver();
         this.withRenderLayer(new Ch47SlingLayer(this));
         this.withRenderLayer(new Ch47CockpitLayer<>(this));
@@ -158,7 +158,7 @@ public final class Ch47Renderer extends AbstractVehicleGeoRenderer<ChinookEntity
         if (renderer == null) {
             return false;
         }
-        var render = (net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState) renderer.createRenderState();
+        var render = renderer.createRenderState();
         renderer.extractRenderState(lid, render, partialTick, camera.pos, null);
         if (render instanceof net.minecraft.client.renderer.blockentity.state.ChestRenderState chest) {
             // Without a level the renderer takes a plain chest facing south: this one faces as placed, single.

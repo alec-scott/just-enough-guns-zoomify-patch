@@ -3,7 +3,6 @@ package ttv.migami.jeg.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
@@ -55,7 +54,7 @@ public final class MolotovCocktailEntity extends TimedThrowableItemProjectile {
     protected void explode() {
         ServerLevel serverLevel = (ServerLevel) this.level();
         serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 1.3F, 1.0F);
-        serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(), resolveSound("entity.molotov.explosion", SoundEvents.FIRECHARGE_USE), SoundSource.BLOCKS, 2.0F, 1.0F);
+        serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(), ModSounds.orDefault("entity.molotov.explosion", SoundEvents.FIRECHARGE_USE), SoundSource.BLOCKS, 2.0F, 1.0F);
         serverLevel.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 40, 1.4D, 0.4D, 1.4D, 0.02D);
         serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY(), this.getZ(), 18, 0.7D, 0.3D, 0.7D, 0.01D);
 
@@ -80,10 +79,5 @@ public final class MolotovCocktailEntity extends TimedThrowableItemProjectile {
                 level.setBlockAndUpdate(pos, Blocks.FIRE.defaultBlockState());
             }
         }
-    }
-
-    private static SoundEvent resolveSound(String path, SoundEvent fallback) {
-        var holder = ModSounds.ALL.get(Reference.id(path));
-        return holder != null ? holder.get() : fallback;
     }
 }

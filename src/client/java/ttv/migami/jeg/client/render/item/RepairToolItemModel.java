@@ -9,7 +9,7 @@ import ttv.migami.jeg.item.RepairToolItem;
 public final class RepairToolItemModel extends GeoModel<RepairToolItem> {
     @Override
     public Identifier getAnimationResource(RepairToolItem animatable) {
-        return Reference.id("animations/repair_tool.animation.json");
+        return Reference.id("item/repair_tool");
     }
 
     @Override

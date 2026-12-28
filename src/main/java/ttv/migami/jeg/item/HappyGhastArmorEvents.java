@@ -1,74 +1,42 @@
 package ttv.migami.jeg.item;
 
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import ttv.migami.jeg.JustEnoughGuns;
-import ttv.migami.jeg.Reference;
 
-@EventBusSubscriber(modid = Reference.MOD_ID)
 public final class HappyGhastArmorEvents {
+    private record Status(int plating, int max, long tick) {}
+
+    private static final Map<HappyGhast, Status> LAST_STATUS = new WeakHashMap<>();
+
     private HappyGhastArmorEvents() {}
 
-    @SubscribeEvent
-    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof HappyGhast ghast) || ghast.level().isClientSide()) {
-            return;
-        }
-
-        var harness = ghast.getItemBySlot(EquipmentSlot.BODY);
-        if (!HappyGhastArmorHelper.isArmoredHarness(harness)) {
-            return;
-        }
-
-        float damage = event.getAmount();
-        if (damage <= 0.0F) {
-            return;
-        }
-
-        float plating = HappyGhastArmorHelper.getPlating(harness);
-        JustEnoughGuns.LOGGER.debug("[HappyGhast-1.21.9] Incoming damage={} platingBefore={} ghast={}", damage, plating, ghast.getUUID());
-        HappyGhastArmorHelper.ArmorDamageResult result = HappyGhastArmorHelper.applyIncomingDamage(ghast, event.getSource(), damage);
-        notifyPassengers(ghast);
-
-        if (result.finalDamage() <= 0.0F) {
-            JustEnoughGuns.LOGGER.debug("[HappyGhast-1.21.9] Damage fully absorbed. Cancelling hit on {}", ghast.getUUID());
-            event.setCanceled(true);
-        } else {
-            JustEnoughGuns.LOGGER.debug("[HappyGhast-1.21.9] Damage partially absorbed. Remaining={} on {}", result.finalDamage(), ghast.getUUID());
-            event.setAmount(result.finalDamage());
-        }
-    }
-
-    @SubscribeEvent
     public static void onEquipmentChanged(LivingEquipmentChangeEvent event) {
-        if (!(event.getEntity() instanceof HappyGhast ghast)) {
+        if (!(event.getEntity() instanceof HappyGhast ghast) || ghast.level().isClientSide()
+                || event.getSlot() != EquipmentSlot.BODY) {
             return;
         }
-
-        if (event.getSlot() == EquipmentSlot.BODY) {
-            if (HappyGhastArmorHelper.isArmoredHarness(event.getTo())) {
-                HappyGhastArmorHelper.syncAbsorption(ghast);
-                JustEnoughGuns.LOGGER.debug("[HappyGhast-1.21.9] Harness equipped. Plating={} ghast={}", HappyGhastArmorHelper.getPlating(event.getTo()), ghast.getUUID());
-                notifyPassengers(ghast);
-            } else if (!ghast.level().isClientSide()) {
-                ghast.setAbsorptionAmount(0.0F);
-                JustEnoughGuns.LOGGER.debug("[HappyGhast-1.21.9] Harness removed. Clearing absorption for {}", ghast.getUUID());
-                notifyPassengers(ghast);
-            }
+        ItemStack from = event.getFrom();
+        ItemStack to = event.getTo();
+        if (!HappyGhastArmorHelper.isArmoredHarness(from) && !HappyGhastArmorHelper.isArmoredHarness(to)) {
+            return;
+        }
+        HappyGhastArmorHelper.syncAbsorption(ghast);
+        if (Math.round(HappyGhastArmorHelper.getPlating(from)) != Math.round(HappyGhastArmorHelper.getPlating(to))
+                || HappyGhastArmorHelper.getMaxPlating(from) != HappyGhastArmorHelper.getMaxPlating(to)) {
+            notifyPassengers(ghast);
         }
     }
 
-    @SubscribeEvent
-    public static void onEntityTick(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof HappyGhast ghast) || ghast.level().isClientSide()) {
+    public static void onEntityTick(Entity entity) {
+        if (!(entity instanceof HappyGhast ghast) || ghast.level().isClientSide()) {
             return;
         }
 
@@ -77,31 +45,37 @@ public final class HappyGhastArmorEvents {
             if (!repaired) {
                 HappyGhastArmorHelper.syncAbsorption(ghast);
             }
-            if (ghast.tickCount % 40 == 0) {
-                notifyPassengers(ghast);
+            if (ghast.isVehicle()) {
+                Status last = LAST_STATUS.get(ghast);
+                if (last == null || ghast.level().getGameTime() - last.tick >= 40) {
+                    notifyPassengers(ghast);
+                }
+            } else {
+                LAST_STATUS.remove(ghast);
             }
         } else if (ghast.getAbsorptionAmount() > 0.0F) {
             ghast.setAbsorptionAmount(0.0F);
         }
     }
 
-    static void notifyPassengers(HappyGhast ghast) {
-        if (ghast.level().isClientSide()) {
+    private static void notifyPassengers(HappyGhast ghast) {
+        if (ghast.getPassengers().isEmpty()) {
+            LAST_STATUS.remove(ghast);
             return;
         }
-        var harness = ghast.getItemBySlot(EquipmentSlot.BODY);
-        float plating = HappyGhastArmorHelper.isArmoredHarness(harness)
-                ? HappyGhastArmorHelper.getPlating(harness)
-                : 0.0F;
-        float max = HappyGhastArmorHelper.getMaxPlating(harness);
+        ItemStack harness = ghast.getItemBySlot(EquipmentSlot.BODY);
+        int plating = Math.round(HappyGhastArmorHelper.getPlating(harness));
+        int max = Math.round(HappyGhastArmorHelper.getMaxPlating(harness));
+        long tick = ghast.level().getGameTime();
+        Status last = LAST_STATUS.get(ghast);
+        if (last != null && last.plating == plating && last.max == max && tick - last.tick < 40) {
+            return;
+        }
+        Component status = Component.translatable("tooltip.jeg.harness_status", plating, max).withStyle(ChatFormatting.AQUA);
         for (var passenger : ghast.getPassengers()) {
             if (passenger instanceof ServerPlayer player) {
-                JustEnoughGuns.LOGGER.debug("[HappyGhast-1.21.9] Notifying passenger {} plating={}", player.getUUID(), plating);
-                player.sendSystemMessage(Component.translatable(
-                        "tooltip.jeg.harness_status",
-                        Math.round(plating),
-                        Math.round(max)
-                ).withStyle(ChatFormatting.AQUA), true);
+                player.sendSystemMessage(status, true);
+                LAST_STATUS.put(ghast, new Status(plating, max, tick));
             }
         }
     }

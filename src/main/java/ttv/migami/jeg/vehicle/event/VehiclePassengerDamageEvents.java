@@ -4,19 +4,14 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
-@EventBusSubscriber(modid = Reference.MOD_ID)
 public final class VehiclePassengerDamageEvents {
     private static final ThreadLocal<Boolean> REDIRECTING_TO_VEHICLE = ThreadLocal.withInitial(() -> false);
 
     private VehiclePassengerDamageEvents() {}
 
-    @SubscribeEvent
     public static void onPassengerDamage(LivingIncomingDamageEvent event) {
         LivingEntity passenger = event.getEntity();
         if (!(passenger.getVehicle() instanceof VehicleEntity vehicle)) {

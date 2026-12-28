@@ -227,10 +227,6 @@ public final class OutpostFieldPursuitClientGameTest implements FabricClientGame
         return false;
     }
 
-    private static double playerX(ServerLevel level) {
-        return level.players().getFirst().getX();
-    }
-
     private static Site site(ServerLevel level) {
         Site site = OutpostSites.get(level).all.get(new BlockPos(-24, -61, -64));
         if (site == null || !site.staffed) throw new AssertionError("demo missing");

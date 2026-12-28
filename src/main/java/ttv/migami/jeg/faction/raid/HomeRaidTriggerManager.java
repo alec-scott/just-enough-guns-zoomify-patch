@@ -39,7 +39,8 @@ public final class HomeRaidTriggerManager {
                 continue;
             }
 
-            if (!(player.level() instanceof ServerLevel currentLevel) || currentLevel.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) {
+            ServerLevel currentLevel = player.level();
+            if (currentLevel.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) {
                 continue;
             }
 
@@ -50,11 +51,7 @@ public final class HomeRaidTriggerManager {
                     : Level.OVERWORLD;
 
             if (respawnPos == null) {
-                ServerLevel overworld = server.overworld();
-                if (overworld == null) {
-                    continue;
-                }
-                LevelData.RespawnData sharedRespawn = overworld.getRespawnData();
+                LevelData.RespawnData sharedRespawn = server.overworld().getRespawnData();
                 respawnPos = sharedRespawn.pos();
                 respawnDimension = sharedRespawn.dimension();
             }

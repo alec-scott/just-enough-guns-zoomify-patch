@@ -6,8 +6,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
@@ -16,13 +14,16 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
@@ -33,13 +34,13 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.entity.GrenadeEntity;
-import ttv.migami.jeg.faction.FactionSpawnHelper;
 import ttv.migami.jeg.faction.raid.FactionRaidManager;
 import ttv.migami.jeg.gun.BulletPenetrationHelper;
 import ttv.migami.jeg.gun.GunStats;
@@ -47,9 +48,7 @@ import ttv.migami.jeg.init.ModDataComponents;
 import ttv.migami.jeg.item.GunItem;
 import ttv.migami.jeg.network.NetworkHandler;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -59,37 +58,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     private static final float GUNNER_BREAK_REACH = 3.25F;
-    private static final int TERRAIN_PATH_RECHECK_TICKS = 6;
-    private static final int TERRAIN_ROUTE_COMMIT_TICKS = 10;
-    private static final int TERRAIN_ROUTE_COMMIT_STEPS = 2;
     private static final int TERRAIN_PLACE_COOLDOWN_TICKS = 4;
     private static final int PROACTIVE_TERRAIN_PLACE_COOLDOWN_TICKS = 8;
-    private static final int TERRAIN_BREAKOUT_PLACE_COOLDOWN_TICKS = 6;
-    private static final int TERRAIN_BREAKOUT_ACTION_COOLDOWN_TICKS = 8;
-    private static final int TERRAIN_PROGRESS_SAMPLE_TICKS = 4;
-    private static final int TERRAIN_NO_PROGRESS_THRESHOLD_TICKS = 12;
-    private static final int TERRAIN_BREAKOUT_THRESHOLD_TICKS = 28;
     private static final int TERRAIN_EDIT_WINDOW_TICKS = 120;
     private static final int TERRAIN_MAX_EDITS_PER_WINDOW = 4;
     private static final int TERRAIN_MAX_CONSECUTIVE_ACTIONS_WITHOUT_PROGRESS = 3;
-    private static final int TERRAIN_MAX_ROUTE_ACTIONS = 4;
-    private static final int TERRAIN_MAX_ROUTE_ASCENT_STEPS = 2;
-    private static final int TERRAIN_MAX_ROUTE_BRIDGE_SPAN = 3;
     private static final int LOCAL_ROUTE_MAX_DEPTH = 6;
     private static final int LOCAL_ROUTE_MAX_PLACED_BLOCKS = 3;
     private static final int LOCAL_ROUTE_MAX_BROKEN_BLOCKS = 2;
     private static final int LOCAL_ROUTE_MAX_HORIZONTAL_RADIUS = 4;
     private static final int LOCAL_ROUTE_MAX_VERTICAL_DEVIATION = 2;
     private static final double TERRAIN_MIN_DISTANCE_SQR = 4.0D;
-    private static final double PROACTIVE_TERRAIN_MIN_DISTANCE_SQR = 64.0D;
     private static final double PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE = 0.75D;
     private static final double DIRECT_PATH_REACH_MARGIN = 2.0D;
-    private static final double TERRAIN_PROGRESS_MOVEMENT_THRESHOLD_SQR = 0.0625D;
     private static final double TERRAIN_PROGRESS_DISTANCE_DELTA = 0.75D;
-    private static final int PROACTIVE_BRIDGE_MAX_GAP = 1;
     private static final int ZBB_PATH_END_BREAK_BUILD_DISTANCE = 6;
     private static final int ZBB_CUSTOM_STUCK_TICKS_TO_BREAK_BUILD = 40;
-    private static final int GROUP_SHARED_ROUTE_SEARCH_RADIUS = 1;
     private static final int SPIN_STUCK_THRESHOLD_TICKS = 8;
     private static final float SPIN_STUCK_YAW_DELTA_DEGREES = 35.0F;
     private static final int ZBB_DANGEROUS_BLOCKS_SEARCH_RADIUS = 1;
@@ -97,7 +81,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     private static final long ZBB_BUILD_COOLDOWN_TICKS = 20L;
     private static final long ZBB_DANGEROUS_SCAN_COOLDOWN_TICKS = 20L;
     private static final long ZBB_BUILD_PROTECTION_TICKS = 15L;
-    private static final long ZBB_DAMAGE_STORE_TICKS = 1200L;
     private static final Set<Block> ZBB_DANGEROUS_BLOCKS = Set.of(
         Blocks.FIRE,
         Blocks.SOUL_FIRE,
@@ -111,7 +94,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         Blocks.LAVA,
         Blocks.COBWEB
     );
-    private static final Map<ServerLevel, Map<String, SharedRouteCacheEntry>> SHARED_ROUTE_CACHE = new HashMap<>();
 
     protected final T shooter;
     protected final double speedModifier;
@@ -132,48 +114,23 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
 
     protected Vec3 lastKnownPosition;
 
-    protected float spreadModifier = 10;
-    protected int burstAmount = 3;
-    protected int burstTimer = 20;
+    private final float spreadModifier;
+    private static final int TERRAIN_PATH_RECHECK_TICKS = 6;
+    private FailedPursuit failedPursuit;
+    private BlockPos lastTerrainEditOrigin;
 
     protected BlockPos terrainBreakTarget;
     protected float terrainBreakProgress;
     protected int terrainBreakTicks;
     protected int terrainLastBreakStage = -1;
-    protected int terrainPathRecheckCooldown = 0;
-    protected boolean terrainPathAvailable = true;
     protected int terrainPlaceCooldown = 0;
-    protected int terrainBreakoutCooldown = 0;
-    protected TerrainPathState terrainPathState = TerrainPathState.PATHABLE;
-    protected StuckReason terrainStuckReason = StuckReason.NONE;
-    protected TerrainAction terrainLastAction = TerrainAction.NONE;
-    protected Vec3 terrainLastSamplePos;
-    protected double terrainLastSampleDistanceToTarget = Double.MAX_VALUE;
-    protected int terrainSampleCooldown = 0;
-    protected int terrainNoProgressTicks = 0;
     protected int terrainEditWindowTicks = 0;
     protected int terrainEditsInWindow = 0;
     protected int terrainConsecutiveActionsWithoutProgress = 0;
-    protected TerrainRoutePhase terrainRoutePhase = TerrainRoutePhase.NONE;
-    protected final Deque<TerrainPlan> terrainPlannedActions = new ArrayDeque<>();
-    protected int terrainRouteCommitTicks = 0;
-    protected int terrainCommittedStepsRemaining = 0;
-    protected int terrainRouteStallTicks = 0;
-    protected String lastFailedRouteSignature;
-    protected int failedRouteRetryCooldown = 0;
-    protected AttackMode attackMode = AttackMode.NORMAL;
     protected BlockPos lastPlacedSupportPos;
     protected long lastPlacedSupportGameTime = Long.MIN_VALUE;
     protected static final int SUPPORT_BREAK_PROTECTION_TICKS = 80;
     protected static final int TERRAIN_STANCE_HEADROOM_REQUIRED = 2;
-    protected static final int MIN_TUNNEL_HEADROOM_ABOVE_WALL = 2;
-    protected static final int MAX_TUNNEL_DESCENT = 1;
-    protected static final int MAX_TUNNEL_ASCENT = 1;
-    protected int breakBuildLockTicks = 0;
-    protected int stableNormalPathTicks = 0;
-    protected int supportFreezeTicks = 0;
-    protected int terrainReplanCooldown = 0;
-    protected int targetPersistenceTicks = 0;
     private long zbbBreakCooldownUntil = Long.MIN_VALUE;
     private long zbbBuildCooldownUntil = Long.MIN_VALUE;
     private long zbbDangerousCooldownUntil = Long.MIN_VALUE;
@@ -208,9 +165,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             this.lastKnownPosition = this.shooter.getTarget().position();
         }
 
-        this.spreadModifier /= difficulty;
-        this.burstAmount *= difficulty;
-        this.burstTimer /= difficulty;
+        this.spreadModifier = 1.0F / Math.max(1, difficulty);
     }
 
     @Override
@@ -253,36 +208,18 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     @Override
     public void stop() {
         super.stop();
+        this.failedPursuit = null;
+        this.lastTerrainEditOrigin = null;
         this.shooter.setAggressive(false);
         this.seeTime = 0;
         this.attackTime = -1;
         this.shooter.stopUsingItem();
         this.reloadTick = 0;
         this.isReloading = false;
-        this.terrainPathRecheckCooldown = 0;
-        this.terrainPathAvailable = true;
-        this.terrainPathState = TerrainPathState.PATHABLE;
         this.terrainPlaceCooldown = 0;
-        this.terrainBreakoutCooldown = 0;
-        this.terrainStuckReason = StuckReason.NONE;
-        this.terrainLastAction = TerrainAction.NONE;
-        this.terrainLastSamplePos = null;
-        this.terrainLastSampleDistanceToTarget = Double.MAX_VALUE;
-        this.terrainSampleCooldown = 0;
-        this.terrainNoProgressTicks = 0;
         this.terrainEditWindowTicks = 0;
         this.terrainEditsInWindow = 0;
         this.terrainConsecutiveActionsWithoutProgress = 0;
-        this.terrainRoutePhase = TerrainRoutePhase.NONE;
-        this.terrainPlannedActions.clear();
-        this.terrainRouteCommitTicks = 0;
-        this.terrainCommittedStepsRemaining = 0;
-        this.attackMode = AttackMode.NORMAL;
-        this.breakBuildLockTicks = 0;
-        this.stableNormalPathTicks = 0;
-        this.supportFreezeTicks = 0;
-        this.terrainReplanCooldown = 0;
-        this.targetPersistenceTicks = 0;
         this.liftExecutionState = LiftExecutionState.IDLE;
         this.liftAnchorPos = null;
         this.liftExecutionTicks = 0;
@@ -311,6 +248,14 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
 
         if (target != null && heldItem.getItem() instanceof GunItem gunItem) {
             GunStats stats = gunItem.getStats();
+            if (this.terrainPlaceCooldown > 0) --this.terrainPlaceCooldown;
+            if (this.terrainEditWindowTicks > 0 && --this.terrainEditWindowTicks == 0) {
+                this.terrainEditsInWindow = 0;
+            }
+            if (this.lastTerrainEditOrigin != null && !this.lastTerrainEditOrigin.equals(this.shooter.blockPosition())) {
+                this.terrainConsecutiveActionsWithoutProgress = 0;
+                this.lastTerrainEditOrigin = null;
+            }
 
             double distanceToTarget = this.shooter.distanceToSqr(target.getX(), target.getY(), target.getZ());
             boolean defendingPost = false;
@@ -382,7 +327,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
                 if (!shouldUseBuildPursuit) {
                     this.resetTerrainStateForVisibleTarget();
                 } else {
-                    this.shooter.getNavigation().moveTo(target, this.speedModifier);
+                    this.pursue(target, this.speedModifier);
                     this.tickZbbUnseenRuntime(target);
                     double targetEyeY = target.getEyeY();
                     this.shooter.getLookControl().setLookAt(target.getX(), targetEyeY, target.getZ());
@@ -403,10 +348,10 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
                     this.shooter.getNavigation().stop();
                     ++this.strafingTime;
                 } else if (this.aiType == AIType.RECKLESS) {
-                    this.shooter.getNavigation().moveTo(target, this.speedModifier);
+                    this.pursue(target, this.speedModifier);
                     this.strafingTime = -1;
                 } else {
-                    this.shooter.getNavigation().moveTo(target, 1.0F);
+                    this.pursue(target, 1.0F);
                     this.strafingTime = -1;
                 }
 
@@ -445,12 +390,72 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     }
 
 
+    private static boolean groundNavigationBlocked(Mob mob) {
+        // Mob.getNavigation delegates to a controlled mount. Mirror GroundPathNavigation.canUpdatePath on its owner.
+        while (mob.getControlledVehicle() instanceof Mob mount) {
+            mob = mount;
+        }
+        return !mob.onGround() && !mob.isInLiquid() && !mob.isPassenger();
+    }
+
+    private record FailedPursuit(LivingEntity target, BlockPos origin, BlockPos destination, Path path, boolean endsHere,
+                                 boolean groundRefusal, Direction direction, BlockPos front, BlockState floor,
+                                 BlockState feet, BlockState head, long retryAt) {
+        boolean unchanged(PathfinderMob mob, LivingEntity current) {
+            Level level = mob.level();
+            return current == target && level.getGameTime() < retryAt
+                && origin.equals(mob.blockPosition()) && destination.equals(current.blockPosition())
+                && (!groundRefusal || (mob.getNavigation() instanceof GroundPathNavigation && groundNavigationBlocked(mob)))
+                && direction == pursuitDirection(mob, current)
+                && level.getBlockState(front.below()) == floor && level.getBlockState(front) == feet
+                && level.getBlockState(front.above()) == head;
+        }
+    }
+
+    private void pursue(LivingEntity target, double speed) {
+        var navigation = this.shooter.getNavigation();
+        Path before = navigation.getPath();
+        FailedPursuit last = this.failedPursuit;
+        boolean unchanged = last != null && last.unchanged(this.shooter, target);
+        if (unchanged && navigation.isDone()) {
+            // The piglin brain can clear a finished one-node path before the next goal tick.
+            if (before == last.path || (before == null && last.endsHere && last.path.isDone())) {
+                return;
+            }
+        }
+
+        boolean moving = navigation.moveTo(target, speed);
+        Path path = navigation.getPath();
+        if (moving && path == before) {
+            this.failedPursuit = unchanged && path == last.path ? last : null;
+            return;
+        }
+        this.failedPursuit = null;
+        BlockPos origin = this.shooter.blockPosition();
+        boolean endsHere = path != null && !path.canReach() && path.getNodeCount() == 1
+            && origin.equals(path.getNodePos(0));
+        if (moving && !endsHere) {
+            return;
+        }
+        Level level = this.shooter.level();
+        Direction direction = pursuitDirection(this.shooter, target);
+        BlockPos front = direction == null ? origin : origin.relative(direction);
+        boolean groundRefusal = !moving && navigation instanceof GroundPathNavigation && groundNavigationBlocked(this.shooter);
+        this.failedPursuit = new FailedPursuit(target, origin, target.blockPosition(), path, endsHere, groundRefusal,
+            direction, front, level.getBlockState(front.below()),
+            level.getBlockState(front), level.getBlockState(front.above()),
+            level.getGameTime() + TERRAIN_PATH_RECHECK_TICKS);
+    }
+
     private boolean tickZbbUnseenRuntime(LivingEntity target) {
         if (!(this.shooter.level() instanceof ServerLevel level) || target == null) {
             return false;
         }
 
         this.cleanupZbbStorages(level);
+        if (!level.getGameRules().get(GameRules.MOB_GRIEFING)) {
+            return false;
+        }
 
         if (this.shouldForceWallLift(level, target)) {
             Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
@@ -673,8 +678,8 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         }
 
         TerrainPlan stepPlan = this.tryPlanForwardStep(level, target);
-        if (stepPlan != null) {
-            return this.executeTerrainPlan(level, target, false, this.shooter.distanceToSqr(target), stepPlan);
+        if (stepPlan != null && this.executeTerrainPlan(level, target, false, this.shooter.distanceToSqr(target), stepPlan)) {
+            return true;
         }
 
         if (this.zbbCanBuildBypassAt(level, frontPos.below(), TerrainAction.PLACE_BRIDGE, target)
@@ -721,13 +726,15 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         }
         BlockPos selfLiftPos = this.shooter.blockPosition();
         BlockPos frontPos = selfLiftPos.relative(direction);
-        return this.isBreakBuildPathFailure(level, target, this.shooter.distanceToSqr(target))
-            && (this.isUnbreakableObstacle(level, frontPos, Config.gunnerTerrainBreakMaxTier())
+        return (this.isUnbreakableObstacle(level, frontPos, Config.gunnerTerrainBreakMaxTier())
                 || this.isUnbreakableObstacle(level, frontPos.above(), Config.gunnerTerrainBreakMaxTier()))
-            && this.canForceWallSelfLift(level, selfLiftPos);
+            && this.canForceWallSelfLift(level, selfLiftPos)
+            && this.isBreakBuildPathFailure(level, target, this.shooter.distanceToSqr(target));
     }
 
     private boolean tickZbbDetourAroundUnbreakable(ServerLevel level, LivingEntity target) {
+        Path path = this.shooter.getNavigation().getPath();
+        if (path == null || path.isDone()) return false;
         LocalRouteResult route = this.searchLocalRoute(level, target, false);
         if (route == null || route.plans().isEmpty()) {
             return false;
@@ -739,10 +746,10 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         }
 
         for (TerrainPlan plan : route.plans()) {
-            if (plan.action() == TerrainAction.BREAK_OBSTACLE || plan.action() == TerrainAction.BREAKOUT_BREAK) {
+            if (plan.action() == TerrainAction.BREAK_OBSTACLE) {
                 return false;
             }
-            if (plan.action() == TerrainAction.PLACE_BRIDGE || plan.action() == TerrainAction.BREAKOUT_PLACE || plan.action() == TerrainAction.PLACE_SELF_LIFT) {
+            if (plan.action() == TerrainAction.PLACE_BRIDGE || plan.action() == TerrainAction.PLACE_SELF_LIFT) {
                 return false;
             }
         }
@@ -830,7 +837,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
 
         if (totalDamage >= blockHealth) {
             level.destroyBlockProgress(progressId, pos, -1);
-            level.destroyBlock(pos, false);
+            if (level.destroyBlock(pos, false)) this.failedPursuit = null;
             this.zbbBlockDamage.remove(pos);
             this.zbbBlockProgressIds.remove(pos);
         } else {
@@ -1027,93 +1034,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return nearest;
     }
 
-    private void updateAttackMode(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.breakBuildLockTicks > 0) {
-            --this.breakBuildLockTicks;
-        }
-        if (this.supportFreezeTicks > 0) {
-            --this.supportFreezeTicks;
-        }
-        if (this.terrainReplanCooldown > 0) {
-            --this.terrainReplanCooldown;
-        }
-
-        boolean shouldBreakBuild = this.shouldEnterBreakBuildMode(level, target, canSeeTarget, distanceToTarget)
-            || this.shouldStayInBreakBuildMode(level, target, canSeeTarget, distanceToTarget);
-
-        if (shouldBreakBuild) {
-            if (this.attackMode != AttackMode.BREAK_BUILD) {
-                this.breakBuildLockTicks = TERRAIN_ROUTE_COMMIT_TICKS;
-            }
-            this.attackMode = AttackMode.BREAK_BUILD;
-            this.stableNormalPathTicks = 0;
-            return;
-        }
-
-        if (this.hasWalkablePathToTarget(target, distanceToTarget)) {
-            this.stableNormalPathTicks++;
-        } else {
-            this.stableNormalPathTicks = 0;
-        }
-
-        if (this.stableNormalPathTicks >= TERRAIN_PROGRESS_SAMPLE_TICKS * 2 || distanceToTarget <= this.attackRadiusSqr) {
-            this.attackMode = AttackMode.NORMAL;
-        }
-    }
-
-    private boolean shouldEnterBreakBuildMode(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        Path path = this.shooter.getNavigation().createPath(target, 0);
-        return this.terrainBreakTarget != null
-            || !this.terrainPlannedActions.isEmpty()
-            || this.liftExecutionState != LiftExecutionState.IDLE
-            || this.terrainStuckReason != StuckReason.NONE
-            || path == null
-            || this.isPartialPathExhausted(level, path, target, distanceToTarget)
-            || this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS;
-    }
-
-    private boolean shouldStayInBreakBuildMode(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.attackMode != AttackMode.BREAK_BUILD) {
-            return false;
-        }
-        if (this.breakBuildLockTicks > 0 || this.supportFreezeTicks > 0) {
-            return true;
-        }
-        if (this.terrainBreakTarget != null || !this.terrainPlannedActions.isEmpty() || this.liftExecutionState != LiftExecutionState.IDLE) {
-            return true;
-        }
-        if (this.isTerrainActionActive()) {
-            return true;
-        }
-        return !canSeeTarget && this.targetPersistenceTicks > 0 && this.isPathMeaningfullyBlocked(level, target, distanceToTarget);
-    }
-
-    private boolean isTerrainActionActive() {
-        return this.terrainBreakTarget != null
-            || !this.terrainPlannedActions.isEmpty()
-            || this.liftExecutionState != LiftExecutionState.IDLE;
-    }
-
-    private boolean isPathMeaningfullyBlocked(ServerLevel level, LivingEntity target, double distanceToTarget) {
-        Path path = this.shooter.getNavigation().createPath(target, 0);
-        return path == null
-            || path.isDone()
-            || this.terrainStuckReason != StuckReason.NONE
-            || this.isPartialPathExhausted(level, path, target, distanceToTarget);
-    }
-
-    private boolean shouldForceCloseDistanceToUnseenTarget(LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return target != null
-            && !canSeeTarget
-            && distanceToTarget > this.attackRadiusSqr
-            && !this.isTerrainActionActive();
-    }
-
-    private void moveTowardTargetEntity(LivingEntity target) {
-        this.shooter.getNavigation().moveTo(target, this.speedModifier);
-        this.shooter.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), this.speedModifier);
-    }
-
     private boolean canOccupyTwoBlockStance(ServerLevel level, BlockPos stancePos) {
         for (int i = 0; i < TERRAIN_STANCE_HEADROOM_REQUIRED; i++) {
             if (!level.getBlockState(stancePos.above(i)).canBeReplaced()) {
@@ -1124,180 +1044,28 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     }
 
     private boolean isSafeSupportPlacement(ServerLevel level, TerrainAction action, BlockPos placePos, LivingEntity target) {
-        if (placePos == null || !this.canPlaceSupportBlock(level, placePos)) {
+        if (placePos == null || !Config.gunnerTerrainPlacementEnabled() || !level.isLoaded(placePos)
+                || !this.canPlaceSupportBlock(level, placePos)) {
             return false;
         }
 
         BlockPos resultingStance = switch (action) {
-            case STEP_UP, PLACE_BRIDGE, BREAKOUT_PLACE, PLACE_SELF_LIFT -> placePos.above();
+            case STEP_UP, PLACE_BRIDGE, PLACE_SELF_LIFT -> placePos.above();
             default -> null;
         };
         if (resultingStance == null) {
             return false;
         }
-        if (!this.canOccupyTwoBlockStance(level, resultingStance)) {
-            return false;
-        }
-        if (!level.getBlockState(placePos).canBeReplaced()) {
-            return false;
-        }
-        return target == null || this.canContinueFromSimulatedStance(level, resultingStance, target);
-    }
-
-    private boolean shouldUseOrderedTactics(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.isTerrainActionActive() || this.isPathMeaningfullyBlocked(level, target, distanceToTarget);
-    }
-
-    private boolean runOrderedTactics(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.tickBreakBuildFallback(level, target, canSeeTarget, distanceToTarget);
-    }
-
-    private boolean shouldRunPersistentBreakPhase(ServerLevel level, double distanceToTarget) {
-        return this.shouldKeepBreakingCurrentTarget(distanceToTarget) && this.shouldKeepPersistentBreakTarget(level);
-    }
-
-    private boolean runPersistentBreakPhase(ServerLevel level, double distanceToTarget) {
-        return this.tickPersistentBreak(level, distanceToTarget);
-    }
-
-    private void followTerrainPressure(LivingEntity target) {
-        Vec3 destination = target != null ? target.position() : this.lastKnownPosition;
-        if (destination == null) {
-            return;
-        }
-        this.shooter.getNavigation().moveTo(destination.x, destination.y, destination.z, this.speedModifier);
-        this.shooter.getMoveControl().setWantedPosition(destination.x, destination.y, destination.z, this.speedModifier);
-    }
-
-    private boolean tickBreakBuildFallback(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.shouldBiasLiftFirst(target)) {
-            TerrainPlan liftPlan = this.tryPlanSelfLift(level, target);
-            if (liftPlan != null && this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, liftPlan)) {
-                return true;
-            }
-        }
-
-        TerrainPlan obstaclePlan = this.tryPlanBreakObstacle(level, target, canSeeTarget);
-        if (obstaclePlan != null && this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, obstaclePlan)) {
-            return true;
-        }
-
-        TerrainPlan supportPlan = this.tryPlanBridge(level, target, PlacementIntent.REACTIVE);
-        if (supportPlan != null && this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, supportPlan)) {
-            return true;
-        }
-
-        TerrainPlan stepPlan = this.tryPlanForwardStep(level, target);
-        if (stepPlan != null && this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, stepPlan)) {
-            return true;
-        }
-
-        if (!this.shouldBiasLiftFirst(target)) {
-            TerrainPlan liftPlan = this.tryPlanSelfLift(level, target);
-            if (liftPlan != null && this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, liftPlan)) {
-                return true;
-            }
-        }
-
-        if (this.terrainStuckReason != StuckReason.NONE) {
-            TerrainPlan breakoutPlan = this.createBreakoutPlan(level, target, canSeeTarget, distanceToTarget);
-            if (breakoutPlan != null && this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, breakoutPlan)) {
-                return true;
-            }
-        }
-
-        this.followTerrainPressure(target);
-        return true;
-    }
-
-    private boolean shouldKeepBreakingCurrentTarget(double distanceToTarget) {
-        return this.terrainBreakTarget != null
-            && this.attackMode == AttackMode.BREAK_BUILD
-            && distanceToTarget > this.attackRadiusSqr;
-    }
-
-    private boolean shouldKeepPersistentBreakTarget(ServerLevel level) {
-        return this.terrainBreakTarget != null
-            && this.isBreakableObstacle(level, this.terrainBreakTarget, Config.gunnerTerrainBreakMaxTier())
-            && this.attackMode == AttackMode.BREAK_BUILD;
-    }
-
-    private void maybeResetTerrainBreakTarget(ServerLevel level) {
-        if (!this.shouldKeepPersistentBreakTarget(level)) {
-            this.resetTerrainBreakTarget();
-        }
-    }
-
-    private void enterBreakBuildLock() {
-        this.breakBuildLockTicks = Math.max(this.breakBuildLockTicks, TERRAIN_ROUTE_COMMIT_TICKS);
-    }
-
-    private void markSupportFollowThrough() {
-        this.supportFreezeTicks = Math.max(this.supportFreezeTicks, 2);
-        this.enterBreakBuildLock();
-    }
-
-    private void markActionPersistence() {
-        this.enterBreakBuildLock();
-        this.terrainReplanCooldown = 0;
-    }
-
-    private boolean shouldEscalateBreakBuild(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.terrainStuckReason != StuckReason.NONE
-            || this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS
-            || this.isPartialPathExhausted(level, this.shooter.getNavigation().createPath(target, 0), target, distanceToTarget);
+        BlockState support = Config.gunnerTerrainSupportBlockState();
+        return support.isFaceSturdy(level, placePos, Direction.UP)
+            && this.canOccupyTwoBlockStance(level, resultingStance)
+            && (action == TerrainAction.PLACE_SELF_LIFT || level.isUnobstructed(support, placePos, CollisionContext.empty()))
+            && (target == null || this.canContinueAboveSupport(level, resultingStance, target));
     }
 
     private boolean isBreakBuildPathFailure(ServerLevel level, LivingEntity target, double distanceToTarget) {
-        Path path = this.shooter.getNavigation().createPath(target, 0);
+        Path path = this.shooter.getNavigation().getPath();
         return path == null || path.isDone() || this.isPartialPathExhausted(level, path, target, distanceToTarget);
-    }
-
-    private boolean shouldTreatAsBreakBuildHighPriority(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.liftExecutionState != LiftExecutionState.IDLE
-            || this.terrainBreakTarget != null
-            || !this.terrainPlannedActions.isEmpty()
-            || this.shouldEscalateBreakBuild(level, target, canSeeTarget, distanceToTarget)
-            || this.isBreakBuildPathFailure(level, target, distanceToTarget);
-    }
-
-    private boolean shouldBiasLiftFirst(LivingEntity target) {
-        if (this.liftExecutionState != LiftExecutionState.IDLE || this.terrainPathState == TerrainPathState.STEP_UP) {
-            return true;
-        }
-        if (!(this.shooter.level() instanceof ServerLevel level)) {
-            return false;
-        }
-        if (target.getY() <= this.shooter.getY() + PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE) {
-            return false;
-        }
-        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
-        if (direction == null) {
-            return false;
-        }
-        return this.shouldUseLiftOverWall(level, this.shooter.blockPosition(), direction);
-    }
-
-    private boolean shouldUseLiftOverWall(ServerLevel level, BlockPos stancePos, Direction direction) {
-        BlockPos frontPos = stancePos.relative(direction);
-        if (!this.isUnbreakableObstacle(level, frontPos, Config.gunnerTerrainBreakMaxTier())
-            || !this.isUnbreakableObstacle(level, frontPos.above(), Config.gunnerTerrainBreakMaxTier())) {
-            return false;
-        }
-        if (!this.canPlaceSelfLift(level, stancePos)) {
-            return false;
-        }
-
-        int wallHeight = 2;
-        while (this.isUnbreakableObstacle(level, frontPos.above(wallHeight), Config.gunnerTerrainBreakMaxTier())) {
-            wallHeight++;
-        }
-        for (int i = 0; i < wallHeight + MIN_TUNNEL_HEADROOM_ABOVE_WALL; i++) {
-            if (!level.getBlockState(stancePos.above(1 + i)).canBeReplaced()) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private boolean shouldUseTunnelBypassUnderWall(ServerLevel level, BlockPos stancePos, Direction direction, LivingEntity target) {
@@ -1318,274 +1086,8 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return this.canContinueFromSimulatedStance(level, lowerFrontPos, target);
     }
 
-    private boolean tickPersistentBreak(ServerLevel level, double distanceToTarget) {
-        if (!this.shouldKeepBreakingCurrentTarget(distanceToTarget)) {
-            this.maybeResetTerrainBreakTarget(level);
-            return false;
-        }
-        this.terrainLastAction = this.terrainRoutePhase == TerrainRoutePhase.BREAKOUT ? TerrainAction.BREAKOUT_BREAK : TerrainAction.BREAK_OBSTACLE;
-        this.markActionPersistence();
-        return this.continueBreakingBlock(level);
-    }
-
-    private void onTerrainPlanMiss(ServerLevel level) {
-        if (!this.shouldKeepPersistentBreakTarget(level)) {
-            this.terrainReplanCooldown = TERRAIN_PROGRESS_SAMPLE_TICKS;
-        }
-    }
-
-    private boolean canBreakBuildSuppressNormalPathing(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.attackMode == AttackMode.BREAK_BUILD && this.shouldTreatAsBreakBuildHighPriority(level, target, canSeeTarget, distanceToTarget);
-    }
-
-    private void onTerrainSupportPlaced() {
-        this.markSupportFollowThrough();
-    }
-
-    private void onTerrainBreakStarted() {
-        this.markActionPersistence();
-    }
-
-    private void onTerrainBreakContinued() {
-        this.markActionPersistence();
-    }
-
-    private boolean shouldPreserveTerrainBreakTarget(ServerLevel level) {
-        return this.shouldKeepPersistentBreakTarget(level);
-    }
-
-    private boolean maybeContinuePersistentBreak(ServerLevel level, double distanceToTarget) {
-        return this.tickPersistentBreak(level, distanceToTarget);
-    }
-
-    private void markBreakBuildPlanFailure(ServerLevel level) {
-        this.onTerrainPlanMiss(level);
-    }
-
-    private boolean shouldRunBreakBuildFallback(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.attackMode == AttackMode.BREAK_BUILD && this.shouldEscalateBreakBuild(level, target, canSeeTarget, distanceToTarget);
-    }
-
-    private boolean keepTryingBreakBuild(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        return this.tickBreakBuildFallback(level, target, canSeeTarget, distanceToTarget);
-    }
-
-    private void onQueuedRouteFailure(ServerLevel level) {
-        this.onTerrainPlanMiss(level);
-    }
-
-    private void updateTerrainContext(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        this.purgeExpiredProtectedSupports(level);
-
-        if (this.terrainPathRecheckCooldown > 0) {
-            --this.terrainPathRecheckCooldown;
-        }
-        if (this.terrainPlaceCooldown > 0) {
-            --this.terrainPlaceCooldown;
-        }
-        if (this.terrainBreakoutCooldown > 0) {
-            --this.terrainBreakoutCooldown;
-        }
-        if (this.terrainSampleCooldown > 0) {
-            --this.terrainSampleCooldown;
-        }
-        if (this.terrainRouteCommitTicks > 0) {
-            --this.terrainRouteCommitTicks;
-        }
-        if (this.failedRouteRetryCooldown > 0) {
-            --this.failedRouteRetryCooldown;
-        }
-        if (this.terrainEditWindowTicks > 0) {
-            --this.terrainEditWindowTicks;
-        } else {
-            this.terrainEditWindowTicks = 0;
-            this.terrainEditsInWindow = 0;
-        }
-
-        if (this.terrainPathRecheckCooldown <= 0) {
-            Path path = this.shooter.getNavigation().createPath(target, 0);
-            this.terrainPathAvailable = path != null;
-            this.terrainPathState = this.assessTerrainPathState(level, target, canSeeTarget, distanceToTarget, path);
-            this.terrainPathRecheckCooldown = this.isCommittedToTerrainRoute() ? TERRAIN_PATH_RECHECK_TICKS * 2 : TERRAIN_PATH_RECHECK_TICKS;
-        }
-
-        this.updateTerrainProgress(target, distanceToTarget);
-        this.updateTerrainRouteStallState();
-        this.terrainStuckReason = this.determineStuckReason(level, target, distanceToTarget);
-    }
-
-    private void updateTerrainRouteStallState() {
-        if (this.terrainPlannedActions.isEmpty()) {
-            this.terrainRouteStallTicks = 0;
-            return;
-        }
-        if (this.terrainNoProgressTicks >= TERRAIN_PROGRESS_SAMPLE_TICKS) {
-            this.terrainRouteStallTicks += TERRAIN_PROGRESS_SAMPLE_TICKS;
-        } else {
-            this.terrainRouteStallTicks = 0;
-        }
-    }
-
-    private boolean hasWalkablePathToTarget(LivingEntity target, double distanceToTarget) {
-        Path path = this.shooter.getNavigation().createPath(target, 0);
-        if (path == null || path.isDone()) {
-            return false;
-        }
-        if (this.isCommittedToTerrainRoute()) {
-            return false;
-        }
-        if (!this.isPathMeaningfullyAdvancing(this.requireServerLevel(), path, target, distanceToTarget)) {
-            return false;
-        }
-        if (distanceToTarget <= this.attackRadiusSqr) {
-            return true;
-        }
-        return this.terrainNoProgressTicks < TERRAIN_NO_PROGRESS_THRESHOLD_TICKS;
-    }
-
-    private boolean isCommittedToTerrainRoute() {
-        return this.terrainRouteCommitTicks > 0 && this.terrainCommittedStepsRemaining > 0;
-    }
-
-    private boolean executeQueuedTerrainPlan(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.terrainPlannedActions.isEmpty()) {
-            return false;
-        }
-
-        if (!this.isCommittedToTerrainRoute() && this.attackMode == AttackMode.NORMAL && this.hasWalkablePathToTarget(target, distanceToTarget)) {
-            this.clearTerrainRoute();
-            return false;
-        }
-
-        TerrainPlan next = this.terrainPlannedActions.peekFirst();
-        if (next == null) {
-            this.clearTerrainRoute();
-            return false;
-        }
-
-        if (!this.isTerrainPlanStillValid(level, target, next) || this.shouldForceRouteReplan(level, target, next)) {
-            this.handleQueuedRouteFailure(next);
-            return false;
-        }
-
-        boolean executed = this.executeTerrainPlan(level, target, canSeeTarget, distanceToTarget, next);
-        if (!executed) {
-            this.handleQueuedRouteFailure(next);
-            return false;
-        }
-
-        if (next.action() != TerrainAction.BREAK_OBSTACLE && next.action() != TerrainAction.BREAKOUT_BREAK) {
-            this.terrainPlannedActions.pollFirst();
-            if (this.terrainCommittedStepsRemaining > 0) {
-                this.terrainCommittedStepsRemaining--;
-            }
-            this.terrainRouteStallTicks = 0;
-            this.advanceTerrainRoutePhase();
-        }
-        return true;
-    }
-
-    private void handleQueuedRouteFailure(TerrainPlan failedPlan) {
-        this.markRouteFailure(failedPlan);
-        if (!this.terrainPlannedActions.isEmpty()) {
-            this.terrainPlannedActions.pollFirst();
-        }
-        this.terrainReplanCooldown = TERRAIN_PROGRESS_SAMPLE_TICKS;
-        this.terrainRouteCommitTicks = 0;
-        this.terrainCommittedStepsRemaining = 0;
-        if (this.terrainPlannedActions.isEmpty()) {
-            this.terrainRoutePhase = TerrainRoutePhase.NONE;
-        } else {
-            this.advanceTerrainRoutePhase();
-        }
-        this.onQueuedRouteFailure(this.requireServerLevel());
-    }
-
-    private void clearTerrainRoute() {
-        this.terrainPlannedActions.clear();
-        this.terrainRoutePhase = TerrainRoutePhase.NONE;
-        this.terrainRouteCommitTicks = 0;
-        this.terrainCommittedStepsRemaining = 0;
-    }
-
-    private void advanceTerrainRoutePhase() {
-        if (!this.terrainPlannedActions.isEmpty()) {
-            TerrainPlan next = this.terrainPlannedActions.peekFirst();
-            this.terrainRoutePhase = switch (next.action()) {
-                case PLACE_SELF_LIFT -> TerrainRoutePhase.VERTICAL_ASCENT;
-                case PLACE_BRIDGE -> TerrainRoutePhase.FORWARD_BRIDGE;
-                default -> this.terrainRoutePhase;
-            };
-        } else if (this.terrainRoutePhase != TerrainRoutePhase.NONE) {
-            this.terrainRoutePhase = TerrainRoutePhase.FINAL_REJOIN;
-        }
-    }
-
-    private boolean shouldForceRouteReplan(ServerLevel level, LivingEntity target, TerrainPlan next) {
-        if (this.terrainRouteStallTicks >= TERRAIN_BREAKOUT_THRESHOLD_TICKS) {
-            return true;
-        }
-        if (this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS && this.isCommittedToTerrainRoute()) {
-            return true;
-        }
-        return switch (next.action()) {
-            case PLACE_SELF_LIFT -> next.placePos() == null
-                || !this.hasSelfLiftHeadroom(level, next.placePos())
-                || !this.canContinueFromSimulatedStance(level, next.placePos().above(), target)
-                || this.isLiftExecutionOutOfSync(level, next.placePos(), target);
-            case PLACE_BRIDGE -> next.placePos() == null
-                || !this.canContinueFromSimulatedStance(level, next.placePos().above(), target)
-                || this.isBridgeExecutionOutOfSync(level, next.placePos(), target);
-            case STEP_UP -> next.placePos() == null
-                || !this.canContinueFromSimulatedStance(level, next.placePos(), target)
-                || this.isStepExecutionOutOfSync(level, next.placePos(), target);
-            default -> false;
-        };
-    }
-
-    private boolean isLiftExecutionOutOfSync(ServerLevel level, BlockPos placePos, LivingEntity target) {
-        if (this.liftExecutionState == LiftExecutionState.IDLE) {
-            return false;
-        }
-        if (this.liftAnchorPos == null || !this.liftAnchorPos.equals(placePos)) {
-            return true;
-        }
-        if (!this.hasSelfLiftHeadroom(level, placePos) && this.liftExecutionState != LiftExecutionState.PLACING && this.liftExecutionState != LiftExecutionState.VERIFY) {
-            return true;
-        }
-        return this.liftExecutionTicks > 8 && !this.canContinueFromSimulatedStance(level, placePos.above(), target);
-    }
-
-    private boolean isBridgeExecutionOutOfSync(ServerLevel level, BlockPos placePos, LivingEntity target) {
-        BlockPos stancePos = placePos.above();
-        if (!this.canPlaceSupportBlock(level, placePos) && !this.isPlacedSupportBlock(level, placePos)) {
-            return true;
-        }
-        if (this.terrainRoutePhase == TerrainRoutePhase.FORWARD_BRIDGE && this.terrainNoProgressTicks >= TERRAIN_PROGRESS_SAMPLE_TICKS) {
-            return !this.canContinueFromSimulatedStance(level, stancePos, target);
-        }
-        return false;
-    }
-
-    private boolean isStepExecutionOutOfSync(ServerLevel level, BlockPos placePos, LivingEntity target) {
-        if (this.terrainRoutePhase != TerrainRoutePhase.NONE && this.terrainNoProgressTicks >= TERRAIN_PROGRESS_SAMPLE_TICKS) {
-            return !this.canContinueFromSimulatedStance(level, placePos, target);
-        }
-        return false;
-    }
-
     private boolean isPlacedSupportBlock(ServerLevel level, BlockPos pos) {
         return level.getBlockState(pos).is(Config.gunnerTerrainSupportBlockState().getBlock());
-    }
-
-    private void purgeExpiredProtectedSupports(ServerLevel level) {
-        if (this.lastPlacedSupportPos == null) {
-            return;
-        }
-        if (level.getGameTime() - this.lastPlacedSupportGameTime > SUPPORT_BREAK_PROTECTION_TICKS) {
-            this.lastPlacedSupportPos = null;
-            this.lastPlacedSupportGameTime = Long.MIN_VALUE;
-        }
     }
 
     private boolean isProtectedRecentSupport(ServerLevel level, BlockPos pos) {
@@ -1601,64 +1103,10 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     private void recordPlacedSupport(ServerLevel level, BlockPos pos) {
         this.lastPlacedSupportPos = pos.immutable();
         this.lastPlacedSupportGameTime = level.getGameTime();
-        this.supportFreezeTicks = Math.max(this.supportFreezeTicks, 6);
-    }
-
-    private void markRouteFailure(TerrainPlan failedPlan) {
-        if (failedPlan == null) {
-            return;
-        }
-        this.lastFailedRouteSignature = this.getPlanSignature(failedPlan);
-        this.failedRouteRetryCooldown = TERRAIN_PATH_RECHECK_TICKS * 2;
-    }
-
-    private String getPlanSignature(TerrainPlan plan) {
-        return plan.action() + ":" + plan.placePos() + ":" + plan.breakPos();
-    }
-
-    private boolean isTerrainPlanStillValid(ServerLevel level, LivingEntity target, TerrainPlan plan) {
-        return switch (plan.action()) {
-            case STEP_UP -> plan.placePos() != null && this.canPlaceForwardStep(level, plan.placePos());
-            case PLACE_BRIDGE, BREAKOUT_PLACE -> plan.placePos() != null && this.canPlaceSupportBlock(level, plan.placePos());
-            case PLACE_SELF_LIFT -> plan.placePos() != null && this.canPlaceSelfLift(level, plan.placePos());
-            case BREAK_OBSTACLE, BREAKOUT_BREAK -> plan.breakPos() != null && this.isBreakableObstacle(level, plan.breakPos(), Config.gunnerTerrainBreakMaxTier());
-            default -> false;
-        };
-    }
-
-    private void updateTerrainProgress(LivingEntity target, double distanceToTarget) {
-        Vec3 currentPos = this.shooter.position();
-        if (this.terrainLastSamplePos == null) {
-            this.terrainLastSamplePos = currentPos;
-            this.terrainLastSampleDistanceToTarget = distanceToTarget;
-            this.terrainSampleCooldown = TERRAIN_PROGRESS_SAMPLE_TICKS;
-            return;
-        }
-
-        if (this.terrainSampleCooldown > 0) {
-            return;
-        }
-
-        double movedDistanceSq = this.terrainLastSamplePos.distanceToSqr(currentPos);
-        double distanceImprovement = this.terrainLastSampleDistanceToTarget - distanceToTarget;
-        boolean madeProgress = movedDistanceSq >= TERRAIN_PROGRESS_MOVEMENT_THRESHOLD_SQR || distanceImprovement >= TERRAIN_PROGRESS_DISTANCE_DELTA;
-        if (madeProgress) {
-            this.terrainNoProgressTicks = 0;
-            this.terrainConsecutiveActionsWithoutProgress = 0;
-        } else {
-            this.terrainNoProgressTicks += TERRAIN_PROGRESS_SAMPLE_TICKS;
-        }
-
-        this.terrainLastSamplePos = currentPos;
-        this.terrainLastSampleDistanceToTarget = distanceToTarget;
-        this.terrainSampleCooldown = TERRAIN_PROGRESS_SAMPLE_TICKS;
     }
 
     private boolean isPathMeaningfullyAdvancing(ServerLevel level, Path path, LivingEntity target, double distanceToTarget) {
         if (path == null || path.isDone()) {
-            return false;
-        }
-        if (this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS || this.terrainRouteStallTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS) {
             return false;
         }
         if (distanceToTarget <= this.attackRadiusSqr) {
@@ -1694,45 +1142,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return !this.canContinueFromSimulatedStance(level, BlockPos.containing(endX, endY, endZ), target);
     }
 
-    private TerrainPathState assessTerrainPathState(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget, Path path) {
-        if (path != null && !path.isDone() && this.isPathMeaningfullyAdvancing(level, path, target, distanceToTarget)) {
-            return TerrainPathState.PATHABLE;
-        }
-
-        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
-        if (direction == null) {
-            return TerrainPathState.UNKNOWN;
-        }
-
-        RouteObstacleType routeObstacle = this.getRouteObstacleType(level, target, canSeeTarget, direction);
-        if (routeObstacle == RouteObstacleType.BREAKABLE) {
-            return TerrainPathState.LOCAL_OBSTACLE;
-        }
-        if (routeObstacle == RouteObstacleType.UNBREAKABLE) {
-            return TerrainPathState.UNBREAKABLE_OBSTACLE;
-        }
-
-        BlockPos shooterPos = this.shooter.blockPosition();
-        BlockPos frontPos = shooterPos.relative(direction);
-        boolean targetIsHigher = target.getY() > this.shooter.getY() + PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE;
-
-        if (targetIsHigher && this.canPlaceForwardStep(level, frontPos)) {
-            return TerrainPathState.STEP_UP;
-        }
-
-        if (this.canPlaceProactiveBridge(level, shooterPos, direction, target)) {
-            return TerrainPathState.GAP;
-        }
-
-        if (distanceToTarget > this.attackRadiusSqr && this.canPlaceForwardBridgeFromStance(level, shooterPos, direction)) {
-            return TerrainPathState.GAP;
-        }
-
-        return (this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS || this.isPartialPathExhausted(level, path, target, distanceToTarget))
-            ? TerrainPathState.PATH_NOT_PROGRESSING
-            : TerrainPathState.UNKNOWN;
-    }
-
     private RouteObstacleType getRouteObstacleType(ServerLevel level, LivingEntity target, boolean canSeeTarget, Direction direction) {
         return this.getRouteObstacleTypeFromStance(level, this.shooter.blockPosition(), target, canSeeTarget, direction);
     }
@@ -1749,172 +1158,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         };
     }
 
-    private StuckReason determineStuckReason(ServerLevel level, LivingEntity target, double distanceToTarget) {
-        if (this.shooter.isInWater()) {
-            return this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS ? StuckReason.WATER_FLOW : StuckReason.NONE;
-        }
-        boolean pathExhausted = this.isPartialPathExhausted(level, this.shooter.getNavigation().createPath(target, 0), target, distanceToTarget);
-        if (this.terrainNoProgressTicks < TERRAIN_NO_PROGRESS_THRESHOLD_TICKS && !pathExhausted && this.terrainPathState != TerrainPathState.UNBREAKABLE_OBSTACLE) {
-            return StuckReason.NONE;
-        }
-        return switch (this.terrainPathState) {
-            case LOCAL_OBSTACLE -> StuckReason.BLOCKED_FRONT;
-            case UNBREAKABLE_OBSTACLE, GAP -> StuckReason.GAP_EDGE;
-            case STEP_UP -> StuckReason.CLIFF_FACE;
-            case PATH_NOT_PROGRESSING -> pathExhausted ? StuckReason.GAP_EDGE : StuckReason.PATH_NOT_PROGRESSING;
-            default -> distanceToTarget > this.attackRadiusSqr ? StuckReason.IMMOBILIZED : StuckReason.NONE;
-        };
-    }
-
-    private boolean shouldPreferNormalPathing(double distanceToTarget) {
-        if (distanceToTarget <= Math.max(this.attackRadiusSqr + DIRECT_PATH_REACH_MARGIN, TERRAIN_MIN_DISTANCE_SQR)) {
-            return true;
-        }
-        if (this.terrainBreakoutCooldown > 0 && this.terrainStuckReason == StuckReason.NONE) {
-            return true;
-        }
-        return this.terrainPathState == TerrainPathState.PATHABLE && this.terrainNoProgressTicks < TERRAIN_NO_PROGRESS_THRESHOLD_TICKS;
-    }
-
-    private TerrainPlan evaluateTerrainPlan(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.shouldUseBreakoutMode()) {
-            this.clearTerrainRoute();
-            TerrainPlan breakoutPlan = this.createBreakoutPlan(level, target, canSeeTarget, distanceToTarget);
-            if (breakoutPlan != null) {
-                return breakoutPlan;
-            }
-        }
-
-        TerrainPlan sharedRoutePlan = null;
-        if (sharedRoutePlan != null) {
-            return sharedRoutePlan;
-        }
-
-        if (this.terrainPathState == TerrainPathState.UNBREAKABLE_OBSTACLE) {
-            TerrainPlan supportPlan = this.tryPlanUnbreakableSupportRoute(level, target, canSeeTarget, distanceToTarget);
-            if (supportPlan != null) {
-                return supportPlan;
-            }
-        }
-
-        TerrainPlan routePlan = this.tryPlanLocalRoute(level, target, canSeeTarget, distanceToTarget);
-        if (routePlan != null) {
-            return routePlan;
-        }
-
-        if (this.terrainPathState == TerrainPathState.STEP_UP) {
-            TerrainPlan stepPlan = this.tryPlanForwardStep(level, target);
-            if (stepPlan != null) {
-                return stepPlan;
-            }
-        }
-
-        if (this.terrainPathState == TerrainPathState.GAP) {
-            TerrainPlan bridgePlan = this.tryPlanBridge(level, target, this.terrainNoProgressTicks >= TERRAIN_NO_PROGRESS_THRESHOLD_TICKS ? PlacementIntent.REACTIVE : PlacementIntent.PROACTIVE);
-            if (bridgePlan != null) {
-                return bridgePlan;
-            }
-        }
-
-        if (this.terrainPathState == TerrainPathState.LOCAL_OBSTACLE || (!canSeeTarget && this.isPathMeaningfullyBlocked(level, target, distanceToTarget))) {
-            TerrainPlan breakPlan = this.tryPlanBreakObstacle(level, target, canSeeTarget);
-            if (breakPlan != null) {
-                return breakPlan;
-            }
-        }
-
-        return null;
-    }
-
-    private TerrainPlan tryPlanSharedRoute(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.hasWalkablePathToTarget(target, distanceToTarget)) {
-            return null;
-        }
-        if (!this.terrainPlannedActions.isEmpty()) {
-            return null;
-        }
-        boolean allowAggressiveGroupReuse = this.shouldAggressivelyReuseSharedRoute(target);
-        if (this.failedRouteRetryCooldown > 0 && !allowAggressiveGroupReuse) {
-            return null;
-        }
-
-        String cacheKey = this.getSharedRouteCacheKey(level, target);
-        Map<String, SharedRouteCacheEntry> levelCache = SHARED_ROUTE_CACHE.get(level);
-        if (levelCache == null) {
-            return null;
-        }
-
-        SharedRouteCacheEntry cached = levelCache.get(cacheKey);
-        if (cached == null || cached.isExpired(level.getGameTime())) {
-            levelCache.remove(cacheKey);
-            cached = allowAggressiveGroupReuse ? this.findNearbySharedRoute(level, target, levelCache) : null;
-            if (cached == null) {
-                return null;
-            }
-        }
-        if (cached.plans().isEmpty()) {
-            return null;
-        }
-        if (!allowAggressiveGroupReuse && this.lastFailedRouteSignature != null && this.lastFailedRouteSignature.equals(this.getPlanSignature(cached.plans().get(0)))) {
-            return null;
-        }
-
-        this.terrainPlannedActions.clear();
-        this.terrainPlannedActions.addAll(copyPlans(cached.plans()));
-        this.terrainRoutePhase = TerrainRoutePhase.LOCAL_SEARCH;
-        TerrainPlan first = this.terrainPlannedActions.pollFirst();
-        this.advanceTerrainRoutePhase();
-        return first;
-    }
-
-    private TerrainPlan tryPlanUnbreakableSupportRoute(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (this.hasWalkablePathToTarget(target, distanceToTarget)) {
-            return null;
-        }
-        if (!this.terrainPlannedActions.isEmpty()) {
-            return null;
-        }
-
-        LocalRouteResult result = this.searchLocalRoute(level, target, canSeeTarget);
-        if (result == null || result.plans().isEmpty()) {
-            return null;
-        }
-
-        this.terrainPlannedActions.clear();
-        this.terrainPlannedActions.addAll(result.plans());
-        this.terrainRoutePhase = TerrainRoutePhase.LOCAL_SEARCH;
-        TerrainPlan first = this.terrainPlannedActions.pollFirst();
-        this.advanceTerrainRoutePhase();
-        return first;
-    }
-
-    private TerrainPlan tryPlanLocalRoute(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        if (distanceToTarget <= Math.max(this.attackRadiusSqr + DIRECT_PATH_REACH_MARGIN, PROACTIVE_TERRAIN_MIN_DISTANCE_SQR)) {
-            return null;
-        }
-        if (this.hasWalkablePathToTarget(target, distanceToTarget)) {
-            return null;
-        }
-        if (!this.terrainPlannedActions.isEmpty()) {
-            return null;
-        }
-        if (this.terrainNoProgressTicks < TERRAIN_NO_PROGRESS_THRESHOLD_TICKS && this.terrainPathState != TerrainPathState.UNKNOWN) {
-            return null;
-        }
-
-        LocalRouteResult result = this.searchLocalRoute(level, target, canSeeTarget);
-        if (result == null || result.plans().isEmpty()) {
-            return null;
-        }
-
-        this.terrainPlannedActions.clear();
-        this.terrainPlannedActions.addAll(result.plans());
-        this.terrainRoutePhase = TerrainRoutePhase.LOCAL_SEARCH;
-        TerrainPlan first = this.terrainPlannedActions.pollFirst();
-        this.advanceTerrainRoutePhase();
-        return first;
-    }
-
     private LocalRouteResult searchLocalRoute(ServerLevel level, LivingEntity target, boolean canSeeTarget) {
         Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
         if (direction == null) {
@@ -1927,7 +1170,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         java.util.PriorityQueue<LocalRouteNode> open = new java.util.PriorityQueue<>((a, b) -> Double.compare(a.score(), b.score()));
         java.util.HashSet<String> visited = new java.util.HashSet<>();
         for (BlockPos startPos : this.getLocalRouteStartPositions(level, target)) {
-            open.add(new LocalRouteNode(startPos, direction, List.of(), 0, 0, 0, this.estimateRouteScore(startPos, target, 0, 0, 0), SupportMode.NORMAL));
+            open.add(new LocalRouteNode(startPos, direction, List.of(), 0, 0, 0, this.estimateRouteScore(startPos, target, 0, 0, 0)));
         }
 
         while (!open.isEmpty()) {
@@ -1937,9 +1180,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             }
 
             if (this.canRejoinPathFrom(level, node.position(), target)) {
-                List<TerrainPlan> plans = node.history();
-                this.storeSharedRoute(level, target, plans);
-                return new LocalRouteResult(plans);
+                return new LocalRouteResult(node.history());
             }
 
             if (node.depth() >= LOCAL_ROUTE_MAX_DEPTH) {
@@ -1981,127 +1222,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return starts;
     }
 
-    private void storeSharedRoute(ServerLevel level, LivingEntity target, List<TerrainPlan> plans) {
-        if (plans.isEmpty()) {
-            return;
-        }
-        SHARED_ROUTE_CACHE.computeIfAbsent(level, ignored -> new HashMap<>())
-            .put(this.getSharedRouteCacheKey(level, target), new SharedRouteCacheEntry(copyPlans(plans), level.getGameTime() + 40L));
-    }
-
-    private boolean shouldAggressivelyReuseSharedRoute(LivingEntity target) {
-        return this.spinStuckTicks > 0 || this.terrainNoProgressTicks >= TERRAIN_PROGRESS_SAMPLE_TICKS || this.isNearbyGroupedGunner(target);
-    }
-
-    private boolean isNearbyGroupedGunner(LivingEntity target) {
-        if (target == null || !this.isGroupedGunner()) {
-            return false;
-        }
-        BlockPos shooterPos = this.shooter.blockPosition();
-        BlockPos targetPos = target.blockPosition();
-        return shooterPos.closerThan(targetPos, 16.0D);
-    }
-
-    private boolean isGroupedGunner() {
-        for (String tag : this.shooter.entityTags()) {
-            if (tag.startsWith("JEGPatrolId:") || tag.startsWith("JEGFactionRaidId:") || tag.startsWith("JEGTerrorRaidId:")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private SharedRouteCacheEntry findNearbySharedRoute(ServerLevel level, LivingEntity target, Map<String, SharedRouteCacheEntry> levelCache) {
-        if (!this.isGroupedGunner()) {
-            return null;
-        }
-        BlockPos shooterPos = this.shooter.blockPosition();
-        BlockPos targetPos = target.blockPosition();
-        String groupKey = this.resolveGroupRouteKey();
-        SharedRouteCacheEntry best = null;
-        double bestScore = Double.MAX_VALUE;
-        java.util.Iterator<Map.Entry<String, SharedRouteCacheEntry>> iterator = levelCache.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<String, SharedRouteCacheEntry> entry = iterator.next();
-            SharedRouteCacheEntry candidate = entry.getValue();
-            if (candidate == null || candidate.isExpired(level.getGameTime())) {
-                iterator.remove();
-                continue;
-            }
-            String key = entry.getKey();
-            if (key == null || !key.startsWith(groupKey + ":")) {
-                continue;
-            }
-            RouteKeyParts parts = this.parseSharedRouteCacheKey(key);
-            if (parts == null) {
-                continue;
-            }
-            if (!parts.targetCell().closerThan(targetPos, (GROUP_SHARED_ROUTE_SEARCH_RADIUS + 0.5D) * 4.0D)) {
-                continue;
-            }
-            if (!parts.shooterCell().closerThan(shooterPos, (GROUP_SHARED_ROUTE_SEARCH_RADIUS + 0.5D) * 4.0D)) {
-                continue;
-            }
-            double score = parts.shooterCell().distManhattan(shooterPos) + parts.targetCell().distManhattan(targetPos);
-            if (score < bestScore) {
-                best = candidate;
-                bestScore = score;
-            }
-        }
-        return best;
-    }
-
-    private RouteKeyParts parseSharedRouteCacheKey(String key) {
-        String[] parts = key.split(":");
-        if (parts.length < 4) {
-            return null;
-        }
-        BlockPos shooterCell = this.parseRouteCell(parts[parts.length - 2]);
-        BlockPos targetCell = this.parseRouteCell(parts[parts.length - 1]);
-        if (shooterCell == null || targetCell == null) {
-            return null;
-        }
-        return new RouteKeyParts(shooterCell, targetCell);
-    }
-
-    private BlockPos parseRouteCell(String cell) {
-        String[] coords = cell.split(",");
-        if (coords.length != 3) {
-            return null;
-        }
-        try {
-            int x = Integer.parseInt(coords[0]) << 2;
-            int y = Integer.parseInt(coords[1]) << 2;
-            int z = Integer.parseInt(coords[2]) << 2;
-            return new BlockPos(x, y, z);
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-    }
-
-    private String getSharedRouteCacheKey(ServerLevel level, LivingEntity target) {
-        BlockPos shooterPos = this.shooter.blockPosition();
-        BlockPos targetPos = target.blockPosition();
-        String groupKey = this.resolveGroupRouteKey();
-        return groupKey
-            + ":" + level.dimension().toString()
-            + ":" + (shooterPos.getX() >> 2) + "," + (shooterPos.getY() >> 2) + "," + (shooterPos.getZ() >> 2)
-            + ":" + (targetPos.getX() >> 2) + "," + (targetPos.getY() >> 2) + "," + (targetPos.getZ() >> 2);
-    }
-
-    private String resolveGroupRouteKey() {
-        for (String tag : this.shooter.entityTags()) {
-            if (tag.startsWith("JEGPatrolId:") || tag.startsWith("JEGFactionRaidId:") || tag.startsWith("JEGTerrorRaidId:")) {
-                return tag;
-            }
-        }
-        return this.shooter.getType().toString();
-    }
-
-    private List<TerrainPlan> copyPlans(List<TerrainPlan> plans) {
-        return new ArrayList<>(plans);
-    }
-
     private void expandWalkSuccessors(ServerLevel level, LivingEntity target, LocalRouteNode node, java.util.PriorityQueue<LocalRouteNode> open) {
         Direction preferredDirection = this.getHorizontalDirectionTo(target.position().subtract(Vec3.atCenterOf(node.position())));
         for (Direction stepDirection : Direction.Plane.HORIZONTAL) {
@@ -2128,7 +1248,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             return;
         }
         BlockPos nextPos = node.position().above();
-        if (!this.isWithinLocalRouteBounds(nextPos) || !this.canContinueFromSimulatedStance(level, nextPos, target)) {
+        if (!this.isWithinLocalRouteBounds(nextPos)) {
             return;
         }
         TerrainPlan plan = new TerrainPlan(TerrainAction.PLACE_SELF_LIFT, node.position(), null, PlacementIntent.REACTIVE);
@@ -2141,7 +1261,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         }
         BlockPos frontPos = node.position().relative(node.direction());
         BlockPos bridgePos = frontPos.below();
-        if (!this.isWithinLocalRouteBounds(frontPos) || !this.canPlaceForwardBridge(level, bridgePos, frontPos) || !this.canContinueFromSimulatedStance(level, frontPos, target)) {
+        if (!this.isWithinLocalRouteBounds(frontPos) || !this.canPlaceForwardBridge(level, bridgePos, frontPos)) {
             return;
         }
         TerrainPlan plan = new TerrainPlan(TerrainAction.PLACE_BRIDGE, bridgePos, null, PlacementIntent.REACTIVE);
@@ -2199,13 +1319,8 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
                 broken++;
             }
         }
-        SupportMode nextMode = switch (action) {
-            case PLACE_SELF_LIFT -> SupportMode.ELEVATED;
-            case PLACE_BRIDGE -> SupportMode.BRIDGING;
-            default -> SupportMode.NORMAL;
-        };
         double score = parent.score() + actionCost + this.estimateRouteScore(nextPos, this.shooter.getTarget(), parent.depth() + 1, placed, broken);
-        return new LocalRouteNode(nextPos, nextDirection, history, parent.depth() + 1, placed, broken, score, nextMode);
+        return new LocalRouteNode(nextPos, nextDirection, history, parent.depth() + 1, placed, broken, score);
     }
 
     private double estimateRouteScore(BlockPos pos, LivingEntity target, int depth, int placed, int broken) {
@@ -2225,7 +1340,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             return false;
         }
 
-        Path path = this.shooter.getNavigation().createPath(target, 0);
+        Path path = this.shooter.getNavigation().getPath();
         if (path == null || path.isDone()) {
             return false;
         }
@@ -2238,44 +1353,29 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     }
 
     private boolean canContinueFromSimulatedStance(ServerLevel level, BlockPos pos, LivingEntity target) {
-        if (!this.isStandableLocalRoutePosition(level, pos)) {
-            return false;
-        }
-
-        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(Vec3.atCenterOf(pos)));
-        if (direction == null) {
-            return true;
-        }
-
-        BlockPos forward = pos.relative(direction);
-        BlockPos forwardAbove = forward.above();
-        BlockPos stepPos = pos.above();
-
-        boolean canWalkForward = level.getBlockState(forward).canBeReplaced()
-            && level.getBlockState(forwardAbove).canBeReplaced()
-            && level.getBlockState(forward.below()).isFaceSturdy(level, forward.below(), Direction.UP);
-
-        boolean canBridgeForward = this.canPlaceForwardBridge(level, forward.below(), forward)
-            && this.isStandableAfterBridge(level, forward);
-
-        boolean canStepForward = this.canPlaceForwardStep(level, forward)
-            && level.getBlockState(stepPos).canBeReplaced()
-            && level.getBlockState(stepPos.above()).canBeReplaced();
-
-        if (canWalkForward || canBridgeForward || canStepForward) {
-            return true;
-        }
-
-        if (target.getY() > pos.getY() + PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE) {
-            return this.canPlaceSelfLift(level, pos) && this.hasSelfLiftHeadroom(level, pos);
-        }
-
-        return false;
+        return this.isStandableLocalRoutePosition(level, pos) && this.canContinueAboveSupport(level, pos, target);
     }
 
-    private boolean isStandableAfterBridge(ServerLevel level, BlockPos pos) {
-        return level.getBlockState(pos).canBeReplaced()
-            && level.getBlockState(pos.above()).canBeReplaced();
+    // Look ahead one move only. Calling the full placement planner here would recursively plan more supports.
+    private boolean canContinueAboveSupport(ServerLevel level, BlockPos pos, LivingEntity target) {
+        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(Vec3.atCenterOf(pos)));
+        if (direction == null) return true;
+
+        BlockPos forward = pos.relative(direction);
+        if (this.isStandableLocalRoutePosition(level, forward)) return true;
+        boolean canClimb = level.getBlockState(pos.above(2)).canBeReplaced();
+        if (canClimb && this.isStandableLocalRoutePosition(level, forward.above())) return true;
+        if (!Config.gunnerTerrainPlacementEnabled()) return false;
+        if (this.hasSupportSpace(level, forward.below())) return true;
+        if (canClimb && this.hasSupportSpace(level, forward)) return true;
+        return target.getY() > pos.getY() + PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE
+            && this.canPlaceSupportBlock(level, pos) && this.hasSelfLiftHeadroom(level, pos);
+    }
+
+    private boolean hasSupportSpace(ServerLevel level, BlockPos support) {
+        return this.canPlaceSupportBlock(level, support)
+            && level.getBlockState(support.below()).isFaceSturdy(level, support.below(), Direction.UP)
+            && this.canOccupyTwoBlockStance(level, support.above());
     }
 
     private boolean hasSelfLiftHeadroom(ServerLevel level, BlockPos basePos) {
@@ -2299,71 +1399,36 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return node.position().toShortString() + ":" + node.placedBlocks() + ":" + node.brokenBlocks() + ":" + node.direction();
     }
 
-    private boolean shouldUseBreakoutMode() {
-        return this.terrainPlannedActions.isEmpty()
-            && this.terrainBreakoutCooldown <= 0
-            && this.terrainStuckReason != StuckReason.NONE
-            && this.terrainNoProgressTicks >= TERRAIN_BREAKOUT_THRESHOLD_TICKS;
-    }
-
-    private TerrainPlan createBreakoutPlan(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget) {
-        TerrainPlan breakPlan = this.tryPlanBreakObstacle(level, target, canSeeTarget);
-        if (breakPlan != null) {
-            return breakPlan.asBreakout();
-        }
-
-        TerrainPlan bridgePlan = this.tryPlanBridge(level, target, PlacementIntent.REACTIVE);
-        if (bridgePlan != null) {
-            return bridgePlan.withAction(TerrainAction.BREAKOUT_PLACE);
-        }
-
-        TerrainPlan selfLiftPlan = this.tryPlanSelfLift(level, target);
-        if (selfLiftPlan != null) {
-            return selfLiftPlan.withAction(TerrainAction.BREAKOUT_PLACE);
-        }
-
-        return null;
-    }
-
     private boolean executeTerrainPlan(ServerLevel level, LivingEntity target, boolean canSeeTarget, double distanceToTarget, TerrainPlan plan) {
         if (this.shouldAbortTerrainAction(distanceToTarget) || !this.canPerformTerrainEdit(plan.action())) {
             return false;
         }
 
-        this.terrainLastAction = plan.action();
         return switch (plan.action()) {
-            case BREAK_OBSTACLE, BREAKOUT_BREAK -> {
+            case BREAK_OBSTACLE -> {
                 if (plan.breakPos() == null) {
                     yield false;
                 }
                 this.startBreakingBlock(plan.breakPos());
-                this.recordTerrainEdit(plan.action());
+                this.recordTerrainEdit();
                 yield this.continueBreakingBlock(level);
             }
             case PLACE_SELF_LIFT -> {
                 boolean progressing = this.executeLiftAction(level, plan);
                 if (progressing && this.liftExecutionState == LiftExecutionState.IDLE) {
-                    this.recordTerrainEdit(plan.action());
+                    this.recordTerrainEdit();
                     this.applyTerrainFollowThrough(target, plan.action(), plan.placePos());
-                    if (!this.terrainPlannedActions.isEmpty()) {
-                        this.terrainRouteCommitTicks = TERRAIN_ROUTE_COMMIT_TICKS;
-                        this.terrainCommittedStepsRemaining = Math.max(this.terrainCommittedStepsRemaining, TERRAIN_ROUTE_COMMIT_STEPS);
-                    }
                 }
                 yield progressing;
             }
-            case STEP_UP, PLACE_BRIDGE, BREAKOUT_PLACE -> {
+            case STEP_UP, PLACE_BRIDGE -> {
                 if (plan.placePos() == null) {
                     yield false;
                 }
                 boolean placed = this.placeSupportBlock(level, plan.placePos(), plan.intent());
                 if (placed) {
-                    this.recordTerrainEdit(plan.action());
+                    this.recordTerrainEdit();
                     this.applyTerrainFollowThrough(target, plan.action(), plan.placePos());
-                    if (!this.terrainPlannedActions.isEmpty()) {
-                        this.terrainRouteCommitTicks = TERRAIN_ROUTE_COMMIT_TICKS;
-                        this.terrainCommittedStepsRemaining = Math.max(this.terrainCommittedStepsRemaining, TERRAIN_ROUTE_COMMIT_STEPS);
-                    }
                 }
                 yield placed;
             }
@@ -2379,7 +1444,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         BlockPos movePos = switch (action) {
             case PLACE_SELF_LIFT -> placePos.above();
             case STEP_UP -> placePos.above();
-            case PLACE_BRIDGE, BREAKOUT_PLACE -> placePos.above();
+            case PLACE_BRIDGE -> placePos.above();
             default -> null;
         };
         if (movePos == null) {
@@ -2392,36 +1457,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         this.shooter.getLookControl().setLookAt(target.getX(), target.getEyeY(), target.getZ());
     }
 
-    private boolean shouldProactivelyPlaceSupport(LivingEntity target, double distanceToTarget) {
-        if (distanceToTarget <= Math.max(this.attackRadiusSqr + DIRECT_PATH_REACH_MARGIN, PROACTIVE_TERRAIN_MIN_DISTANCE_SQR)) {
-            return false;
-        }
-
-        if (this.terrainPathState == TerrainPathState.PATHABLE && this.terrainNoProgressTicks < TERRAIN_NO_PROGRESS_THRESHOLD_TICKS) {
-            return false;
-        }
-
-        if (!this.shooter.getNavigation().isInProgress() && this.terrainPathState == TerrainPathState.UNKNOWN) {
-            return false;
-        }
-
-        ServerLevel level = (ServerLevel) this.shooter.level();
-        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
-        if (direction == null) {
-            return false;
-        }
-
-        BlockPos shooterPos = this.shooter.blockPosition();
-        BlockPos frontPos = shooterPos.relative(direction);
-        boolean targetIsHigher = target.getY() > this.shooter.getY() + PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE;
-
-        if (targetIsHigher && this.canPlaceForwardStep(level, frontPos)) {
-            return true;
-        }
-
-        return this.canPlaceProactiveBridge(level, shooterPos, direction, target);
-    }
-
     private TerrainPlan tryPlanForwardStep(ServerLevel level, LivingEntity target) {
         Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
         if (direction == null) {
@@ -2429,89 +1464,15 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         }
 
         BlockPos stairPos = this.shooter.blockPosition().relative(direction);
-        if (!this.canPlaceForwardStep(level, stairPos)) {
+        if (!this.canPlaceForwardStep(level, stairPos) || !this.hasSelfLiftHeadroom(level, this.shooter.blockPosition())) {
             return null;
         }
 
         return new TerrainPlan(TerrainAction.STEP_UP, stairPos, null, PlacementIntent.PROACTIVE);
     }
 
-    private TerrainPlan tryPlanBridge(ServerLevel level, LivingEntity target, PlacementIntent intent) {
-        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
-        if (direction == null) {
-            return null;
-        }
-
-        BlockPos shooterPos = this.shooter.blockPosition();
-        BlockPos bridgePos = this.findBridgePlacementFromStance(level, shooterPos, direction, target, intent == PlacementIntent.PROACTIVE);
-        if (bridgePos == null) {
-            return null;
-        }
-
-        return new TerrainPlan(TerrainAction.PLACE_BRIDGE, bridgePos, null, intent);
-    }
-
-    private BlockPos findBridgePlacementFromStance(ServerLevel level, BlockPos stancePos, Direction direction, LivingEntity target, boolean proactive) {
-        if (proactive && target.getY() > this.shooter.getY() + 0.25D) {
-            return null;
-        }
-
-        BlockPos frontPos = stancePos.relative(direction);
-        BlockPos frontBridgePos = frontPos.below();
-        if (this.canPlaceForwardBridge(level, frontBridgePos, frontPos)) {
-            if (!proactive || this.isSafeProactiveBridge(level, stancePos, frontBridgePos)) {
-                return frontBridgePos;
-            }
-        }
-
-        BlockPos diagonalPos = frontPos.relative(this.getBridgeSidePreference(direction, target));
-        BlockPos diagonalBridgePos = diagonalPos.below();
-        if (this.canPlaceForwardBridge(level, diagonalBridgePos, diagonalPos) && this.canContinueFromSimulatedStance(level, diagonalPos, target)) {
-            return diagonalBridgePos;
-        }
-
-        return null;
-    }
-
-    private Direction getBridgeSidePreference(Direction forward, LivingEntity target) {
-        Vec3 delta = target.position().subtract(this.shooter.position());
-        return switch (forward) {
-            case NORTH, SOUTH -> delta.x >= 0.0D ? Direction.EAST : Direction.WEST;
-            case EAST, WEST -> delta.z >= 0.0D ? Direction.SOUTH : Direction.NORTH;
-            default -> Direction.NORTH;
-        };
-    }
-
-    private boolean isSafeProactiveBridge(ServerLevel level, BlockPos stancePos, BlockPos bridgePos) {
-        if (!level.getBlockState(stancePos.below()).isFaceSturdy(level, stancePos.below(), Direction.UP)) {
-            return false;
-        }
-
-        int gapDepth = 0;
-        BlockPos cursor = bridgePos;
-        while (level.getBlockState(cursor).canBeReplaced() && gapDepth <= PROACTIVE_BRIDGE_MAX_GAP) {
-            cursor = cursor.below();
-            gapDepth++;
-        }
-
-        return gapDepth == 1 && level.getBlockState(cursor).isFaceSturdy(level, cursor, Direction.UP);
-    }
-
-    private boolean canPlaceForwardBridgeFromStance(ServerLevel level, BlockPos stancePos, Direction direction) {
-        BlockPos frontPos = stancePos.relative(direction);
-        return this.canPlaceForwardBridge(level, frontPos.below(), frontPos);
-    }
-
     private ServerLevel requireServerLevel() {
         return (ServerLevel) this.shooter.level();
-    }
-
-    private boolean canPathRejoinFromNode(ServerLevel level, BlockPos pos, LivingEntity target) {
-        return this.canContinueFromSimulatedStance(level, pos, target);
-    }
-
-    private boolean canPlaceProactiveBridge(ServerLevel level, BlockPos shooterPos, Direction direction, LivingEntity target) {
-        return this.findBridgePlacementFromStance(level, shooterPos, direction, target, true) != null;
     }
 
     private boolean canPlaceForwardBridge(ServerLevel level, BlockPos bridgePos, BlockPos frontPos) {
@@ -2536,27 +1497,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return level.getBlockState(frontPos).canBeReplaced() && level.getBlockState(frontPos.above()).canBeReplaced();
     }
 
-    private TerrainPlan tryPlanSelfLift(ServerLevel level, LivingEntity target) {
-        if (target.getY() <= this.shooter.getY() + PROACTIVE_TERRAIN_HEIGHT_ADVANTAGE) {
-            return null;
-        }
-
-        BlockPos selfLiftPos = this.shooter.blockPosition();
-        if (!this.canPlaceSelfLift(level, selfLiftPos)) {
-            return null;
-        }
-
-        return new TerrainPlan(TerrainAction.PLACE_SELF_LIFT, selfLiftPos, null, PlacementIntent.REACTIVE);
-    }
-
-    private TerrainPlan tryPlanBreakObstacle(ServerLevel level, LivingEntity target, boolean canSeeTarget) {
-        BlockPos obstacle = this.findBreakableObstacle(target, canSeeTarget);
-        if (obstacle == null) {
-            return null;
-        }
-        return new TerrainPlan(TerrainAction.BREAK_OBSTACLE, null, obstacle, PlacementIntent.REACTIVE);
-    }
-
     private boolean canPerformTerrainEdit(TerrainAction action) {
         if (this.terrainEditsInWindow >= TERRAIN_MAX_EDITS_PER_WINDOW) {
             return false;
@@ -2565,23 +1505,19 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             return false;
         }
         return switch (action) {
-            case BREAKOUT_BREAK, BREAKOUT_PLACE -> this.terrainBreakoutCooldown <= 0;
             case STEP_UP, PLACE_BRIDGE, PLACE_SELF_LIFT -> this.terrainPlaceCooldown <= 0;
             default -> true;
         };
     }
 
-    private void recordTerrainEdit(TerrainAction action) {
+    private void recordTerrainEdit() {
         if (this.terrainEditWindowTicks <= 0) {
             this.terrainEditWindowTicks = TERRAIN_EDIT_WINDOW_TICKS;
             this.terrainEditsInWindow = 0;
         }
+        this.lastTerrainEditOrigin = this.shooter.blockPosition();
         this.terrainEditsInWindow++;
         this.terrainConsecutiveActionsWithoutProgress++;
-        this.terrainPathRecheckCooldown = 0;
-        if (action == TerrainAction.BREAKOUT_BREAK || action == TerrainAction.BREAKOUT_PLACE) {
-            this.terrainBreakoutCooldown = TERRAIN_BREAKOUT_ACTION_COOLDOWN_TICKS;
-        }
     }
 
     private boolean shouldAbortTerrainAction(double distanceToTarget) {
@@ -2592,23 +1528,11 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
 
     private void resetTerrainState() {
         this.resetTerrainBreakTarget();
-        this.clearTerrainRoute();
-        this.terrainPathState = TerrainPathState.PATHABLE;
-        this.terrainStuckReason = StuckReason.NONE;
-        this.terrainLastAction = TerrainAction.NONE;
-        this.terrainNoProgressTicks = 0;
         this.terrainConsecutiveActionsWithoutProgress = 0;
-        this.terrainLastSamplePos = null;
-        this.terrainLastSampleDistanceToTarget = Double.MAX_VALUE;
-        this.terrainSampleCooldown = 0;
     }
 
     private void resetTerrainStateForVisibleTarget() {
         this.resetTerrainState();
-        this.attackMode = AttackMode.NORMAL;
-        this.breakBuildLockTicks = 0;
-        this.supportFreezeTicks = 0;
-        this.terrainReplanCooldown = 0;
         this.liftExecutionState = LiftExecutionState.IDLE;
         this.liftAnchorPos = null;
         this.liftExecutionTicks = 0;
@@ -2628,15 +1552,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             }
         }
         this.zbbBlockProgressIds.clear();
-    }
-
-    private BlockPos findBreakableObstacle(LivingEntity target, boolean canSeeTarget) {
-        Level level = this.shooter.level();
-        Direction direction = this.getHorizontalDirectionTo(target.position().subtract(this.shooter.position()));
-        if (direction == null) {
-            return null;
-        }
-        return this.findBreakableObstacleFromStance(level, this.shooter.blockPosition(), direction, target, canSeeTarget);
     }
 
     private BlockPos findBreakableObstacleFromStance(Level level, BlockPos stancePos, Direction direction, LivingEntity target, boolean canSeeTarget) {
@@ -2688,10 +1603,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             return RouteObstacleType.UNBREAKABLE;
         }
         return RouteObstacleType.NONE;
-    }
-
-    private RouteObstacleType classifyImmediateObstacle(Level level, BlockPos pos, int maxTier) {
-        return this.classifyImmediateObstacleFromStance(level, this.shooter.blockPosition(), pos, maxTier);
     }
 
     private BlockPos findImmediateBreakableObstacle(Level level, BlockPos stancePos, Direction direction, int maxTier) {
@@ -2798,7 +1709,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
             BlockPos brokenPos = this.terrainBreakTarget;
             level.destroyBlockProgress(this.shooter.getId(), brokenPos, -1);
             level.levelEvent(2001, brokenPos, Block.getId(state));
-            level.destroyBlock(brokenPos, false);
+            if (level.destroyBlock(brokenPos, false)) this.failedPursuit = null;
             this.terrainBreakTarget = null;
             this.terrainBreakProgress = 0.0F;
             this.terrainBreakTicks = 0;
@@ -2817,61 +1728,14 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return 1.0F / Mth.clamp(breakTicks, 8.0F, 200.0F);
     }
 
-    private boolean tryPlaceSupportBlock(ServerLevel level, LivingEntity target, PlacementIntent intent) {
-        TerrainPlan plan = this.tryPlanForwardStep(level, target);
-        if (plan != null) {
-            return this.placeSupportBlock(level, plan.placePos(), intent == PlacementIntent.REACTIVE ? PlacementIntent.REACTIVE : plan.intent());
-        }
-
-        plan = this.tryPlanBridge(level, target, intent);
-        if (plan != null) {
-            return this.placeSupportBlock(level, plan.placePos(), intent == PlacementIntent.REACTIVE ? PlacementIntent.REACTIVE : plan.intent());
-        }
-
-        if (intent == PlacementIntent.REACTIVE) {
-            plan = this.tryPlanSelfLift(level, target);
-            if (plan != null) {
-                return this.placeSupportBlock(level, plan.placePos(), plan.intent());
-            }
-        }
-
-        return false;
-    }
-
     private boolean canPlaceSupportBlock(ServerLevel level, BlockPos pos) {
         BlockState existing = level.getBlockState(pos);
-        return existing.canBeReplaced();
+        return existing.canBeReplaced() && !existing.hasBlockEntity();
     }
 
     private enum PlacementIntent {
         REACTIVE,
-        PROACTIVE,
-        BREAKOUT
-    }
-
-    private enum AttackMode {
-        NORMAL,
-        BREAK_BUILD
-    }
-
-    private enum TerrainPathState {
-        PATHABLE,
-        LOCAL_OBSTACLE,
-        UNBREAKABLE_OBSTACLE,
-        GAP,
-        STEP_UP,
-        PATH_NOT_PROGRESSING,
-        UNKNOWN
-    }
-
-    private enum StuckReason {
-        NONE,
-        BLOCKED_FRONT,
-        GAP_EDGE,
-        CLIFF_FACE,
-        WATER_FLOW,
-        IMMOBILIZED,
-        PATH_NOT_PROGRESSING
+        PROACTIVE
     }
 
     private enum TerrainAction {
@@ -2879,63 +1743,29 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         STEP_UP,
         PLACE_BRIDGE,
         PLACE_SELF_LIFT,
-        BREAK_OBSTACLE,
-        BREAKOUT_BREAK,
-        BREAKOUT_PLACE
-    }
-
-    private enum TerrainRoutePhase {
-        NONE,
-        LOCAL_SEARCH,
-        VERTICAL_ASCENT,
-        FORWARD_BRIDGE,
-        FINAL_REJOIN,
-        BREAKOUT
+        BREAK_OBSTACLE
     }
 
     private enum LocalRouteAction {
         WALK,
         PLACE_SELF_LIFT,
         PLACE_BRIDGE,
-        BREAK_OBSTACLE,
-        REJOIN_PATH
+        BREAK_OBSTACLE
     }
 
     private record TerrainPlan(TerrainAction action, BlockPos placePos, BlockPos breakPos, PlacementIntent intent) {
-        private TerrainPlan withAction(TerrainAction action) {
-            return new TerrainPlan(action, this.placePos, this.breakPos, this.intent == PlacementIntent.PROACTIVE ? PlacementIntent.BREAKOUT : this.intent);
-        }
-
-        private TerrainPlan asBreakout() {
-            return this.withAction(TerrainAction.BREAKOUT_BREAK);
-        }
     }
 
-    private record LocalRouteNode(BlockPos position, Direction direction, List<TerrainPlan> history, int depth, int placedBlocks, int brokenBlocks, double score, SupportMode supportMode) {
+    private record LocalRouteNode(BlockPos position, Direction direction, List<TerrainPlan> history, int depth, int placedBlocks, int brokenBlocks, double score) {
     }
 
     private record LocalRouteResult(List<TerrainPlan> plans) {
-    }
-
-    private record RouteKeyParts(BlockPos shooterCell, BlockPos targetCell) {
-    }
-
-    private record SharedRouteCacheEntry(List<TerrainPlan> plans, long expiresAt) {
-        private boolean isExpired(long gameTime) {
-            return gameTime > this.expiresAt;
-        }
     }
 
     private enum RouteObstacleType {
         NONE,
         BREAKABLE,
         UNBREAKABLE
-    }
-
-    private enum SupportMode {
-        NORMAL,
-        ELEVATED,
-        BRIDGING
     }
 
     private enum LiftExecutionState {
@@ -2953,19 +1783,19 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
     }
 
     private boolean placeSupportBlock(ServerLevel level, BlockPos pos, PlacementIntent intent) {
-        if (!Config.gunnerTerrainPlacementEnabled()) {
+        if (!Config.gunnerTerrainPlacementEnabled() || !level.getGameRules().get(GameRules.MOB_GRIEFING)
+                || !level.isLoaded(pos) || !this.canPlaceSupportBlock(level, pos)) {
             return false;
         }
 
         BlockState supportBlock = Config.gunnerTerrainSupportBlockState();
-        level.setBlockAndUpdate(pos, supportBlock);
+        if (!level.setBlockAndUpdate(pos, supportBlock)) return false;
+        this.failedPursuit = null;
         this.recordPlacedSupport(level, pos);
         this.terrainPlaceCooldown = switch (intent) {
             case PROACTIVE -> PROACTIVE_TERRAIN_PLACE_COOLDOWN_TICKS;
-            case BREAKOUT -> TERRAIN_BREAKOUT_PLACE_COOLDOWN_TICKS;
             default -> TERRAIN_PLACE_COOLDOWN_TICKS;
         };
-        this.terrainPathRecheckCooldown = 0;
         this.shooter.getNavigation().stop();
         if (pos.equals(this.shooter.blockPosition())) {
             this.shooter.setPos(this.shooter.getX(), this.shooter.getY() + 1.0D, this.shooter.getZ());
@@ -3032,13 +1862,23 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         this.liftExecutionTicks = 0;
     }
 
+    private static Direction pursuitDirection(LivingEntity shooter, LivingEntity target) {
+        Vec3 from = shooter.position();
+        Vec3 to = target.position();
+        return getHorizontalDirectionTo(to.x - from.x, to.z - from.z);
+    }
+
     private Direction getHorizontalDirectionTo(Vec3 delta) {
-        if (Math.abs(delta.x) < 1.0E-4D && Math.abs(delta.z) < 1.0E-4D) {
+        return getHorizontalDirectionTo(delta.x, delta.z);
+    }
+
+    private static Direction getHorizontalDirectionTo(double dx, double dz) {
+        if (Math.abs(dx) < 1.0E-4D && Math.abs(dz) < 1.0E-4D) {
             return null;
         }
-        return Math.abs(delta.x) >= Math.abs(delta.z)
-            ? (delta.x >= 0.0D ? Direction.EAST : Direction.WEST)
-            : (delta.z >= 0.0D ? Direction.SOUTH : Direction.NORTH);
+        return Math.abs(dx) >= Math.abs(dz)
+            ? (dx >= 0.0D ? Direction.EAST : Direction.WEST)
+            : (dz >= 0.0D ? Direction.SOUTH : Direction.NORTH);
     }
 
     private void resetTerrainBreakTarget() {
@@ -3096,7 +1936,6 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
                     if (this.shooter.level() instanceof ServerLevel serverLevel && GunItem.isBulletClassWeapon(stats.id())) {
                         bullet.sendTrailToClients(serverLevel);
                     }
-
                 }
                 FactionRaidManager.notifyRaidMobFired(this.shooter);
             }
@@ -3121,7 +1960,7 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
         return applyLegacySpread(shooter, base, stats, random);
     }
 
-    private static Vec3 applyLegacySpread(LivingEntity shooter, Vec3 baseDirection, GunStats stats, RandomSource random) {
+    private Vec3 applyLegacySpread(LivingEntity shooter, Vec3 baseDirection, GunStats stats, RandomSource random) {
         Vec3 forwards = baseDirection.normalize();
         if (forwards.lengthSqr() < 1.0E-6D) {
             forwards = shooter.getViewVector(1.0F);
@@ -3134,33 +1973,19 @@ public class GunAttackGoal<T extends PathfinderMob> extends Goal {
 
         if (!(shooter instanceof Player)) {
             if (GunItem.isShotgunWeapon(stats.id())) {
-                gunSpread = stats.spread() * 0.60F;
+                gunSpread *= 0.60F * (float) Config.gunnerShotgunSpreadMultiplier();
             } else {
                 float earlySpreadMultiplier = shooter.level().getDifficulty() != Difficulty.HARD ? 10.0F : 5.0F;
                 float scaledSpreadMultiplier = Config.scaleGunnerSpreadMultiplier(shooter.level(), earlySpreadMultiplier);
                 gunSpread *= scaledSpreadMultiplier;
             }
+            gunSpread *= this.spreadModifier;
         }
         if (gunSpread <= 0.0F) {
             return forwards.normalize();
         }
 
-        float spreadRadians = Math.min(gunSpread, 170.0F) * Mth.DEG_TO_RAD;
-        Vec3 worldUp = new Vec3(0.0D, 1.0D, 0.0D);
-        Vec3 sideways = forwards.cross(worldUp);
-        if (sideways.lengthSqr() < 1.0E-6D) {
-            sideways = new Vec3(1.0D, 0.0D, 0.0D);
-        } else {
-            sideways = sideways.normalize();
-        }
-        Vec3 upwards = sideways.cross(forwards).normalize();
-
-        float theta = random.nextFloat() * 2.0F * (float) Math.PI;
-        float r = Mth.sqrt(random.nextFloat()) * (float) Math.tan(spreadRadians);
-        float a1 = Mth.cos(theta) * r;
-        float a2 = Mth.sin(theta) * r;
-
-        return forwards.add(sideways.scale(a1)).add(upwards.scale(a2)).normalize();
+        return GunItem.scatter(forwards, gunSpread, random);
     }
 
     protected void playGunshotSound(GunStats stats) {

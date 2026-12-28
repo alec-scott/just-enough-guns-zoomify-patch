@@ -23,14 +23,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import ttv.migami.jeg.Reference;
@@ -319,7 +316,7 @@ public final class CabinNetwork {
             return;
         }
         BlockPos cell = payload.cell();
-        ServerLevel level = (ServerLevel) player.level();
+        ServerLevel level = player.level();
         Vec3 at = CabinMath.toWorld(cabin.localToWorld(1.0F), cabin.cabinLayout().cellBox(cell).getCenter());
         switch (payload.action()) {
             case 0 -> {

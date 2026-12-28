@@ -574,7 +574,7 @@ final class OutpostResponse extends Goal {
             pursuit = newPursuit();
             if (bay != OutpostDrivers.EAST_TANK && OutpostPursuit.outsideApron(site, player.blockPosition())
                     && vehicle.position().distanceToSqr(bay.home(site)) < 4)
-                pursuit.southLane(site, bay);
+                pursuit.southLane(site, bay, vehicle);
         }
         lastStep = vehicle.position();
         lastMoved = now;
@@ -607,8 +607,11 @@ final class OutpostResponse extends Goal {
         vehicle.outpostCrewCease();
         queueTicks = 0;
         boolean lane = pursuit != null && pursuit.backToBay(site, bay);
+        if (!lane) {
+            pursuit = new OutpostPursuit();
+            lane = pursuit.joinReturn(site, bay, vehicle);
+        }
         returnUntil = now + (lane ? pursuit.field() ? FIELD_RETURN_TICKS : 960 : RETURN_TICKS);
-        if (!lane) pursuit = new OutpostPursuit();
         return true;
     }
 
@@ -621,9 +624,19 @@ final class OutpostResponse extends Goal {
             vehicle.setAiVehicleInput(BRAKE);
             return true;
         }
-        if (pursuit == null) pursuit = newPursuit();
-        if (!OutpostDrivers.clearReverse(level, site, vehicle, driver))
-            return pursuit.returnTo(level, site, vehicle, driver, bay.home(site));
+        var here = OutpostGuards.local(site, vehicle.blockPosition());
+        if (pursuit == null) {
+            pursuit = newPursuit();
+            if (site.variant == Outposts.AIRFIELD && site.profile.version() == 3
+                    && here.getX() < 51 && here.getZ() >= 54) {
+                // Turn outside the west post and allow for the field planner braking 2.5 blocks short.
+                pursuit.alignEastReturn(site.at(59, 1, 69).getBottomCenter(),
+                        site.at(bay.x(), 1, bay.z() - 2).getBottomCenter());
+            }
+        }
+        boolean reverse = OutpostDrivers.clearReverse(level, site, vehicle, driver);
+        Vec3 target = pursuit.eastTarget(vehicle.position(), here.getZ() < 48, reverse, bay.home(site));
+        if (!reverse) return pursuit.returnTo(level, site, vehicle, driver, target);
 
         // Reverse along a clear, straight approach so the hull never has to pivot beside a gatepost.
         double distance = vehicle.position().subtract(bay.home(site)).horizontalDistance();

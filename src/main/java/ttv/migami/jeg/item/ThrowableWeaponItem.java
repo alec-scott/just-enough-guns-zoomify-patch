@@ -12,7 +12,6 @@ import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.TimedThrowableItemProjectile;
 import ttv.migami.jeg.init.ModSounds;
 
@@ -118,8 +117,7 @@ public abstract class ThrowableWeaponItem extends Item {
     }
 
     protected final SoundEvent resolveSound(String path, SoundEvent fallback) {
-        var holder = ModSounds.ALL.get(Reference.id(path));
-        return holder != null ? holder.get() : fallback;
+        return ModSounds.orDefault(path, fallback);
     }
 
     private void consumeAndAward(ItemStack stack, LivingEntity livingEntity) {

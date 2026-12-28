@@ -202,6 +202,26 @@ def obb_rows(parts):
     return rows
 
 
+def to_data(point_px):
+    """File pixels (front -Z) to vehicle-data blocks (+Z forward)."""
+    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
+
+
+def data_bounds(lo_px, hi_px):
+    """The box between two corners in file pixels, as [low, high] in vehicle data."""
+    a, b = to_data(lo_px), to_data(hi_px)
+    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
+
+
+def json_rows(obb):
+    """OBB rows as the lines of a vehicle's data file."""
+    rows = []
+    for row in obb:
+        keys = ["part", "x", "y", "z", "half_width", "half_height", "half_depth"] + (["follows"] if "follows" in row else [])
+        rows.append("    {" + ", ".join(f'"{k}": {json.dumps(row[k] if isinstance(row[k], str) else float(row[k]))}' for k in keys) + "}")
+    return rows
+
+
 def coplanar_overlaps(geo):
     """Pairs of unrotated cubes in one bone whose faces share a plane and overlap: they z-fight (guide § Model).
     Returns [(bone, i, j, axis)]."""

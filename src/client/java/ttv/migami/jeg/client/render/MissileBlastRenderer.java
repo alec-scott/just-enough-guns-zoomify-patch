@@ -1830,7 +1830,6 @@ public final class MissileBlastRenderer {
             }
         }
         java.util.Iterator<Plume> it = PLUMES.iterator();
-        long time = mc.level.getGameTime();
         while (it.hasNext()) {
             Plume p = it.next();
             p.px = p.x;

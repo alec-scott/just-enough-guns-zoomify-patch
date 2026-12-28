@@ -23,6 +23,7 @@ import ttv.migami.jeg.vehicle.client.overlay.VehicleHudOverlay;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.projectile.VehicleMissileEntity;
 import ttv.migami.jeg.vehicle.util.VehicleMissileProfile;
+import ttv.migami.jeg.vehicle.util.VehicleSoundHelper;
 
 /**
  * Order 2026-11-30-a10-maverick-lock: the A-10's Mavericks lock by holding fire. Parked on the strip, the pilot looks at
@@ -151,7 +152,16 @@ public class A10MaverickLockClientGameTest implements FabricClientGameTest {
             // 2. Let go at half a second: nothing leaves, the count is gone.
             tank[0] = this.respawnTank(server, tank[0], 0.5D, TANK_Z);
             context.runOnClient(mc -> MaverickLockTone.resetLog());
-            run = this.shoot(context, server, tick -> tankCentre, 10, 60, tick -> { }, false);
+            boolean[] warned = {false};
+            run = this.shoot(context, server, tick -> tankCentre, 10, 60, tick -> {
+                if (tick == 10) {
+                    warned[0] = server.computeOnServer(s -> s.overworld().getEntity(tank[0]) instanceof VehicleEntity target
+                            && "subtitle.jeg.vehicle.locking_warning".equals(target.activeWarningMessageKey()));
+                }
+            }, false);
+            check(warned[0], "the BMP-2 received no seeking warning before launch", failures);
+            check(Reference.id("vehicle.locking_warning").equals(VehicleSoundHelper.lockingWarning().location()),
+                    "the seeking warning resolved to the wrong sound", failures);
             this.checkTones(context, report, failures, "let go at 0.5 s", 10, false);
             report.append(String.format(Locale.ROOT, "let go at 10 ticks: missiles %d, progress after %d%n", run.missiles, run.progressAfterRelease));
             check(run.missiles == 0, "a missile left although fire was let go at 0.5 s", failures);

@@ -8,6 +8,9 @@ import ttv.migami.jeg.Reference;
 
 /**
  * Network payload with per-bullet trail state for 1.20.x-style client rendering.
+ *
+ * @param vehicleRound fired by a vehicle's own gun from its muzzle, rather than by someone's hand-held gun
+ * @param offhand      fired by the gun in the shooter's off hand (a second minigun), so its tracer leaves that gun
  */
 public record BulletTrailPayload(
         int[] entityIds,
@@ -19,9 +22,7 @@ public record BulletTrailPayload(
         double gravity,
         int shooterId,
         boolean trailVisible,
-        /** Fired by a vehicle's own gun from its muzzle, rather than by someone's hand-held gun. */
         boolean vehicleRound,
-        /** Fired by the gun in the shooter's off hand (a second minigun), so its tracer leaves that gun. */
         boolean offhand
 ) implements CustomPacketPayload {
     public static final Type<BulletTrailPayload> TYPE = new Type<>(Reference.id("bullet_trail"));

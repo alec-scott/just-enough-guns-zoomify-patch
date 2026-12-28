@@ -117,11 +117,6 @@ public final class GunBarrelHeatRenderer {
         }
     }
 
-    public static void clear() {
-        HEAT.clear();
-        WISPS.clear();
-    }
-
     private static final class Wisp {
         final Vec3 origin;
         final Vec3 drift;

@@ -14,11 +14,9 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.Beardifier;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -166,13 +164,7 @@ final class CoastalTerrain {
 
     private static final class Batch extends NoiseChunk {
         Batch(RandomState state, int x, int z, NoiseSettings shape, NoiseGeneratorSettings settings) {
-            super(16 / shape.getCellWidth(), state, x, z, shape, Beardifier.EMPTY, settings, fluids(settings), Blender.empty());
-        }
-
-        private static Aquifer.FluidPicker fluids(NoiseGeneratorSettings settings) {
-            var lava = new Aquifer.FluidStatus(-54, Blocks.LAVA.defaultBlockState());
-            var water = new Aquifer.FluidStatus(settings.seaLevel(), settings.defaultFluid());
-            return (x, y, z) -> y < Math.min(-54, settings.seaLevel()) ? lava : water;
+            super(16 / shape.getCellWidth(), state, x, z, shape, Beardifier.EMPTY, settings, CliffTerrain.fluids(settings), Blender.empty());
         }
 
         /** Per column: first air above any non-air (surface) and above motion-blocking ground (floor), clamped at bottom. */

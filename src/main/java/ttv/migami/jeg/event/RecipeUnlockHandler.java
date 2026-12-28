@@ -4,14 +4,9 @@ import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.crafting.Recipe;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import ttv.migami.jeg.Reference;
 
-@EventBusSubscriber(modid = Reference.MOD_ID)
 public final class RecipeUnlockHandler {
     private RecipeUnlockHandler() {}
 
@@ -32,13 +27,5 @@ public final class RecipeUnlockHandler {
     private static ResourceKey<Recipe<?>> key(String path) {
         Identifier id = Reference.id(path);
         return ResourceKey.create(Registries.RECIPE, id);
-    }
-
-    @SubscribeEvent
-    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
-            return;
-        }
-        player.awardRecipesByKey(BULLETPROOF_RECIPES);
     }
 }

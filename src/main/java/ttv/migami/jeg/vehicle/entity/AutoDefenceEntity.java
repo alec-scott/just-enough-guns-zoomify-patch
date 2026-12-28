@@ -9,6 +9,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -40,8 +43,6 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
     private Entity target;
     private int searchCooldown;
     private boolean allowedInChunk = true;
-    /** Server: ticks since it last fired (the status lamp and the HUD). */
-    private int sinceFired = 1000;
     /** Server: ticks the current target has been laid on with something friendly in the way. */
     private int heldTicks;
     /**
@@ -71,8 +72,19 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
 
     // ---- What a defence says about itself.
 
-    /** Engagement order: lower is sooner, -1 is not a target. Never players or what is theirs. */
-    protected abstract int targetPriority(Entity entity);
+    /**
+     * Engagement order: lower is sooner, -1 is not a target. Never players or what is theirs. Hostile mobs in plain sight
+     * unless a defence says otherwise, first those already after a player or anything else that is not a monster.
+     */
+    protected int targetPriority(Entity entity) {
+        if (!(entity instanceof LivingEntity living) || !(entity instanceof Enemy) || !living.isAlive() || living.isInvisible()) {
+            return -1;
+        }
+        if (entity instanceof Mob mob && (mob.getTarget() instanceof Player || mob.getTarget() != null && !(mob.getTarget() instanceof Enemy))) {
+            return 0;
+        }
+        return 1;
+    }
 
     /** How far it looks for targets, blocks. */
     protected abstract double searchRange();
@@ -239,7 +251,6 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         this.orderingRound = order;
         try {
             if (this.fireUnmanned(0, this.barrelDirection())) {
-                this.sinceFired = 0;
                 if (this.orderedRounds > 0) {
                     this.orderedRounds--;
                 }
@@ -310,11 +321,6 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         return id < 0 ? null : this.level().getEntity(id);
     }
 
-    /** Server: whether it fired within the last second (its status lamp shows red). */
-    protected boolean firedLately() {
-        return this.sinceFired < 20;
-    }
-
     @Override
     public boolean hasTowKeyAction() {
         return true;
@@ -355,7 +361,6 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
         if (this.level().isClientSide() || this.isWrecked()) {
             return;
         }
-        this.sinceFired++;
         if (this.tickCount % 40 == 0) {
             this.allowedInChunk = this.firstAutoInChunk();
         }
@@ -419,9 +424,7 @@ public abstract class AutoDefenceEntity extends VehicleEntity {
                 }
             } else {
                 this.heldTicks = 0;
-                if (this.fireUnmanned(0, this.barrelDirection())) {
-                    this.sinceFired = 0;
-                }
+                this.fireUnmanned(0, this.barrelDirection());
             }
         }
     }

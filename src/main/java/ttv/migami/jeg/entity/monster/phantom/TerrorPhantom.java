@@ -2,14 +2,11 @@ package ttv.migami.jeg.entity.monster.phantom;
 
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -24,37 +21,20 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.monster.Phantom;
-import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.gameevent.GameEvent;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.level.storage.loot.LootTable;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.GrenadeEntity;
-import ttv.migami.jeg.event.GunEvents;
 import ttv.migami.jeg.gun.GunStats;
 import ttv.migami.jeg.init.ModDataComponents;
 import ttv.migami.jeg.init.ModEntities;
-import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.item.GunItem;
-import ttv.migami.jeg.util.LootUtils;
 
 /**
  * Terror Phantom based on original 1.20.1 implementation.
@@ -64,7 +44,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
     private static final int MINIGUN_FIRE_DELAY_TICKS = 2;
     private static final int MINIGUN_BURST_SHOTS = 40;
     private static final int MINIGUN_BURST_COOLDOWN_TICKS = 60;
-    // Entity data for syncing
     private static final EntityDataAccessor<Boolean> IS_ROLLING = SynchedEntityData.defineId(TerrorPhantom.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> IS_DYING = SynchedEntityData.defineId(TerrorPhantom.class, EntityDataSerializers.BOOLEAN);
 
@@ -77,7 +56,8 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
 
     // Health-based behavior triggers
     private boolean isHalfHealth = false;
-    private boolean isAngry = false;
+    private static final int ROLL_TICKS = 100;
+    private int clientRollTicks;
 
     // Death animation
     private boolean isDying = false;
@@ -85,22 +65,16 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
     private boolean deathResolved = false;
     private static final int DEATH_ANIMATION_DURATION = 200;
     private double forwardSpeed = 0.1;
-    private boolean looted = false;
 
     // Swarm spawning
     private final int MAX_SWARM_SPAWN_TICK = 300;
     private int swarmSpawnTick = MAX_SWARM_SPAWN_TICK;
-
-    // Loot table locations
-    private static final Identifier SUPPLY_LOOT = Identifier.fromNamespaceAndPath(Reference.MOD_ID, "chests/terror_phantom_supply");
-    private static final Identifier REWARD_LOOT = Identifier.fromNamespaceAndPath(Reference.MOD_ID, "chests/terror_phantom_reward");
 
     public TerrorPhantom(EntityType<? extends TerrorPhantom> type, Level level) {
         super(type, level);
         this.moveControl = new TerrorPhantomMoveControl(this);
     }
 
-    @Override
     protected void shootAt(LivingEntity target) {
         ItemStack stack = this.getMainHandItem();
         if (!(stack.getItem() instanceof GunItem gun)) {
@@ -242,7 +216,8 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
         Player killer = source.getEntity() instanceof Player ? (Player) source.getEntity() : null;
         try {
             TerrorRaidManager.triggerGroundRaid(level, this.blockPosition(), killer);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            TerrorRaidScheduler.Failure.DEFEAT.warn(level, this.blockPosition(), e);
         }
     }
 
@@ -250,12 +225,11 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
     public void tick() {
         super.tick();
 
-        if (!this.level().isClientSide()) {
-            // Update health-based flags
+        if (this.level().isClientSide()) {
+            clientRollTicks = isRolling() ? Math.min(ROLL_TICKS, clientRollTicks + 1) : 0;
+        } else {
             this.isHalfHealth = this.getHealth() <= this.getMaxHealth() / 2;
-            this.isAngry = this.getHealth() <= (this.getMaxHealth() / 2) + 50;
 
-            // Ensure correct phantom size
             if (this.getPhantomSize() != 6) {
                 this.setPhantomSize(6);
             }
@@ -271,7 +245,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
                 return; // Skip normal AI during death
             }
 
-            // Attack timer countdown
             if (this.attackTimer > 0) {
                 this.attackTimer--;
                 if (this.attackTimer <= 0) {
@@ -279,7 +252,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
                 }
             }
 
-            // Swarm spawning when below half health
             if (this.isHalfHealth && --this.swarmSpawnTick <= 0 && this.getTarget() instanceof Player) {
                 spawnPhantomSwarm();
                 this.swarmSpawnTick = MAX_SWARM_SPAWN_TICK;
@@ -308,7 +280,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
         // Spin during death
         this.setXRot(this.getXRot() + 2f);
 
-        // Drop grenades periodically
         if (this.tickCount % 10 == 0) {
             dropGrenadesDuringDeath();
         }
@@ -341,57 +312,27 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
 
     private void explodeOnDeath() {
         if (this.level() instanceof ServerLevel serverLevel) {
-            // Main explosion
             this.level().explode(this, this.getX(), this.getY(), this.getZ(), 4.0F, Level.ExplosionInteraction.MOB);
 
-            // Spawn loot barrels handled by TerrorRaidManager.triggerGroundRaid() to avoid duplicates
-            //             if (!this.looted) {
-            //                 spawnLootBarrels(serverLevel, this.getOnPos(), SUPPLY_LOOT, REWARD_LOOT);
-            //                 this.looted = true;
-            //             }
+            // The loot barrels come with TerrorRaidManager.triggerGroundRaid() below.
 
-            // Release swarm (broadcast defeat message)
-            releaseSwarm(serverLevel);
+            broadcastDefeat(serverLevel);
 
             // Award XP - matching original 1.20.1 behavior (25 orbs * 100 XP each)
             for (int i = 0; i < 25; i++) {
                 ExperienceOrb.award(serverLevel, this.position().add(0, 10, 0), 100);
             }
 
-            // Trigger ground raid through TerrorRaidManager
             Player killer = this.getKillCredit() instanceof Player ? (Player) this.getKillCredit() : null;
             try {
                 TerrorRaidManager.triggerGroundRaid(serverLevel, this.blockPosition(), killer);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                TerrorRaidScheduler.Failure.DEATH_IMPACT.warn(serverLevel, this.blockPosition(), e);
             }
         }
     }
 
-    private void spawnLootBarrels(ServerLevel level, BlockPos pos, Identifier lootTable1, Identifier lootTable2) {
-        BlockPos chestPos1 = findGroundPosition(level, pos);
-        BlockPos chestPos2 = findGroundPosition(level, pos.offset(2, 0, 2));
-
-        placeBarrelWithLoot(level, chestPos1, lootTable1);
-        placeBarrelWithLoot(level, chestPos2, lootTable2);
-    }
-
-    private static BlockPos findGroundPosition(Level level, BlockPos pos) {
-        while (!level.getBlockState(pos).isSolid() && pos.getY() > level.getMinY()) {
-            pos = pos.below();
-        }
-        return pos.above();
-    }
-
-    private void placeBarrelWithLoot(ServerLevel level, BlockPos pos, Identifier lootTable) {
-        level.setBlock(pos, Blocks.BARREL.defaultBlockState(), 3);
-        // Convert Identifier to ResourceKey<LootTable> for LootUtils
-        ResourceKey<LootTable> lootKey = ResourceKey.create(Registries.LOOT_TABLE, lootTable);
-        LootUtils.fillContainer(level, pos, lootKey, level.getRandom());
-    }
-
-    private void releaseSwarm(ServerLevel serverLevel) {
-        // Set phantom swarm flag and broadcast defeat message
-        // This replicates the original PhantomSwarmData behavior
+    private void broadcastDefeat(ServerLevel serverLevel) {
         Component message = Component.translatable("broadcast.jeg.terror_phantom_defeat");
         serverLevel.getServer().getPlayerList().broadcastSystemMessage(message, false);
     }
@@ -444,6 +385,13 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
         return this.entityData.get(IS_ROLLING);
     }
 
+    public float rollDegrees(float partialTick) {
+        if (!isRolling() || isDying()) {
+            return 0.0F;
+        }
+        return 360.0F * Mth.clamp((clientRollTicks - 1 + partialTick) / ROLL_TICKS, 0.0F, 1.0F);
+    }
+
     public void setRolling(boolean rolling) {
         this.entityData.set(IS_ROLLING, rolling);
     }
@@ -456,19 +404,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
         this.entityData.set(IS_DYING, dying);
     }
 
-    public AttackPhase getAttackPhase() {
-        return this.attackPhase;
-    }
-
-    /**
-     * Override in subclasses to customize orbit center calculation.
-     * Default implementation uses anchorPoint directly.
-     */
-    protected void updateOrbitCenter(LivingEntity target) {
-        // Base implementation - subclasses can override
-        this.orbitCenter = Vec3.atCenterOf(this.anchorPoint);
-    }
-
     /**
      * Override in subclasses to enforce flight height constraints.
      * Default implementation returns the target position unchanged.
@@ -476,6 +411,13 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
     protected Vec3 enforceFlightHeight(Vec3 targetPos) {
         // Base implementation - subclasses can override
         return targetPos;
+    }
+
+    /** Whether the target lives and, if a player, is neither in creative nor spectating. */
+    private boolean isTargetStillFair() {
+        LivingEntity target = this.getTarget();
+        return target != null && target.isAlive()
+                && !(target instanceof Player player && (player.isSpectator() || player.isCreative()));
     }
 
     // ========== AI GOALS ==========
@@ -570,7 +512,7 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
         private void doRoll() {
             TerrorPhantom.this.setRolling(true);
             TerrorPhantom.this.attackPhase = AttackPhase.ROLL;
-            TerrorPhantom.this.attackTimer = 100;
+            TerrorPhantom.this.attackTimer = ROLL_TICKS;
             setAnchorOvershot();
             this.nextSweepTick = this.adjustedTickDelay(200);
             TerrorPhantom.this.playSound(SoundEvents.PHANTOM_SWOOP, 30.0F, 0.45F + TerrorPhantom.this.random.nextFloat() * 0.1F);
@@ -642,16 +584,7 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
 
         @Override
         public boolean canContinueToUse() {
-            if (TerrorPhantom.this.isDying()) return false;
-
-            LivingEntity target = TerrorPhantom.this.getTarget();
-            if (target == null || !target.isAlive()) return false;
-
-            if (target instanceof Player player) {
-                if (player.isSpectator() || player.isCreative()) return false;
-            }
-
-            return canUse();
+            return TerrorPhantom.this.isTargetStillFair() && this.canUse();
         }
 
         @Override
@@ -666,7 +599,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
                 TerrorPhantom.this.moveTargetPoint = new Vec3(target.getX(), target.getY(0.5), target.getZ());
 
                 if (TerrorPhantom.this.getBoundingBox().inflate(0.2).intersects(target.getBoundingBox())) {
-                    // Deal melee damage to target
                     target.hurt(TerrorPhantom.this.damageSources().mobAttack(TerrorPhantom.this), 8.0F);
                     TerrorPhantom.this.attackPhase = AttackPhase.CIRCLE;
                     if (!TerrorPhantom.this.isSilent()) {
@@ -693,16 +625,7 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
 
         @Override
         public boolean canContinueToUse() {
-            if (TerrorPhantom.this.isDying()) return false;
-
-            LivingEntity target = TerrorPhantom.this.getTarget();
-            if (target == null || !target.isAlive()) return false;
-
-            if (target instanceof Player player) {
-                if (player.isSpectator() || player.isCreative()) return false;
-            }
-
-            return canUse();
+            return TerrorPhantom.this.isTargetStillFair() && this.canUse();
         }
 
         @Override
@@ -726,10 +649,8 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
                 anchor.getZ()
             );
 
-            // Grant invulnerability during roll
             TerrorPhantom.this.invulnerableTime = 20;
 
-            // Drop grenades periodically
             if (--this.grenadeTick == 0 && this.grenadeRollsLeft > 0) {
                 dropGrenadesRoll();
                 this.grenadeTick = 20;
@@ -781,14 +702,12 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
             this.tickCounter++;
 
             // Heal during swarm phase
-            if (TerrorPhantom.this.isHalfHealth) {
+            if (TerrorPhantom.this.isHalfHealth && TerrorPhantom.this.getHealth() > 0.0F) {
                 TerrorPhantom.this.setHealth(TerrorPhantom.this.getHealth() + 1);
             }
 
-            // Grant invulnerability
             TerrorPhantom.this.invulnerableTime = 20;
 
-            // Summon phantoms periodically
             if (this.tickCounter >= this.summonInterval) {
                 this.tickCounter = 0;
                 summonPhantoms();
@@ -803,22 +722,20 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
                     // Half-health swarm should summon the minion variant, not regular phantoms.
                     Phantom newPhantom = new PhantomGunnerMinion(ModEntities.PHANTOM_GUNNER_MINION.get(), serverLevel);
 
-                    if (newPhantom != null) {
-                        Vec3 spawnPos = TerrorPhantom.this.position().add(
-                            TerrorPhantom.this.getRandom().nextGaussian() * 2,
-                            2,
-                            TerrorPhantom.this.getRandom().nextGaussian() * 2
-                        );
-                        newPhantom.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-                        newPhantom.finalizeSpawn(
-                            serverLevel,
-                            serverLevel.getCurrentDifficultyAt(TerrorPhantom.this.blockPosition()),
-                            EntitySpawnReason.EVENT,
-                            null
-                        );
-                        newPhantom.setTarget(TerrorPhantom.this.getTarget());
-                        serverLevel.addFreshEntity(newPhantom);
-                    }
+                    Vec3 spawnPos = TerrorPhantom.this.position().add(
+                        TerrorPhantom.this.getRandom().nextGaussian() * 2,
+                        2,
+                        TerrorPhantom.this.getRandom().nextGaussian() * 2
+                    );
+                    newPhantom.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+                    newPhantom.finalizeSpawn(
+                        serverLevel,
+                        serverLevel.getCurrentDifficultyAt(TerrorPhantom.this.blockPosition()),
+                        EntitySpawnReason.EVENT,
+                        null
+                    );
+                    newPhantom.setTarget(TerrorPhantom.this.getTarget());
+                    serverLevel.addFreshEntity(newPhantom);
                 }
             }
         }
@@ -840,16 +757,7 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
 
         @Override
         public boolean canContinueToUse() {
-            if (TerrorPhantom.this.isDying()) return false;
-
-            LivingEntity target = TerrorPhantom.this.getTarget();
-            if (target == null || !target.isAlive()) return false;
-
-            if (target instanceof Player player) {
-                if (player.isSpectator() || player.isCreative()) return false;
-            }
-
-            return canUse();
+            return TerrorPhantom.this.isTargetStillFair() && this.canUse();
         }
 
         @Override
@@ -871,10 +779,8 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
                 anchor.getZ()
             );
 
-            // Grant brief invulnerability
             TerrorPhantom.this.invulnerableTime = 20;
 
-            // Drop grenades
             if (--this.grenadeTick == 0) {
                 dropGrenadeBomb();
                 this.grenadeTick = 2;
@@ -994,7 +900,6 @@ public class TerrorPhantom extends AbstractTerrorPhantom {
             LivingEntity target = TerrorPhantom.this.getTarget();
             if (target == null) return;
 
-            // Always look at target
             TerrorPhantom.this.getLookControl().setLookAt(target, 30.0F, 30.0F);
 
             // Check if we can shoot (can see through penetrable blocks like leaves)

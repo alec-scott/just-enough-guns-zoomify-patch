@@ -4,7 +4,6 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -148,16 +147,5 @@ public final class VehicleFurnace {
         this.litDuration = in.getIntOr("LitDuration", 0);
         this.cookingProgress = in.getIntOr("Cook", 0);
         this.cookingTotal = in.getIntOr("CookTotal", 0);
-    }
-
-    /** Items and state together, as the FSV-6's bays save them. */
-    public void save(ValueOutput out) {
-        ContainerHelper.saveAllItems(out.child("Items"), this.items.getItems());
-        this.saveState(out);
-    }
-
-    public void load(ValueInput in) {
-        in.child("Items").ifPresent(items -> ContainerHelper.loadAllItems(items, this.items.getItems()));
-        this.loadState(in);
     }
 }

@@ -63,7 +63,6 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
     private static final Component INFO_CRAFTED_AT = Component.translatable("gui.jeg.vehicle_assembling.info.crafted_at");
     private static final Component INFO_CRAFTED_TOOLTIP = Component.translatable("gui.jeg.vehicle_assembling.info.crafted_tooltip");
 
-    private static final int CARD = 0xF2151A1F, CARD_EDGE = 0xFF2B323A, WELL_RIM = 0xFF262D35, WELL = 0xFF101418;
     private static final int STAGE = 0xFF0C0F12, STAGE_FLOOR = 0xFF1B2228;
     private static final int CHIP_IDLE = 0x14FFFFFF, CHIP_HOVER = 0x26FFFFFF, CHIP_ON = 0x33F2B53A;
     private static final int ACCENT_HOVER = 0xFFFFC85A, ON_ACCENT = 0xFF231704;
@@ -313,9 +312,9 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
         HudKit.useDensity(this.minecraft.getWindow().getGuiScale());
         int x = this.leftPos;
         int y = this.topPos;
-        card(guiGraphics, x + LEFT_X, y + LIST_TOP, LEFT_W, LIST_BOTTOM - LIST_TOP);
-        card(guiGraphics, x + LEFT_X, y + INV_TOP, LEFT_W, HEIGHT - 2 - INV_TOP);
-        card(guiGraphics, x + CARD_X, y + CARD_TOP, CARD_W, CARD_BOTTOM - CARD_TOP);
+        VehicleScreen.card(guiGraphics, x + LEFT_X, y + LIST_TOP, LEFT_W, LIST_BOTTOM - LIST_TOP);
+        VehicleScreen.card(guiGraphics, x + LEFT_X, y + INV_TOP, LEFT_W, HEIGHT - 2 - INV_TOP);
+        VehicleScreen.card(guiGraphics, x + CARD_X, y + CARD_TOP, CARD_W, CARD_BOTTOM - CARD_TOP);
         this.drawSlotWells(guiGraphics);
 
         VehicleAssemblyRecipe recipe = this.selected();
@@ -336,13 +335,6 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
             return;
         }
         this.drawDetails(guiGraphics, recipe, mouseX, mouseY);
-    }
-
-    /** A card: the fill inside a thin edge, both with smooth rounded corners, and a soft amber line on top. */
-    private static void card(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        HudKit.roundRect(g, x, y, w, h, 3, CARD_EDGE);
-        HudKit.roundRect(g, x + 1, y + 1, w - 2, h - 2, 2, CARD);
-        g.fill(x + 4, y + 1, x + w - 4, y + 2, HudKit.fade(HudKit.ACCENT, 0.55F));
     }
 
     /** The stage: a dark well, lighter towards the bottom, the picked vehicle's model turning in it and its kind. */
@@ -480,7 +472,7 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
             return;
         }
 
-        Player player = this.minecraft == null ? null : this.minecraft.player;
+        Player player = this.minecraft.player;
         int rows = recipe.ingredients().size();
         int step = rows <= 0 ? 16 : Mth.clamp((this.topPos + ASSEMBLE_Y - 2 - top) / rows, 13, 17);
         int rowY = top;
@@ -590,8 +582,8 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
             int slotY = this.topPos + (row < 3 ? SLOTS_Y + row * 18 : HOTBAR_Y);
             for (int col = 0; col < 9; col++) {
                 int slotX = this.leftPos + 8 + col * 18;
-                guiGraphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY + 17, WELL_RIM);
-                guiGraphics.fill(slotX, slotY, slotX + 16, slotY + 16, WELL);
+                guiGraphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY + 17, VehicleScreen.WELL_RIM);
+                guiGraphics.fill(slotX, slotY, slotX + 16, slotY + 16, VehicleScreen.WELL);
                 guiGraphics.fill(slotX, slotY, slotX + 16, slotY + 1, 0x40000000);
             }
         }
@@ -615,7 +607,7 @@ public final class VehicleAssemblingScreen extends AbstractContainerScreen<Vehic
 
 
     private boolean hasCost(VehicleAssemblyRecipe recipe) {
-        Player player = this.minecraft == null ? null : this.minecraft.player;
+        Player player = this.minecraft.player;
         if (player == null) {
             return false;
         }

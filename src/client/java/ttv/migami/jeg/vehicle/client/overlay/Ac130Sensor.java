@@ -298,7 +298,7 @@ public final class Ac130Sensor {
         int headerHalf = renderTopBar(g, font, mc, camera, width, activeMode, gunner, locked);
         renderFrameGuides(g, width, height, headerHalf, frameTint, blend);
         renderTelemetryRails(g, font, mc, camera, width, height, bore.outOfArc(), locked, frameTint, blend);
-        renderOpticalReticle(g, width / 2, height / 2, locked, frameTint, blend);
+        renderOpticalReticle(g, width / 2, height / 2, frameTint, blend);
 
         int boreTint = bore.outOfArc() ? HudKit.BAD : HudKit.INFO;
         int bx = Mth.clamp(Math.round(bore.x() * width), 8, width - 8);
@@ -544,11 +544,8 @@ public final class Ac130Sensor {
         return -1.0D;
     }
 
-    private static void renderOpticalReticle(GuiGraphicsExtractor g, int cx, int cy, boolean locked,
-                                             int frameTint, float blend) {
-        float alpha = (locked ? 0.48F : 0.78F) * blend;
-        int armTint = HudKit.fade(frameTint, alpha);
-        int gateTint = HudKit.fade(frameTint, 0.36F * blend);
+    private static void renderOpticalReticle(GuiGraphicsExtractor g, int cx, int cy, int frameTint, float blend) {
+        int armTint = HudKit.fade(frameTint, 0.78F * blend);
         int gap = 18;
         int arm = 13;
 
@@ -559,18 +556,9 @@ public final class Ac130Sensor {
 
         shadowLine(g, cx, cy - gap - arm, cx, cy - gap, armTint);
         shadowLine(g, cx - 1, cy - gap - 7, cx + 1, cy - gap - 7, armTint);
-        if (!locked) {
-            shadowLine(g, cx, cy + gap, cx, cy + gap + arm - 2, armTint);
-            shadowLine(g, cx - 1, cy + gap + 6, cx + 1, cy + gap + 6, armTint);
-            shadowLine(g, cx, cy, cx, cy, HudKit.fade(HudKit.TEXT, 0.82F * blend));
-        }
-
-        int gx = 38;
-        int gy = 26;
-        cornerBracket(g, cx - gx, cy - gy, 4, 1, 1, gateTint);
-        cornerBracket(g, cx + gx, cy - gy, 4, -1, 1, gateTint);
-        cornerBracket(g, cx - gx, cy + gy, 4, 1, -1, gateTint);
-        cornerBracket(g, cx + gx, cy + gy, 4, -1, -1, gateTint);
+        shadowLine(g, cx, cy + gap, cx, cy + gap + arm - 2, armTint);
+        shadowLine(g, cx - 1, cy + gap + 6, cx + 1, cy + gap + 6, armTint);
+        shadowLine(g, cx, cy, cx, cy, HudKit.fade(HudKit.TEXT, 0.82F * blend));
     }
 
     private static void cornerBracket(GuiGraphicsExtractor g, int x, int y, int length, int dx, int dy, int colour) {

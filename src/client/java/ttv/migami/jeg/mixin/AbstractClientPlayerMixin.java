@@ -26,7 +26,7 @@ public final class AbstractClientPlayerMixin {
         AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
         jeg$cancelGunWeightFov(player, cir);
         ItemStack mainHand = player.getMainHandItem();
-        if (!(mainHand.getItem() instanceof GunItem gun)) {
+        if (!(mainHand.getItem() instanceof GunItem)) {
             return;
         }
 

@@ -1,6 +1,5 @@
 package ttv.migami.jeg.entity;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -8,10 +7,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.AbstractCandleBlock;
-import net.minecraft.world.level.block.BaseFireBlock;
-import net.minecraft.world.level.block.CampfireBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
@@ -63,39 +58,13 @@ public final class WaterBombEntity extends TimedThrowableItemProjectile {
         serverLevel.sendParticles(ParticleTypes.SPLASH, this.getX(), this.getY(), this.getZ(), 45, 1.2D, 0.6D, 1.2D, 0.03D);
         serverLevel.sendParticles(ParticleTypes.BUBBLE, this.getX(), this.getY(), this.getZ(), 25, 1.0D, 0.5D, 1.0D, 0.02D);
 
-        extinguishNearby(serverLevel, this.blockPosition(), 4);
+        extinguishNearby(serverLevel, this.blockPosition(), 4, 1.0F, 1.1F);
 
         for (LivingEntity target : serverLevel.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(WATER_RADIUS))) {
             if (!target.isAlive() || target.distanceToSqr(this) > WATER_RADIUS * WATER_RADIUS) {
                 continue;
             }
             target.extinguishFire();
-        }
-    }
-
-    private static void extinguishNearby(ServerLevel level, BlockPos center, int radius) {
-        boolean extinguished = false;
-        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -2, -radius), center.offset(radius, 2, radius))) {
-            BlockState state = level.getBlockState(pos);
-            if (state.getBlock() instanceof BaseFireBlock) {
-                level.removeBlock(pos, false);
-                extinguished = true;
-                continue;
-            }
-            if (CampfireBlock.isLitCampfire(state)) {
-                CampfireBlock.dowse(null, level, pos, state);
-                level.setBlock(pos, state.setValue(CampfireBlock.LIT, Boolean.FALSE), 11);
-                extinguished = true;
-                continue;
-            }
-            if (AbstractCandleBlock.isLit(state)) {
-                AbstractCandleBlock.extinguish(null, state, level, pos);
-                extinguished = true;
-            }
-        }
-
-        if (extinguished) {
-            level.playSound(null, center, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1.0F, 1.1F);
         }
     }
 }

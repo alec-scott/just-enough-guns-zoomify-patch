@@ -615,12 +615,6 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
     private static final float[] TRACK_SAMPLE = new float[3];
 
     /**
-     * The shared track driver (guide section 5): each link of each side is moved along the track's path to where the
-     * distance that track has run puts it, and turned to the path's direction; the road wheels, sprockets, idlers and
-     * rollers turn by the same distance over their radius. The refit computed the path in the model's (file) sense; the
-     * snapshot's X rotation is the negative of the file's.
-     */
-    /**
      * The sprung bones of vehicles whose running gear (tracks, road wheels, wheels) are bones of their own: the suspension's
      * squat, dive and roll (VehicleFeel) move these and leave the running gear on the ground. Rolling the whole model
      * pushed the outer track into the dirt in a hard turn and the front of the tracks into it braking (the user's review,
@@ -684,6 +678,12 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         }
     }
 
+    /**
+     * The shared track driver (guide section 5): each link of each side is moved along the track's path to where the
+     * distance that track has run puts it, and turned to the path's direction; the road wheels, sprockets, idlers and
+     * rollers turn by the same distance over their radius. The refit computed the path in the model's (file) sense; the
+     * snapshot's X rotation is the negative of the file's.
+     */
     private static void updateTracks(VehicleEntity vehicle, ttv.migami.jeg.vehicle.data.subdata.TrackInfo tracks, float partialTick,
                                      com.geckolib.renderer.base.BoneSnapshots snapshots) {
         int links = tracks.links();
@@ -882,15 +882,15 @@ abstract class AbstractVehicleGeoRenderer<T extends VehicleEntity> extends GeoEn
         return 0;
     }
 
+    /** The pickup's left door: its bone's pivot and the hinge at its front outer edge (model px, design/pickup/rig.json). */
+    private static final float PICKUP_DOOR_PIVOT_X = 13.765F, PICKUP_DOOR_PIVOT_Z = -22.144F;
+    private static final float PICKUP_DOOR_HINGE_X = 14.4F, PICKUP_DOOR_HINGE_Z = -23.25F;
+
     /**
      * Turns a door about Y on a hinge other than its bone's pivot (SBW's pivots sit mid-door): the bone turns about its
      * pivot P and is moved by (I - R)(H - P), so it turns about the hinge H instead. Coordinates are GeckoLib's (model
      * pixels with X mirrored from the Bedrock file), x and z only.
      */
-    /** The pickup's left door: its bone's pivot and the hinge at its front outer edge (model px, design/pickup/rig.json). */
-    private static final float PICKUP_DOOR_PIVOT_X = 13.765F, PICKUP_DOOR_PIVOT_Z = -22.144F;
-    private static final float PICKUP_DOOR_HINGE_X = 14.4F, PICKUP_DOOR_HINGE_Z = -23.25F;
-
     private static void swingAboutHinge(com.geckolib.renderer.base.BoneSnapshots snapshots, String bone, float angle,
                                         float pivotX, float pivotZ, float hingeX, float hingeZ) {
         if (angle == 0.0F) {

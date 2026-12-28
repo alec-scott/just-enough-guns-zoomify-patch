@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.handler.AimingHandler;
+import ttv.migami.jeg.gun.CrosshairDot;
 import ttv.migami.jeg.gun.GunScopeSupport;
 import ttv.migami.jeg.init.ModSounds;
 import ttv.migami.jeg.item.GunItem;
@@ -196,6 +197,11 @@ public final class CrosshairHandler {
         drawDynamicPart(guiGraphics, DYNAMIC_H, centerX + offset + halfLength, centerY, DYNAMIC_LINE_LENGTH, 1.0F, 5, 8, 4, 1);
         drawDynamicPart(guiGraphics, DYNAMIC_V, centerX, centerY - offset - halfLength, 1.0F, DYNAMIC_LINE_LENGTH, 0, 0, 1, 4);
         drawDynamicPart(guiGraphics, DYNAMIC_V, centerX, centerY + offset + halfLength, 1.0F, DYNAMIC_LINE_LENGTH, 8, 5, 1, 4);
+
+        float minimumSpread = GunItem.getMinimumClientSpreadDegrees(player, stack, gun.getStats(), aiming > 0.5F);
+        if (CrosshairDot.isShown(Config.dynamicCrosshairDotMode(), spread, minimumSpread, Config.dynamicCrosshairDotThreshold())) {
+            drawTexture(guiGraphics, DOT, centerX + 0.5F, centerY + 0.5F, 8.0F, 1.0F);
+        }
     }
 
     private static Identifier configuredCrosshairId() {

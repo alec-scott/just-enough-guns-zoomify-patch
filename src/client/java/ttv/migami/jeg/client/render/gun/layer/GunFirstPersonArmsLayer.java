@@ -63,9 +63,7 @@ public final class GunFirstPersonArmsLayer extends GeoRenderLayer<AnimatedGunIte
 
         String gunId = gun.getStats().id().getPath();
         boolean suppressLeftArm = "typhoonee".equals(gunId);
-        GunPoseProfile profile = item instanceof AnimatedGunItem animatedGun
-                ? GunPoseProfile.forGun(animatedGun.getStats().id())
-                : GunPoseProfile.forGun(Identifier.fromNamespaceAndPath("jeg", "abstract_gun"));
+        GunPoseProfile profile = GunPoseProfile.forGun(gun.getStats().id());
         // With a minigun in each hand, each gun is held by the one hand on its own side.
         AbstractClientPlayer viewer = Minecraft.getInstance().player;
         boolean dualMinigun = viewer != null && MinigunSpin.isDualWielding(viewer);
@@ -176,13 +174,8 @@ public final class GunFirstPersonArmsLayer extends GeoRenderLayer<AnimatedGunIte
                 ArmSide side,
                 boolean wristAnchor
         ) {
-            PartState state = PartState.capture(part);
-            try {
-                prepareArmPart(part, side, wristAnchor);
-                part.render(poseStack, buffer, light, OverlayTexture.NO_OVERLAY);
-            } finally {
-                state.restore(part);
-            }
+            prepareArmPart(part, side, wristAnchor);
+            part.render(poseStack, buffer, light, OverlayTexture.NO_OVERLAY);
         }
 
         private static void prepareArmPart(ModelPart part, ArmSide side, boolean wristAnchor) {
@@ -198,45 +191,6 @@ public final class GunFirstPersonArmsLayer extends GeoRenderLayer<AnimatedGunIte
             part.xScale = ARM_WIDTH_SCALE;
             part.yScale = ARM_HEIGHT_SCALE;
             part.zScale = ARM_DEPTH_SCALE;
-        }
-
-        private record PartState(
-                float x,
-                float y,
-                float z,
-                float xRot,
-                float yRot,
-                float zRot,
-                float xScale,
-                float yScale,
-                float zScale,
-                boolean visible
-        ) {
-            private static PartState capture(ModelPart part) {
-                return new PartState(
-                        part.x,
-                        part.y,
-                        part.z,
-                        part.xRot,
-                        part.yRot,
-                        part.zRot,
-                        part.xScale,
-                        part.yScale,
-                        part.zScale,
-                        part.visible
-                );
-            }
-
-            private void restore(ModelPart part) {
-                part.setPos(x, y, z);
-                part.xRot = xRot;
-                part.yRot = yRot;
-                part.zRot = zRot;
-                part.xScale = xScale;
-                part.yScale = yScale;
-                part.zScale = zScale;
-                part.visible = visible;
-            }
         }
     }
 }

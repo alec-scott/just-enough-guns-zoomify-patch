@@ -117,16 +117,16 @@ final class CliffTerrain {
         }
     }
 
+    static Aquifer.FluidPicker fluids(NoiseGeneratorSettings settings) {
+        var lava = new Aquifer.FluidStatus(-54, Blocks.LAVA.defaultBlockState());
+        var sea = new Aquifer.FluidStatus(settings.seaLevel(), settings.defaultFluid());
+        return (x, y, z) -> y < Math.min(-54, settings.seaLevel()) ? lava : sea;
+    }
+
     private static final class Batch extends NoiseChunk {
         Batch(GenerationContext context, int x, int z, NoiseSettings shape, NoiseGeneratorSettings settings) {
             super(16 / shape.getCellWidth(), context.randomState(), x, z, shape,
                     Beardifier.EMPTY, settings, fluids(settings), Blender.empty());
-        }
-
-        private static Aquifer.FluidPicker fluids(NoiseGeneratorSettings settings) {
-            var lava = new Aquifer.FluidStatus(-54, Blocks.LAVA.defaultBlockState());
-            var sea = new Aquifer.FluidStatus(settings.seaLevel(), settings.defaultFluid());
-            return (x, y, z) -> y < Math.min(-54, settings.seaLevel()) ? lava : sea;
         }
 
         NoiseColumn[] sample(int x, int z, NoiseSettings shape, BlockState solid, int bottom) {

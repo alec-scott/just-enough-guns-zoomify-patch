@@ -47,10 +47,6 @@ public final class VehicleSoundHelper {
 
     private VehicleSoundHelper() {}
 
-    public static SoundEvent lockWarning() {
-        return lockedWarning();
-    }
-
     public static SoundEvent lockingWarning() {
         DeferredHolder<SoundEvent, SoundEvent> sound = ModSounds.ALL.get(LOCKING_WARNING);
         return sound != null ? sound.get() : SoundEvents.NOTE_BLOCK_PLING.value();
@@ -94,14 +90,6 @@ public final class VehicleSoundHelper {
     public static SoundEvent jetCockpitSound(VehicleEntity vehicle, String name) {
         SoundEvent cockpit = jetSound(vehicle, name + "_cockpit");
         return cockpit != null ? cockpit : jetSound(vehicle, name);
-    }
-
-    public static SoundEvent jetGearSound(VehicleEntity vehicle) {
-        return jetSound(vehicle, "gear");
-    }
-
-    public static SoundEvent jetTouchdownSound(VehicleEntity vehicle) {
-        return jetSound(vehicle, "touchdown");
     }
 
     /** A helicopter's machine gun, as opposed to its rockets and missiles. */

@@ -559,12 +559,4 @@ public final class VehicleInputHandler {
     public static boolean shouldIgnoreVehicleInventoryKey() {
         return ignoreVehicleInventoryUntilRelease || vehicleInventoryInputBlockTicks > 0;
     }
-
-    public static void suppressPlayerInventoryClickOnce() {
-        suppressPlayerInventoryClick = true;
-    }
-
-    public static void suppressVehicleInventoryClickOnce() {
-        suppressVehicleInventoryClick = true;
-    }
 }

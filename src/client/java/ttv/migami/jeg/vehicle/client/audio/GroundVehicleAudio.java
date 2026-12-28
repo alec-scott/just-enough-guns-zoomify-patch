@@ -30,8 +30,8 @@ public final class GroundVehicleAudio {
     private static final Map<Integer, Group> GROUPS = new HashMap<>();
     private static final Map<Integer, Boolean> LAST_RUNNING = new HashMap<>();
     /**
-     * The pickup's cab doors, heard as they swing (the renderer's VehicleDoors: open over 10 ticks while someone boards
-     * or leaves, held 40, shut over 15): per vehicle, the passenger count last seen and the tick the slam is due.
+     * The pickup's cab doors, heard as they swing ({@link VehicleEntity#doorOpen}: open over 10 ticks while someone
+     * boards or leaves, held 40, shut over 15): per vehicle, the passenger count last seen and the tick the slam is due.
      */
     private static final Map<Integer, int[]> DOORS = new HashMap<>();
     private static final int DOOR_SLAM_TICKS = 62;
@@ -46,8 +46,9 @@ public final class GroundVehicleAudio {
 
     private GroundVehicleAudio() {}
 
-    /** The vehicle's sound-making state one tick, kept so listeners further off hear it as it was. */
     /**
+     * The vehicle's sound-making state one tick, kept so listeners further off hear it as it was.
+     *
      * @param rpm  engine speed, 0 (stopped) to 1 (governed): 0.15 at idle
      * @param load how hard the engine works, 0 (idling, coasting) to 1 (pulling flat out): crossfades idle into load
      */

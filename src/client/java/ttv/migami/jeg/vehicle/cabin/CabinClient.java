@@ -21,7 +21,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4d;
@@ -114,7 +113,6 @@ public final class CabinClient {
         return aboardId;
     }
 
-    /** How many other people stand in this vehicle's cabin, as the server last said (the pilot's HUD). */
     /** The cabin vehicle a player stands in on this client (the local player or someone else aboard), or -1. */
     public static int cabinOf(Entity entity) {
         Minecraft mc = Minecraft.getInstance();
@@ -125,6 +123,7 @@ public final class CabinClient {
         return entry == null ? -1 : (int) entry[0];
     }
 
+    /** How many other people stand in this vehicle's cabin, as the server last said (the pilot's HUD). */
     public static int othersAboard(int vehicleId) {
         int count = 0;
         for (Object[] entry : OCCUPANTS.values()) {

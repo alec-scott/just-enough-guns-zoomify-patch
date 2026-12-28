@@ -23,8 +23,4 @@ public final class VehicleArmorProfile {
     public VehiclePartArmorProfile fallback() {
         return this.fallback;
     }
-
-    public Map<OBBInfo.Part, VehiclePartArmorProfile> parts() {
-        return Map.copyOf(this.parts);
-    }
 }

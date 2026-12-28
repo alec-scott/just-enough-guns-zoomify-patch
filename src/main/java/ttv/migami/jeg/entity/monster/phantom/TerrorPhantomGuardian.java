@@ -1,6 +1,5 @@
 package ttv.migami.jeg.entity.monster.phantom;
 
-import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -18,7 +17,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
-import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,7 +39,6 @@ import ttv.migami.jeg.entity.GrenadeEntity;
 public class TerrorPhantomGuardian extends TerrorPhantom {
     // Guardian parameters
     private static final double SKYSHIP_VERTICAL_RANGE = 128.0D;
-    private static final double SKYSHIP_DETECTION_RADIUS = 160.0D;
     private static final double ACTIVE_DETECTION_RADIUS = 85.0D; // Increased from 56 by 29 blocks
     private static final double PASSIVE_RETALIATION_RADIUS = 180.0D;
     private static final int TARGET_LOST_SIGHT_FORGET_TICKS = 20 * 5;
@@ -98,7 +95,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
     private double deathCirclingAngle;
     private double deathCirclingRadius;
     private Vec3 lastEffectiveFirePos;
-    private long lastEffectiveFireTick = Long.MIN_VALUE;
     private long lastSupportSpawnTick = -SUPPORT_SPAWN_COOLDOWN_TICKS;
     private int targetLostSightTicks = 0;
 
@@ -161,7 +157,7 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
         super.die(source);
 
         // Handle guardian-specific death behavior
-        if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
+        if (!this.level().isClientSide() && this.level() instanceof ServerLevel) {
 
             // Start guardian death sequence
             this.guardianDeathTicks = 0;
@@ -189,7 +185,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
             return;
         }
 
-        // Store death position for circling center
         if (this.deathCirclingCenter == null) {
             this.deathCirclingCenter = this.position();
             this.deathCirclingAngle = 0.0D;
@@ -209,7 +204,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
 
         // Drop grenades every 10 ticks (6 grenades total during circling phase)
         if (this.guardianDeathTicks % 10 == 0) {
-            // Create grenade with death animation parameters
             GrenadeEntity grenade = new GrenadeEntity(serverLevel, this, 3.0F, 40, true);
             Vec3 origin = this.position().add(0.0D, -2.0D, 0.0D);
             grenade.initialisePosition(origin);
@@ -281,10 +275,8 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
         this.guardianFinalExplosion = true;
 
         if (this.level() instanceof ServerLevel serverLevel) {
-            // Final explosion
             serverLevel.explode(this, this.getX(), this.getY(), this.getZ(), 4.5F, Level.ExplosionInteraction.MOB);
 
-            // Spawn phantom gunners
             if (shouldSpawnPhantomGunnersOnDeath()) {
                 spawnPhantomGunners(serverLevel);
             }
@@ -310,15 +302,11 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
         int count = 2 + level.getRandom().nextInt(2); // Spawn 2-3 phantom gunners like original
         BlockPos origin = this.blockPosition();
 
-        // Find and target nearest player
         LivingEntity target = level.getNearestEntity(Player.class, TargetingConditions.DEFAULT, null,
             origin.getX(), origin.getY(), origin.getZ(), new AABB(origin).inflate(64.0D));
 
         for (int i = 0; i < count; i++) {
             PhantomGunner gunner = new PhantomGunnerMinion(ModEntities.PHANTOM_GUNNER_MINION.get(), level);
-            if (gunner == null) {
-                continue;
-            }
             Vec3 offset = Vec3.directionFromRotation(0.0F, level.getRandom().nextFloat() * 360.0F).scale(6.0D + level.getRandom().nextDouble() * 4.0D);
             Vec3 spawnCenter = this.position().add(offset.x, 4.0D + level.getRandom().nextInt(4), offset.z);
             BlockPos spawnPos = BlockPos.containing(spawnCenter);
@@ -327,7 +315,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
             gunner.yRotO = gunner.getYRot();
             gunner.finalizeSpawn(level, level.getCurrentDifficultyAt(spawnPos), EntitySpawnReason.EVENT, null);
 
-            // Set target to nearest player
             if (target != null) {
                 gunner.setTarget(target);
             }
@@ -347,27 +334,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
         }
     }
 
-    /**
-     * Sets the anchor point and tether radius for this guardian.
-     */
-    public void setAnchor(BlockPos pos, int radius) {
-        this.desiredAnchor = pos.immutable();
-        this.deckResolved = false;
-        this.deckHeight = this.desiredAnchor.getY();
-        this.anchorPos = this.desiredAnchor;
-        this.tetherRadius = radius;
-        Vec3 center = Vec3.atCenterOf(this.anchorPos);
-        this.orbitCenter = center.add(0.0D, PREFERRED_FLIGHT_HEIGHT_ABOVE_DECK, 0.0D);
-        this.setPos(center.x, this.orbitCenter.y + INITIAL_ASCENT_HEIGHT, center.z);
-        this.setDeltaMovement(Vec3.ZERO);
-        this.setPersistenceRequired();
-        this.anchorPoint = new BlockPos(
-            this.anchorPos.getX(),
-            this.anchorPos.getY() + PREFERRED_FLIGHT_HEIGHT_ABOVE_DECK + IDLE_ALTITUDE_BONUS,
-            this.anchorPos.getZ()
-        );
-    }
-
     public void initialiseDeckAnchor(BlockPos deckAnchor, int radius) {
         this.desiredAnchor = deckAnchor.immutable();
         this.anchorPos = deckAnchor;
@@ -384,62 +350,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
             this.anchorPos.getY() + PREFERRED_FLIGHT_HEIGHT_ABOVE_DECK + IDLE_ALTITUDE_BONUS,
             this.anchorPos.getZ()
         );
-    }
-
-    /**
-     * Overrides orbit center calculation to stay near anchor point.
-     * Ensures Guardian never flies outside the structure area.
-     */
-    @Override
-    protected void updateOrbitCenter(LivingEntity target) {
-        if (this.anchorPos == null) {
-            // Fallback to default behavior if no anchor set
-            super.updateOrbitCenter(target);
-            return;
-        }
-
-        Vec3 anchorVec = Vec3.atCenterOf(this.anchorPos);
-        int orbitY = this.anchorPos.getY() + PREFERRED_FLIGHT_HEIGHT_ABOVE_DECK;
-
-        // Calculate orbit center constrained to tether radius
-        if (target != null && target.isAlive()) {
-            Vec3 targetPos = target.position();
-
-            // Calculate vector from anchor to target
-            Vec3 toTarget = new Vec3(
-                targetPos.x - anchorVec.x,
-                0, // Ignore vertical component for horizontal tethering
-                targetPos.z - anchorVec.z
-            );
-            double distance = toTarget.length();
-
-            // If target is outside tether radius, clamp to edge of radius
-            if (distance > this.tetherRadius * 0.8D) { // Use 80% of radius for safer margin
-                toTarget = toTarget.normalize().scale(this.tetherRadius * 0.8D);
-            }
-
-            // Set orbit center within tether radius, elevated well above deck
-            Vec3 desiredCenter = new Vec3(
-                anchorVec.x + toTarget.x,
-                orbitY,
-                anchorVec.z + toTarget.z
-            );
-
-            // Smooth transition to new orbit center
-            if (this.orbitCenter.equals(Vec3.ZERO)) {
-                this.orbitCenter = desiredCenter;
-            } else {
-                // Slower lerp for Guardian to maintain stable patrol
-                this.orbitCenter = this.orbitCenter.lerp(desiredCenter, 0.03D);
-            }
-        } else {
-            // No target - orbit around anchor at high altitude
-            this.orbitCenter = new Vec3(
-                this.anchorPos.getX() + 0.5D,
-                orbitY + IDLE_ALTITUDE_BONUS,
-                this.anchorPos.getZ() + 0.5D
-            );
-        }
     }
 
     /**
@@ -804,7 +714,6 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
         }
 
         this.lastEffectiveFirePos = player.position();
-        this.lastEffectiveFireTick = level.getGameTime();
         updateGuardianSupport(level, this.lastEffectiveFirePos);
     }
 
@@ -926,7 +835,7 @@ public class TerrorPhantomGuardian extends TerrorPhantom {
         if (anchorX != Integer.MIN_VALUE && anchorY != Integer.MIN_VALUE && anchorZ != Integer.MIN_VALUE) {
             BlockPos anchor = new BlockPos(anchorX, anchorY, anchorZ);
             if (resolved) {
-                if (this.level() instanceof ServerLevel serverLevel) {
+                if (this.level() instanceof ServerLevel) {
                     this.initialiseDeckAnchor(anchor, this.tetherRadius);
                 } else {
                     this.desiredAnchor = anchor;

@@ -445,7 +445,6 @@ public class HelicopterReboardClientGameTest implements FabricClientGameTest {
         // Hands off for 20 s: the pitch against the settled value, and where the aim, the shown aim and the thrust tilt are (what runs away).
         double level = settled[PITCH];
         double maxDrift = 0.0D, maxAim = 0.0D;
-        double[] clientEnd = null;
         StringBuilder timeline = new StringBuilder();
         for (int i = 0; i < 400; i++) {
             context.waitTick();
@@ -457,7 +456,6 @@ public class HelicopterReboardClientGameTest implements FabricClientGameTest {
             maxAim = Math.max(maxAim, Math.abs(sv[AIM]));
             if (i % 20 == 0) {
                 double[] cl = context.computeOnClient(mc -> clientSample((VehicleEntity) mc.level.getEntity(id)));
-                clientEnd = cl;
                 // What the pilot's client sends as the mouse: the smoothed value, the delta it is made from, and the cursor row.
                 double[] mouse = context.computeOnClient(mc -> new double[]{ttv.migami.jeg.vehicle.client.VehicleClientState.mouseLerpY(),
                         ttv.migami.jeg.vehicle.client.VehicleClientState.mouseDeltaY(), mc.mouseHandler.ypos()});

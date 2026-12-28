@@ -94,6 +94,7 @@ final class OutpostSites extends SavedData {
         long readyAt;
         long lastContact;
         long lastVehicleContact = -1;
+        UUID polarStepAttempt;
         UUID attacker;
         long attackedUntil;
 

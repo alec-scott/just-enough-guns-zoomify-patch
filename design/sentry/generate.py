@@ -22,6 +22,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 import refit_lib as L  # noqa: E402
+from refit_lib import json_rows  # noqa: E402
 import render_geo as R  # noqa: E402
 
 ID = "sentry"
@@ -292,14 +293,6 @@ def to_data(p):
 
 def pose(elevation=0.0, yaw=0.0):
     return {"turret": (0, yaw, 0), "barrel": (-elevation, 0, 0)}
-
-
-def json_rows(obb):
-    rows = []
-    for row in obb:
-        keys = ["part", "x", "y", "z", "half_width", "half_height", "half_depth"] + (["follows"] if "follows" in row else [])
-        rows.append("    {" + ", ".join(f'"{k}": {json.dumps(row[k] if isinstance(row[k], str) else float(row[k]))}' for k in keys) + "}")
-    return rows
 
 
 def bake():

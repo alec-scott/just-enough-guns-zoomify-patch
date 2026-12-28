@@ -120,10 +120,6 @@ public final class BallisticProtection {
         };
     }
 
-    public static BallisticResult applyToArmorHit(float rawDamage, GunStats stats, ItemStack armorStack, EquipmentSlot slot, boolean rocketDirectHit) {
-        return applyToArmorHit(rawDamage, stats, armorStack, slot, rocketDirectHit, 1.0F);
-    }
-
     public static BallisticResult applyToArmorHit(float rawDamage, GunStats stats, ItemStack armorStack, EquipmentSlot slot, boolean rocketDirectHit, float armorPiercingMultiplier) {
         if (!(armorStack.getItem() instanceof BulletproofArmorItem armorItem)) {
             return BallisticResult.unmodified(rawDamage);

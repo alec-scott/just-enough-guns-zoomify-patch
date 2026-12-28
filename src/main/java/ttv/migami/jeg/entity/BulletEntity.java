@@ -9,8 +9,6 @@ import javax.annotation.Nullable;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -52,8 +50,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.neoforged.neoforge.registries.DeferredHolder;
 import ttv.migami.jeg.Config;
+import ttv.migami.jeg.event.MedalAwards;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.faction.GunnerFactionRelations;
 import ttv.migami.jeg.gun.BallisticProtection;
@@ -76,7 +74,7 @@ import ttv.migami.jeg.network.NetworkHandler;
 import ttv.migami.jeg.particle.ColoredFlareOption;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
-public class BulletEntity extends Projectile implements PillagerPlayerDamage.Carrier {
+public class BulletEntity extends Projectile implements PillagerPlayerDamage.Carrier, MedalAwards.Shot {
     public void setAttack(PillagerPlayerDamage attack) {
         this.attack = attack;
     }
@@ -91,6 +89,7 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
     private static final EntityDataAccessor<String> DATA_GUN = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> DATA_DAMAGE = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_LIFE = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.INT);
+    // Reserved yftm.38 wire slot. Removing it would renumber trail, impact and effect data.
     private static final EntityDataAccessor<Integer> DATA_FALLOFF_LIFE = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_TRAIL_COLOR = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_TRAIL_LENGTH = SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.FLOAT);
@@ -98,12 +97,9 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
     private static final Identifier FLAMETHROWER_ID = Reference.id("flamethrower");
     private static final Identifier FLARE_GUN_ID = Reference.id("flare_gun");
     private static final Identifier ROCKET_LAUNCHER_ID = Reference.id("rocket_launcher");
-    private static final Identifier GRENADE_LAUNCHER_ID = Reference.id("grenade_launcher");
     private static final Identifier HYPERSONIC_ID = Reference.id("hypersonic_cannon");
     private static final Identifier SUPERSONIC_SHOTGUN_ID = Reference.id("supersonic_shotgun");
     private static final Identifier TYPHOONEE_ID = Reference.id("typhoonee");
-    private static final Identifier COMPOUND_BOW_ID = Reference.id("compound_bow");
-    private static final Identifier PRIMITIVE_BOW_ID = Reference.id("primitive_bow");
     private static final Identifier VEHICLE_20MM_CANNON_ID = Reference.id("vehicle_20mm_cannon");
     private static final Identifier VEHICLE_30MM_CANNON_ID = Reference.id("vehicle_30mm_cannon");
     private static final Identifier VEHICLE_25MM_CANNON_ID = Reference.id("vehicle_25mm_cannon");
@@ -172,10 +168,9 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
     private static final float EXPLOSIVE_MUZZLE_STONE_BREAK_CHANCE = 0.05F;
     private static final float EXPLOSIVE_MUZZLE_ARMOR_PIERCING_MULTIPLIER = 0.75F;
 
-    // Client-side only: track if we've hit a solid block (to stop particle rendering permanently)
-    private boolean clientHitSolidBlock = false;
     private boolean medalsEnabled;
     private boolean justEnoughAmmoMedal;
+    private boolean silenced;
 
     /** Server-side: keeps a helicopter rocket flying and in sight past the loaded world. */
     @Nullable
@@ -202,7 +197,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         this.entityData.set(DATA_GUN, stats.id().toString());
         this.entityData.set(DATA_DAMAGE, damage);
         this.entityData.set(DATA_LIFE, projectileLifeFor(stats));
-        this.entityData.set(DATA_FALLOFF_LIFE, Math.max(1, stats.projectileLife()));
         this.entityData.set(DATA_TRAIL_COLOR, stats.trailColor());
         this.entityData.set(DATA_TRAIL_LENGTH, stats.clampedTrailLength());
         this.entityData.set(DATA_SIZE, stats.clampedProjectileSize());
@@ -210,7 +204,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         // From someone standing in a moving cabin, the round leaves with the cabin's motion too (vehicle/cabin).
         this.setVelocityAndRotation(level.isClientSide() ? velocity : velocity.add(ttv.migami.jeg.vehicle.cabin.CabinNetwork.carriedVelocity(shooter)));
         this.setNoGravity(false);
-        // DO NOT use noPhysics for flare gun - it prevents proper ticking
         this.refreshDimensions();
         this.setOldPosAndRot();
     }
@@ -227,7 +220,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         this.entityData.set(DATA_GUN, stats.id().toString());
         this.entityData.set(DATA_DAMAGE, damage);
         this.entityData.set(DATA_LIFE, projectileLifeFor(stats));
-        this.entityData.set(DATA_FALLOFF_LIFE, Math.max(1, stats.projectileLife()));
         this.entityData.set(DATA_TRAIL_COLOR, stats.trailColor());
         this.entityData.set(DATA_TRAIL_LENGTH, stats.clampedTrailLength());
         this.entityData.set(DATA_SIZE, stats.clampedProjectileSize());
@@ -304,14 +296,9 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
     }
 
     /**
-     * {@code base}, but the explosion's damage to entities is scaled by {@code scale}: blocks, knockback and which entities
-     * it reaches are unchanged.
+     * {@code calculator}, but the explosion's damage to entities is scaled by {@code scale}: blocks, knockback and which
+     * entities it reaches are unchanged.
      */
-    public static net.minecraft.world.level.ExplosionDamageCalculator scaleEntityDamage(
-            net.minecraft.world.level.ExplosionDamageCalculator base, float scale) {
-        return scaleEntityDamage(base, scale, PillagerPlayerDamage.NONE, null);
-    }
-
     public static net.minecraft.world.level.ExplosionDamageCalculator scaleEntityDamage(
             net.minecraft.world.level.ExplosionDamageCalculator calculator, float scale, PillagerPlayerDamage attack, Entity direct) {
         if (scale == 1.0F && attack == PillagerPlayerDamage.NONE) {
@@ -482,11 +469,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         this.noBlockDamage = true;
     }
 
-    /** Whether the round breaks no blocks (setNoBlockDamage). */
-    public boolean isNoBlockDamage() {
-        return this.noBlockDamage;
-    }
-
     /** A base guard's round (the sentry's): see {@link #setSparesFriendlyVehicles()}. */
     private boolean sparesFriendlyVehicles;
 
@@ -538,8 +520,19 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         return distance < 256.0D * 256.0D;
     }
 
-    public void setMedalsEnabled(boolean medalsEnabled) {
-        this.medalsEnabled = medalsEnabled;
+    @Override
+    public void setMedals(boolean enabled, boolean lastRound, boolean silenced) {
+        this.medalsEnabled = enabled;
+        this.justEnoughAmmoMedal = lastRound;
+        this.silenced = silenced;
+    }
+
+    private void ignite(Entity target, float seconds) {
+        int before = target.getRemainingFireTicks();
+        attack.ignite(target, seconds);
+        if (target.getRemainingFireTicks() > before) {
+            MedalAwards.recordBurn(this, target);
+        }
     }
 
     /** Punch and Flame from the gun that fired this bullet (see GunBowEnchantments). */
@@ -548,20 +541,23 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         this.flame = flame;
     }
 
+    @Override
     public boolean shouldSendMedals() {
         return medalsEnabled && !Config.hideMedals();
-    }
-
-    public void setJustEnoughAmmoMedal(boolean justEnoughAmmoMedal) {
-        this.justEnoughAmmoMedal = justEnoughAmmoMedal;
     }
 
     public void setFlareColor(int color) {
         this.entityData.set(DATA_FLARE_COLOR, color & 0xFFFFFF);
     }
 
-    public boolean shouldSendJustEnoughAmmoMedal() {
+    @Override
+    public boolean firedAsLastRound() {
         return justEnoughAmmoMedal;
+    }
+
+    @Override
+    public boolean firedSilenced() {
+        return silenced;
     }
 
     @Override
@@ -698,7 +694,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
                     }
                 }
 
-                // Check block raycast result
                 if (blockRaycast.getType() != HitResult.Type.BLOCK) {
                     break;
                 }
@@ -730,8 +725,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
                     // Update for next iteration
                     searchStart = exitPoint;
                     remainingMotion = direction.scale(remainingDistance);
-
-                    // Continue loop to check for more collisions
                 } else {
                     // Solid block - stop
                     this.entityData.set(DATA_HIT_SOLID_BLOCK, true);  // Sync to client!
@@ -793,6 +786,8 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         Entity entity = result.getEntity();
         Entity owner = this.getOwner();
 
+        boolean livePhantom = entity instanceof AbstractTerrorPhantom phantom && phantom.canReceiveLethalHit();
+
         // 1.20.1 flare parity: direct hits ignite target, no explosion detonation.
         Identifier gunId = Identifier.parse(this.entityData.get(DATA_GUN));
         if (gunId.equals(FLARE_GUN_ID)) {
@@ -814,12 +809,12 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
                         NetworkHandler.sendHitMarker(shooter, living, isCriticalHit(result, living));
                     }
                     if (hurt) {
-                        applyKillEffect(living, result);
+                        applyKillEffect(living, result, livePhantom);
                     }
                 } else {
                     hitEntity.hurt(source, this.entityData.get(DATA_DAMAGE));
                 }
-                attack.ignite(hitEntity, 5);
+                this.ignite(hitEntity, 5);
             }
             this.discard();
             return;
@@ -861,13 +856,13 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
 
                 boolean hurt = this.hurtWithLightKnockback(living, source, damage);
                 if (hurt && this.entityData.get(DATA_EXPLOSIVE_AMMO)) {
-                    attack.ignite(living, 2);
+                    this.ignite(living, 2);
                 }
                 if (hurt && livingOwner instanceof ServerPlayer shooter) {
                     NetworkHandler.sendHitMarker(shooter, living, isCriticalHit(result, living));
                 }
                 if (hurt) {
-                    applyKillEffect(living, result);
+                    applyKillEffect(living, result, livePhantom);
                 }
 
                 boolean raidFriendlyPair = livingOwner != null && isRaidFriendlyPair(livingOwner, living);
@@ -933,7 +928,7 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
             living.setDeltaMovement(motionBefore.add(nudge));
             living.hurtMarked = true;
             if (this.flame) {
-                attack.ignite(living, FLAME_SECONDS);
+                this.ignite(living, FLAME_SECONDS);
             }
         }
         return hurt;
@@ -943,16 +938,24 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         return result.getLocation().y >= living.getEyeY() - 0.20D;
     }
 
-    private void applyKillEffect(LivingEntity target, EntityHitResult result) {
-        if (!isCriticalHit(result, target) || !target.isDeadOrDying() || target.entityTags().contains(DYING_TAG)) {
+    private void applyKillEffect(LivingEntity target, EntityHitResult result, boolean livePhantom) {
+        if (!isCriticalHit(result, target) || target.entityTags().contains(DYING_TAG)) {
+            return;
+        }
+        boolean dead = target.isDeadOrDying();
+        boolean lethal = target instanceof AbstractTerrorPhantom ? livePhantom && target.getHealth() <= 0.0F : dead;
+        if (!dead && !lethal) {
             return;
         }
 
         if (this.level().isClientSide() || !(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (this.getOwner() instanceof ServerPlayer player && shouldSendMedals()) {
+        if (lethal && this.getOwner() instanceof ServerPlayer player && shouldSendMedals()) {
             NetworkHandler.sendHeadshotMedal(player);
+        }
+        if (!dead) {
+            return;
         }
 
         Identifier killEffectId = Identifier.tryParse(this.entityData.get(DATA_KILL_EFFECT));
@@ -986,7 +989,7 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
                     target.getBbWidth() / 1.5D,
                     0.0D
             );
-            play(serverLevel, target, "item.kill_effect.birthday_party", 5.0F, 1.0F);
+            ModSounds.playAt(serverLevel, target, "item.kill_effect.birthday_party", 5.0F, 1.0F);
             target.addTag(DYING_TAG);
             return;
         }
@@ -1000,13 +1003,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         if (killEffectId.equals(BuiltInRegistries.ITEM.getKey(ModItems.TRICKSHOT_BADGE.get()))) {
             target.addEffect(new MobEffectInstance(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(ModEffects.TRICKSHOTTED.get()), 60, 0, false, false));
             target.addTag(DYING_TAG);
-        }
-    }
-
-    private static void play(ServerLevel level, LivingEntity entity, String soundPath, float volume, float pitch) {
-        DeferredHolder<SoundEvent, SoundEvent> holder = ModSounds.ALL.get(Reference.id(soundPath));
-        if (holder != null) {
-            level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), holder.get(), SoundSource.PLAYERS, volume, pitch);
         }
     }
 
@@ -1275,6 +1271,7 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         output.putInt("FlareColor", this.entityData.get(DATA_FLARE_COLOR));
         output.putBoolean("MedalsEnabled", this.medalsEnabled);
         output.putBoolean("JustEnoughAmmoMedal", this.justEnoughAmmoMedal);
+        output.putBoolean("Silenced", this.silenced);
     }
 
     @Override
@@ -1293,6 +1290,7 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         this.entityData.set(DATA_FLARE_COLOR, input.getIntOr("FlareColor", NO_FLARE_COLOR));
         this.medalsEnabled = input.getBooleanOr("MedalsEnabled", false);
         this.justEnoughAmmoMedal = input.getBooleanOr("JustEnoughAmmoMedal", false);
+        this.silenced = input.getBooleanOr("Silenced", false);
         this.entityData.set(DATA_LIFE, projectileLifeFor(getGunStats()));
         this.refreshDimensions();
         this.setVelocityAndRotation(this.getDeltaMovement());
@@ -1367,7 +1365,7 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
             if (!this.level().isClientSide()) {
                 if (result instanceof EntityHitResult entityHit && entityHit.getEntity() != null) {
                     Entity hitEntity = entityHit.getEntity();
-                    attack.ignite(hitEntity, 6);
+                    this.ignite(hitEntity, 6);
                 }
                 igniteArea(BlockPos.containing(result.getLocation()));
             }
@@ -1693,16 +1691,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         return override > 0 ? override : Config.bulletLifetimeTicks();
     }
 
-    private void spawnCustomExplosionEffects(ServerLevel serverLevel, Vec3 pos, Identifier weaponId) {
-        int bigCount = weaponId.equals(HYPERSONIC_ID) ? 3 : 2;
-        int smallCount = weaponId.equals(HYPERSONIC_ID) ? 22 : 16;
-
-        sendLongDistanceParticles(serverLevel, ModParticleTypes.BIG_EXPLOSION.get(), pos.x, pos.y, pos.z, bigCount, 0.2D, 0.2D, 0.2D, 0.01D);
-        sendLongDistanceParticles(serverLevel, ModParticleTypes.SMALL_EXPLOSION.get(), pos.x, pos.y, pos.z, smallCount, 1.1D, 1.1D, 1.1D, 0.12D);
-        sendLongDistanceParticles(serverLevel, ModParticleTypes.SMOKE.get(), pos.x, pos.y, pos.z, 12, 1.2D, 1.2D, 1.2D, 0.02D);
-        sendLongDistanceParticles(serverLevel, ModParticleTypes.FIRE.get(), pos.x, pos.y, pos.z, 10, 0.9D, 0.9D, 0.9D, 0.04D);
-    }
-
     private void sendVehicleRocketBlast(ServerLevel serverLevel, float power) {
         var blast = new ttv.migami.jeg.network.MissileBlastPayload(this.position(), power, 4.0F, false)
                 .moving(this.getDeltaMovement(), ttv.migami.jeg.network.MissileBlastPayload.KIND_HE);
@@ -1745,12 +1733,8 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         }
     }
 
-    private void spawnVehicleCannonExplosionEffects(ServerLevel serverLevel, Vec3 pos) {
-        sendLongDistanceParticles(serverLevel, ModParticleTypes.SMALL_EXPLOSION.get(), pos.x, pos.y, pos.z, 8, 0.7D, 0.7D, 0.7D, 0.08D);
-        sendLongDistanceParticles(serverLevel, ModParticleTypes.SMOKE.get(), pos.x, pos.y, pos.z, 6, 0.8D, 0.8D, 0.8D, 0.02D);
-    }
-
-    private static <T extends ParticleOptions> void sendLongDistanceParticles(
+    /** Particles for every player within 512 blocks; vanilla's own call stops at 32. */
+    public static <T extends ParticleOptions> void sendLongDistanceParticles(
             ServerLevel serverLevel,
             T particle,
             double x,
@@ -1803,7 +1787,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
         }
 
         Vec3 motion = this.getDeltaMovement();
-        double speed = motion.length();
 
         // Significantly increase flame particle density for much more impressive effect
         // Spawn 15-25 particles per tick instead of 5 (3x-5x increase)
@@ -1822,14 +1805,12 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
 
             // Mix of flame and smoke particles for more realistic effect
             if (this.random.nextFloat() < 0.7F) {
-                // 70% flame particles
                 level.addParticle(ParticleTypes.FLAME,
                     this.getX() + offsetX,
                     this.getY() + offsetY,
                     this.getZ() + offsetZ,
                     velX, velY, velZ);
             } else {
-                // 30% smoke particles
                 level.addParticle(ParticleTypes.SMOKE,
                     this.getX() + offsetX,
                     this.getY() + offsetY,
@@ -1862,29 +1843,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
                 motion.x * 0.1 + (this.random.nextDouble() - 0.5) * 0.05,
                 motion.y * 0.1 + 0.05,
                 motion.z * 0.1 + (this.random.nextDouble() - 0.5) * 0.05);
-        }
-    }
-
-    private void spawnBulletTrailParticlesAlongPath(Vec3 motion) {
-        Level level = this.level();
-        if (!level.isClientSide()) {
-            return;
-        }
-
-        // Check if current position is inside a solid block - don't spawn particles there
-        BlockPos currentPos = this.blockPosition();
-        BlockState stateAtPos = level.getBlockState(currentPos);
-
-        // Only spawn particles if we're in air or penetrable blocks
-        if (stateAtPos.isAir() || ttv.migami.jeg.gun.BulletPenetrationHelper.isPenetrable(level, stateAtPos)) {
-            // Only spawn 1 smoke particle at current position per tick
-            // This creates a thin continuous trail as the bullet moves
-            // The BulletRenderer handles the visual trail line
-            level.addParticle(ParticleTypes.SMOKE,
-                this.getX(),
-                this.getY(),
-                this.getZ(),
-                0, 0, 0);
         }
     }
 
@@ -1980,7 +1938,6 @@ public class BulletEntity extends Projectile implements PillagerPlayerDamage.Car
             this.trailPositions = new ArrayList<>();
         }
 
-        // Add current position to trail
         this.trailPositions.add(this.position());
 
         // Limit trail length to prevent performance issues

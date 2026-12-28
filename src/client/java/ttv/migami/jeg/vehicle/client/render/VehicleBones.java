@@ -98,15 +98,11 @@ final class VehicleBones {
         return false;
     }
 
-    /** As GeckoLib draws a bone: into its frame, its own cubes, then its children (skipping hidden ones). */
-    static void drawAll(RenderPassInfo<?> passInfo, PoseStack pose, VertexConsumer out, int light) {
-        drawAll(passInfo, pose, out, light, null);
-    }
-
     /**
-     * As {@link #drawAll(RenderPassInfo, PoseStack, VertexConsumer, int)}, but only the cubes in {@code plan} (all of
-     * them when it is null). Mirrors GeckoLib 5.5's {@code CuboidGeoBone.render} and {@code GeoBone.renderChildren}:
-     * each cube in its own push and pop, each child put in its frame and its position listeners told.
+     * As GeckoLib draws a bone: into its frame, its own cubes, then its children (skipping hidden ones), but only the
+     * cubes in {@code plan} (all of them when it is null). Mirrors GeckoLib 5.5's {@code CuboidGeoBone.render} and
+     * {@code GeoBone.renderChildren}: each cube in its own push and pop, each child put in its frame and its position
+     * listeners told.
      */
     static void drawAll(RenderPassInfo<?> passInfo, PoseStack pose, VertexConsumer out, int light, @Nullable Plan plan) {
         drawAll(passInfo, pose, out, light, plan, null);

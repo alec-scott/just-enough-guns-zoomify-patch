@@ -23,6 +23,7 @@ from PIL import Image
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 import refit_lib as L  # noqa: E402
+from refit_lib import data_bounds, to_data  # noqa: E402
 import render_geo as R  # noqa: E402
 
 ID = "bl132"
@@ -64,16 +65,6 @@ HOUSE = ["house_front", "house_back", "roof", "house_floor", "house_left", "hous
 def pose(elevation):
     # GeckoLib hands models the negated head pitch: a raised gun is a negative file X rotation (as the mortar).
     return {"barrel": (-elevation, 0, 0)}
-
-
-def to_data(point_px):
-    """File pixels (front -Z) to vehicle-data blocks (+Z forward)."""
-    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
-
-
-def data_bounds(lo_px, hi_px):
-    a, b = to_data(lo_px), to_data(hi_px)
-    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
 
 
 def main():

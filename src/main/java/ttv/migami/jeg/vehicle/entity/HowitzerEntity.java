@@ -10,14 +10,12 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -332,27 +330,13 @@ public final class HowitzerEntity extends ShellGunEntity implements FireMissions
             double moved = (this.getX() - xo) * forward.x + (this.getZ() - zo) * forward.z;
             this.wheelRoll += (float) (moved / HowitzerRig.WHEEL_RADIUS);
         }
-        this.tickTrails();
+        if (this.isDeployed()) {
+            this.turnMountByKeys(TRAIL_SHIFT_RATE);
+        }
     }
 
     public float wheelRoll(float partialTick) {
         return Mth.lerp(partialTick, this.wheelRollO, this.wheelRoll);
-    }
-
-    /**
-     * A/D, deployed, shifts the trails round. A player gunner's client is authoritative for the gun's yaw (vanilla sends
-     * it up in its vehicle-move packet), so it turns there and the server follows, as the Type-63's carriage.
-     */
-    private void tickTrails() {
-        Entity gunner = this.getControllingPassenger();
-        VehicleInput input = this.landInput();
-        if (!(gunner instanceof Player) || input == null || input.strafeAxis() == 0 || this.isWrecked() || !this.isDeployed()) {
-            return;
-        }
-        boolean authoritative = this.level().isClientSide() ? this.isLocalInstanceAuthoritative() : !(gunner instanceof ServerPlayer);
-        if (authoritative) {
-            this.setYRot(Mth.wrapDegrees(this.getYRot() - input.strafeAxis() * TRAIL_SHIFT_RATE));
-        }
     }
 
     // ---- The fire-control panel's extra rows: deploy state, charge and the fire mission.

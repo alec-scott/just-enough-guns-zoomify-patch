@@ -12,16 +12,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.vehicle.client.VehicleInputHandler;
 import ttv.migami.jeg.vehicle.client.overlay.HudKit;
@@ -77,7 +74,7 @@ public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
             this.addRenderableWidget(net.minecraft.client.gui.components.Button.builder(room ? label : Component.empty(),
                     b -> {
                         // Close the hold properly first (tells the server), or its menu stays open behind the radio.
-                        if (this.minecraft != null && this.minecraft.player != null) {
+                        if (this.minecraft.player != null) {
                             this.minecraft.player.closeContainer();
                         }
                         VehicleRadioScreen.open(id);
@@ -95,7 +92,7 @@ public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
     /** The automatic switch's area on screen (x, y, w, h), or null when this isn't a base defence. */
     @org.jetbrains.annotations.Nullable
     private int[] autoSwitch() {
-        if (!(this.menu.vehicle() instanceof ttv.migami.jeg.vehicle.entity.AutoDefenceEntity defence)) {
+        if (!(this.menu.vehicle() instanceof ttv.migami.jeg.vehicle.entity.AutoDefenceEntity)) {
             return null;
         }
         int w = Math.max(HudKit.width(this.font, Component.translatable("gui.jeg.auto_defence.on")),
@@ -195,7 +192,7 @@ public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
         }
     }
 
-    private static final int CARD = 0xF2151A1F, CARD_EDGE = 0xFF2B323A, WELL_RIM = 0xFF262D35, WELL = 0xFF101418;
+    static final int CARD = 0xF2151A1F, CARD_EDGE = 0xFF2B323A, WELL_RIM = 0xFF262D35, WELL = 0xFF101418;
 
     /** A card: the fill inside a thin edge, both with smooth rounded corners (HudKit), and a soft amber line on top. */
     static void card(GuiGraphicsExtractor g, int x, int y, int w, int h) {
@@ -358,13 +355,13 @@ public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int[] auto = this.autoSwitch();
-        if (event.button() == 0 && auto != null && this.minecraft != null && this.minecraft.gameMode != null
+        if (event.button() == 0 && auto != null && this.minecraft.gameMode != null
                 && event.x() >= auto[0] && event.x() < auto[0] + auto[2] && event.y() >= auto[1] && event.y() < auto[1] + auto[3]) {
             this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, VehicleMenu.BUTTON_TOGGLE_AUTO);
             return true;
         }
-        if (event.button() == 0 && this.minecraft != null && this.minecraft.gameMode != null) {
+        if (event.button() == 0 && this.minecraft.gameMode != null) {
             for (SeatRow row : this.seatRows()) {
                 if (row.overEject(event.x(), event.y())) {
                     this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -374,7 +371,7 @@ public final class VehicleScreen extends AbstractContainerScreen<VehicleMenu> {
             }
         }
         int[] bay = this.toolBay();
-        if (event.button() == 0 && bay != null && this.menu.getCarried().isEmpty() && this.minecraft != null
+        if (event.button() == 0 && bay != null && this.menu.getCarried().isEmpty()
                 && this.minecraft.gameMode != null && this.minecraft.player != null) {
             double mx = event.x(), my = event.y();
             int[] tab = this.toolBayTab(bay);

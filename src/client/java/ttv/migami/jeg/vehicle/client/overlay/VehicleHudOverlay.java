@@ -528,6 +528,10 @@ public final class VehicleHudOverlay {
         }
     }
 
+    /**
+     * Named for the weapon, not the ammo item: weapons that share an ammo (the MI-28 pilot's thermobaric 9M-120F and
+     * the gunner's plain 9M-120 both load medium anti-ground missiles) read differently.
+     */
     static Component weaponName(Identifier weaponId) {
         return Component.translatable("item." + weaponId.getNamespace() + "." + weaponId.getPath());
     }
@@ -593,30 +597,6 @@ public final class VehicleHudOverlay {
         };
     }
 
-    private static Component vehicleAmmoComponent(VehicleEntity vehicle, Entity passenger) {
-        int slot = vehicle.selectedVehicleWeaponIndex(passenger);
-        var weapons = vehicle.vehicleData().defaults().weapons();
-        if (slot < 0 || slot >= weapons.size()) {
-            return Component.empty();
-        }
-        String ammoCounts = vehicle.selectedVehicleWeaponAmmo(passenger) + "/" + vehicle.selectedVehicleWeaponReserveAmmo(passenger);
-        // Named for the weapon, not the ammo item: weapons that share an ammo (the MI-28 pilot's thermobaric 9M-120F and
-        // the gunner's plain 9M-120 both load medium anti-ground missiles) read differently. The weapon list beside it
-        // still shows which ammo each one takes.
-        Identifier weaponId = weapons.get(slot).weaponId();
-        return Component.translatable("item." + weaponId.getNamespace() + "." + weaponId.getPath())
-                .append(Component.literal(": " + ammoCounts));
-    }
-
-    private static boolean vehicleUsesLoadedAmmo(VehicleEntity vehicle, Entity passenger) {
-        Identifier selectedWeaponId = vehicle.selectedVehicleWeaponId(passenger);
-        if (selectedWeaponId == null) {
-            return false;
-        }
-        var stats = VehicleWeaponStats.get(selectedWeaponId);
-        return stats != null && stats.usesMagazine() && !stats.isInventoryFed();
-    }
-
     private static boolean showDecoyStatus(VehicleEntity vehicle) {
         return vehicle.hasBuiltInDecoy() || vehicle.vehicleFlareAmmo() > 0 || vehicle.vehicleDecoyCooldown() > 0;
     }
@@ -660,20 +640,6 @@ public final class VehicleHudOverlay {
 
     // ---------------------------------------------------------------------------------------------------------------
     // Instruments and warnings.
-
-    /** Ground speed, top right: m/s, as every vehicle's speed reads. */
-    private static void renderSpeed(Layer l) {
-        Font font = l.font();
-        Component value = Component.literal(String.format(Locale.ROOT, "%.1f", vehicleSpeedBlocksPerSecond(l.vehicle())));
-        Component unit = Component.translatable("hud.jeg.vehicle.speed_unit");
-        int w = 5 + 11 + HudKit.width(font, value) + 3 + HudKit.width(font, unit) + 5;
-        int h = HudKit.CAP + 10;
-        int x = l.width() - HudKit.MARGIN - w, y = HudKit.MARGIN;
-        HudKit.panel(l.g(), x, y, w, h);
-        HudKit.icon(l.g(), HudKit.ICON_SPEED, x + 5, y + 5, HudKit.MUTED);
-        HudKit.text(l.g(), font, value, x + 16, y + 5, HudKit.TEXT);
-        HudKit.text(l.g(), font, unit, x + 16 + HudKit.width(font, value) + 3, y + 5, HudKit.MUTED);
-    }
 
     /** The flaps are out below their speed (AircraftInfo), as the flight model and the renderer have them. */
     private static boolean flapsOut(VehicleEntity jet) {
@@ -1215,12 +1181,6 @@ public final class VehicleHudOverlay {
     }
 
     /**
-     * The Mavericks' hold-fire lock (VehicleEntity.holdLockAllowsLaunch): a ring of dots closes in on the target, or the
-     * point of ground, over the lock time, and goes solid when locked. The range to it is beside it, updated every frame.
-     * Drawn in the HUD's own smooth dots and font. The tones are not here: they sound from the client tick
-     * (MaverickLockTone), so they are there with the HUD hidden too.
-     */
-    /**
      * Where the hold-fire lock's ring goes: on the target entity when this client has it (smooth), else at the point the
      * server syncs (the ground point, or the target's centre beyond the client's tracking range); null with no lock point.
      */
@@ -1230,6 +1190,12 @@ public final class VehicleHudOverlay {
         return target != null ? VehicleEntity.holdLockCentre(target) : jet.holdLockPoint();
     }
 
+    /**
+     * The Mavericks' hold-fire lock (VehicleEntity.holdLockAllowsLaunch): a ring of dots closes in on the target, or the
+     * point of ground, over the lock time, and goes solid when locked. The range to it is beside it, updated every frame.
+     * Drawn in the HUD's own smooth dots and font. The tones are not here: they sound from the client tick
+     * (MaverickLockTone), so they are there with the HUD hidden too.
+     */
     private static void renderHoldLock(GuiGraphicsExtractor guiGraphics, Minecraft minecraft, VehicleEntity jet) {
         int needed = jet.selectedWeaponHoldLockTicks(minecraft.player);
         int progress = jet.holdLockProgress();
@@ -1512,18 +1478,6 @@ public final class VehicleHudOverlay {
     private static boolean helicopterHmd(Minecraft minecraft, VehicleEntity vehicle, boolean focusedSight) {
         return vehicle.vehicleData().defaults().vehicleType() == VehicleType.HELICOPTER
                 && minecraft.options.getCameraType().isFirstPerson() && !focusedSight;
-    }
-
-    /** The selected weapon and its ammo, as the card words it, for the helmet display. */
-    static Component selectedWeaponLine(VehicleEntity vehicle, Entity passenger) {
-        Identifier selectedWeaponId = vehicle.selectedVehicleWeaponId(passenger);
-        if (selectedWeaponId == null) {
-            return null;
-        }
-        return vehicleUsesLoadedAmmo(vehicle, passenger)
-                ? vehicleAmmoComponent(vehicle, passenger)
-                : Component.translatable("hud.jeg.vehicle.weapon", Component.translatable("item." + selectedWeaponId.getNamespace() + "." + selectedWeaponId.getPath()),
-                String.valueOf(vehicle.selectedVehicleWeaponAmmo(passenger)));
     }
 
     static Component decoyLine(VehicleEntity vehicle) {

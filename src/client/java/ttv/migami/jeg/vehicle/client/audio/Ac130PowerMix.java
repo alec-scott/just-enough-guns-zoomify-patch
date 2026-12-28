@@ -14,10 +14,6 @@ final class Ac130PowerMix {
     private int rollAge;
     private int stoppedTicks;
 
-    Ac130PowerMix(float spool, float throttle) {
-        this(spool, throttle, false);
-    }
-
     Ac130PowerMix(float spool, float throttle, boolean full) {
         this.full = full;
         filteredPower = demand(spool, throttle);

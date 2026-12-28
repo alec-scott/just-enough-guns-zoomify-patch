@@ -13,6 +13,7 @@
       "ttv.migami.jeg.gametest.Ac130AnimationDev"
     ],
     "fabric-client-gametest": [
+      "ttv.migami.jeg.gametest.GunnerSpawnClientGameTest",
       "ttv.migami.jeg.outpost.OutpostSandboxClientGameTest",
       "ttv.migami.jeg.outpost.OutpostPursuitSandboxClientGameTest",
       "ttv.migami.jeg.outpost.OutpostDrivingClientGameTest",

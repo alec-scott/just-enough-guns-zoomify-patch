@@ -45,8 +45,6 @@ final class JetFlight {
     private static final double MAX_LOAD = 6.0D;
     /** Drag from the lift being pulled: hard turns bleed speed. */
     private static final double INDUCED_DRAG = 3.5D;
-    /** Thrust falls off this share by top speed. */
-    private static final double THRUST_LAPSE = 0.12D;
     private static final double IDLE = 0.08D;
     private static final double IDLE_SPOOL = IDLE;
     private static final double THROTTLE_UP = 0.03D;
@@ -147,7 +145,6 @@ final class JetFlight {
     private static final double GEAR_UP_ALTITUDE = 14.0D;
     private static final double GEAR_DOWN_ALTITUDE = 12.0D;
     private static final float GEAR_TRAVEL_PER_TICK = 1.0F / 40.0F;
-    /** Touchdown: a sink rate (blocks per tick) up to this is a normal landing; at the second it breaks the airframe. */
     /**
      * The top speed the thresholds below were set for (245 km/h). A jet's own top speed scales them: a slower jet lands,
      * strikes and stalls at proportionally lower speeds.
@@ -156,6 +153,7 @@ final class JetFlight {
     /** Flaps run fully out or in in about a second; with them out the airframe has this much more drag. */
     private static final float FLAP_TRAVEL = 0.05F;
     private static final double FLAP_DRAG = 0.6D;
+    /** Touchdown: a sink rate (blocks per tick) up to this is a normal landing; at the second it breaks the airframe. */
     private static final double SAFE_SINK = 0.22D;
     private static final double FATAL_SINK = 0.6D;
     /** Wing, fin, nose and engine points checked against the terrain each tick: the hull box only covers the fuselage. */
@@ -304,7 +302,7 @@ final class JetFlight {
         }
         this.predicting = !server;
         EngineInfo engine = this.jet.vehicleData().defaults().engine();
-        LivingEntity pilot = this.jet.getControllingPassenger() instanceof LivingEntity living ? living : null;
+        LivingEntity pilot = this.jet.getControllingPassenger();
         boolean isAc130 = jet instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity;
         boolean serverAc130 = server && isAc130;
         // Skip gravity only while a full block still supports the stationary hull. Slabs and edges use normal movement.
@@ -662,10 +660,6 @@ final class JetFlight {
     }
 
     /** Automatic gear: up once well clear of the ground, down for the approach and whenever it is on its wheels. */
-    float flaps() {
-        return this.flaps;
-    }
-
     private void tickGear(boolean server, boolean grounded, double altitude, double verticalSpeed) {
         if (this.jet.vehicleData().aircraft().fixedGear()) {
             this.gearTargetDown = true;
@@ -690,15 +684,15 @@ final class JetFlight {
         this.gear = Mth.approach(this.gear, target, grounded ? 1.0F : GEAR_TRAVEL_PER_TICK);
     }
 
-    /**
-     * The hull touched down or ran into something (server side, from {@link VehicleEntity#move}). A landing within the
-     * safe sink rate, wings level and nose up, is free; harder ones cost health and break the airframe past the limit.
-     */
     /** This jet's top speed against the one the thresholds were set for. */
     private double speedScale() {
         return Math.max(0.1D, this.jet.vehicleData().defaults().engine().maxForwardSpeed()) / REFERENCE_TOP_SPEED;
     }
 
+    /**
+     * The hull touched down or ran into something (server side, from {@link VehicleEntity#move}). A landing within the
+     * safe sink rate, wings level and nose up, is free; harder ones cost health and break the airframe past the limit.
+     */
     void onHullImpact(Vec3 requestedMovement, boolean wasSupported) {
         if (jet instanceof ttv.migami.jeg.vehicle.entity.Ac130Entity && !jet.horizontalCollision
                 && (!jet.verticalCollision || wasSupported || requestedMovement.y >= 0)) return;

@@ -17,7 +17,6 @@ import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.init.ModEntities;
-import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 /**

@@ -107,13 +107,13 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
         modelPose.last().set(passInfo.getModelRenderMatrixPose());
         int light = passInfo.packedLight();
         collector.submitCustomGeometry(modelPose, RenderTypes.entityCutout(CENTRE_FACE), (pose, buffer) ->
-                lit(pose, buffer, CENTRE, CENTRE_HALF, CENTRE_HEIGHT, light));
+                CENTRE.lit(pose, buffer, CENTRE_HALF, CENTRE_HEIGHT, light));
         collector.submitCustomGeometry(modelPose, RenderTypes.entityCutout(SIDE_FACE), (pose, buffer) -> {
-            lit(pose, buffer, LEFT, SIDE_HALF, SIDE_HEIGHT, light);
-            lit(pose, buffer, RIGHT, SIDE_HALF, SIDE_HEIGHT, light);
+            LEFT.lit(pose, buffer, SIDE_HALF, SIDE_HEIGHT, light);
+            RIGHT.lit(pose, buffer, SIDE_HALF, SIDE_HEIGHT, light);
         });
         collector.submitCustomGeometry(modelPose, RenderTypes.entityCutout(CONSOLE_FACE), (pose, buffer) ->
-                lit(pose, buffer, CONSOLE, CENTRE_HALF, CONSOLE_HEIGHT, light));
+                CONSOLE.lit(pose, buffer, CENTRE_HALF, CONSOLE_HEIGHT, light));
 
         if (!AircraftLights.isPowered(heli)) {
             POWERED_SINCE.remove(heli);
@@ -189,12 +189,6 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
         }
     }
 
-    /** A whole dash face in its texture, lit by the world, a hair proud of the model's face. */
-    private static void lit(PoseStack.Pose pose, VertexConsumer buffer, CockpitPanel face, float half, float height, int light) {
-        CockpitPanel.quad(pose, buffer, face.p(-half, 0.0F, 0.03F), face.p(half, 0.0F, 0.03F), face.p(half, height, 0.03F),
-                face.p(-half, height, 0.03F), 0.0F, 0.0F, 1.0F, 1.0F, 0xFFFFFFFF, light, face.out);
-    }
-
     private static void screen(PoseStack.Pose pose, VertexConsumer buffer, CockpitPanel face, float[] at, int colour) {
         face.face(pose, buffer, at[0], at[1], at[2], at[3], 0.05F, colour);
     }
@@ -211,14 +205,14 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
     /** The attitude display's sky: the whole screen. */
     private static void sky(PoseStack.Pose pose, VertexConsumer buffer, Readings r) {
         float[] s = SIDE_SCREEN;
-        LEFT.face(pose, buffer, s[0], s[1], s[2], s[3], 0.05F, darken(SKY, r.level));
+        LEFT.face(pose, buffer, s[0], s[1], s[2], s[3], 0.05F, CockpitPanel.darken(SKY, r.level));
     }
 
     /** Its ground, below the horizon. */
     private static void earth(PoseStack.Pose pose, VertexConsumer buffer, Readings r) {
         float[] s = SIDE_SCREEN;
         LEFT.ground(pose, buffer, tu(s, 128.0F, 256.0F), tv(s, 85.0F, 168.0F), s[0], s[1], s[0] + s[2], s[1] + s[3],
-                r.pitchUp, r.bank, PITCH_SCALE, 0.055F, darken(EARTH, r.level));
+                r.pitchUp, r.bank, PITCH_SCALE, 0.055F, CockpitPanel.darken(EARTH, r.level));
     }
 
     /** Its horizon and pitch ladder, between the tapes. */
@@ -229,22 +223,15 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
                 0.0F, 0.0F, 0.045F);
     }
 
-    private static int darken(int rgb, float level) {
-        int red = Math.round(((rgb >> 16) & 0xFF) * level);
-        int green = Math.round(((rgb >> 8) & 0xFF) * level);
-        int blue = Math.round((rgb & 0xFF) * level);
-        return 0xFF000000 | red << 16 | green << 8 | blue;
-    }
-
     /** The attitude display's figures, over its overlay: speed, radar height, heading, and the bank pointer. */
     private static void pfdFigures(PoseStack.Pose pose, VertexConsumer buffer, Readings r) {
         float[] s = SIDE_SCREEN;
         int white = r.colour(WHITE_RGB, 1.0F);
         float h = 0.22F;
-        right(LEFT, pose, buffer, String.valueOf(Math.round(r.knots)), tu(s, 40.0F, 256.0F), tv(s, 84.0F, 168.0F) - h / 2, h, white);
-        right(LEFT, pose, buffer, String.valueOf(Math.round(r.radarFeet / 10.0F) * 10), tu(s, 250.0F, 256.0F),
+        LEFT.right(pose, buffer, String.valueOf(Math.round(r.knots)), tu(s, 40.0F, 256.0F), tv(s, 84.0F, 168.0F) - h / 2, h, white);
+        LEFT.right(pose, buffer, String.valueOf(Math.round(r.radarFeet / 10.0F) * 10), tu(s, 250.0F, 256.0F),
                 tv(s, 84.0F, 168.0F) - h / 2, h * 0.9F, white);
-        centred(LEFT, pose, buffer, three(r.heading), tu(s, 128.0F, 256.0F), tv(s, 156.0F, 168.0F) - h / 2, h, white);
+        LEFT.centred(pose, buffer, CockpitPanel.three(r.heading), tu(s, 128.0F, 256.0F), tv(s, 156.0F, 168.0F) - h / 2, h, white);
         // The sky pointer under the bank scale, turning with the horizon.
         float cu = tu(s, 128.0F, 256.0F);
         float cv = tv(s, 98.0F, 168.0F);
@@ -283,7 +270,7 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
             if (fill > 0.0F) {
                 RIGHT.face(pose, buffer, u0, top, u1 - u0, bottom - top, 0.075F, colour);
             }
-            centred(RIGHT, pose, buffer, String.valueOf(Math.round(bar[2])), tu(s, x, 256.0F), tv(s, 15.0F, 168.0F), 0.2F,
+            RIGHT.centred(pose, buffer, String.valueOf(Math.round(bar[2])), tu(s, x, 256.0F), tv(s, 15.0F, 168.0F), 0.2F,
                     r.colour(high ? AMBER : WHITE_RGB, 1.0F));
         }
     }
@@ -333,7 +320,7 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
                         cv - Mth.cos(a) * (d + 0.12F), 0.05F, 0.078F, r.colour(MAGENTA, 0.95F), u0, v0, u1, v1);
             }
         }
-        centred(CENTRE, pose, buffer, three(r.heading), cu, tv(s, 8.0F, 256.0F), 0.26F, own);
+        CENTRE.centred(pose, buffer, CockpitPanel.three(r.heading), cu, tv(s, 8.0F, 256.0F), 0.26F, own);
         CENTRE.text(pose, buffer, String.valueOf(Math.round(r.knots)), tu(s, 40.0F, 256.0F), tv(s, 236.0F, 256.0F), 0.2F,
                 0.075F, r.colour(GREEN, 1.0F), u0, v0, u1, v1);
     }
@@ -365,7 +352,7 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
             float v1 = tv(s, b[3], 210.0F);
             boolean picked = r.selected == i;
             boolean empty = counts[i] <= 0;
-            centred(CONSOLE, pose, buffer, String.valueOf(counts[i]), (u0 + u1) / 2, (v0 + v1) / 2 - 0.17F, 0.34F,
+            CONSOLE.centred(pose, buffer, String.valueOf(counts[i]), (u0 + u1) / 2, (v0 + v1) / 2 - 0.17F, 0.34F,
                     r.colour(empty ? AMBER : GREEN, 1.0F));
             if (picked) {
                 CONSOLE.outline(pose, buffer, u0, v0, u1, v1, 0.06F, 0.075F, r.colour(GREEN, 1.0F));
@@ -413,20 +400,5 @@ final class Ah6CockpitLayer<T extends VehicleEntity> extends GeoRenderLayer<T, V
                 caution ? CockpitPanel.argb(AMBER, 0.95F * r.boot) : LAMP_OFF);
         SHELF.face(pose, buffer, 2.95F, 0.15F, 1.5F, 0.66F, 0.06F,
                 warning && r.blink(3.0F) ? CockpitPanel.argb(RED, 0.95F * r.boot) : LAMP_OFF);
-    }
-
-    private static String three(float heading) {
-        int h = Math.round(heading) % 360;
-        return (h < 100 ? "0" : "") + (h < 10 ? "0" : "") + h;
-    }
-
-    private static void centred(CockpitPanel face, PoseStack.Pose pose, VertexConsumer buffer, String s, float u, float v,
-                                float height, int colour) {
-        face.text(pose, buffer, s, u - CockpitPanel.textWidth(s, height) / 2, v, height, 0.075F, colour, -100, -100, 100, 100);
-    }
-
-    private static void right(CockpitPanel face, PoseStack.Pose pose, VertexConsumer buffer, String s, float u, float v,
-                              float height, int colour) {
-        face.text(pose, buffer, s, u - CockpitPanel.textWidth(s, height), v, height, 0.075F, colour, -100, -100, 100, 100);
     }
 }

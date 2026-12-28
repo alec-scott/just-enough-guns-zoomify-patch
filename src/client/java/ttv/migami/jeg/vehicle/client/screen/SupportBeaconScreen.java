@@ -161,7 +161,7 @@ public final class SupportBeaconScreen extends AbstractContainerScreen<SupportBe
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0 && this.minecraft != null && this.minecraft.gameMode != null) {
+        if (event.button() == 0 && this.minecraft.gameMode != null) {
             for (EffectKey key : this.keys) {
                 if (key.over(event.x(), event.y()) && this.menu.level() >= key.needs()) {
                     // Choosing the chosen effect again clears it.

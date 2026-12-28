@@ -5,6 +5,6 @@ import ttv.migami.jeg.vehicle.entity.ConfiguredVehicleEntity;
 
 public final class Lav150Renderer extends AbstractVehicleGeoRenderer<ConfiguredVehicleEntity> {
     public Lav150Renderer(EntityRendererProvider.Context context) {
-        super(context, new Lav150GeoModel());
+        super(context, new VehicleGeoModel());
     }
 }

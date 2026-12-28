@@ -30,9 +30,4 @@ public final class MortarRoundEntity extends ShellEntity {
     public MortarRoundEntity(Level level, @Nullable Entity owner, Entity mortar, Vec3 position, Vec3 velocity) {
         super(ModEntities.MORTAR_ROUND.get(), level, owner, mortar, position, velocity, MortarRig.BALLISTICS, WARHEAD);
     }
-
-    /** Full at the centre, three quarters at half the radius, nothing at the rim; to the target's nearest part. */
-    public static float falloff(Entity target, Vec3 centre) {
-        return ShellEntity.falloff(target, centre, BLAST_RADIUS);
-    }
 }

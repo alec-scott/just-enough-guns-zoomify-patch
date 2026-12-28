@@ -3709,5 +3709,95 @@
         "stream": false
       }
     ]
+  },
+  "vehicle.ac130.roll_start": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/roll_start"
+    ]
+  },
+  "vehicle.ac130.roll_start_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/roll_start_cockpit"
+    ]
+  },
+  "vehicle.ac130.power_rise": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/power_rise"
+    ]
+  },
+  "vehicle.ac130.power_rise_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/power_rise_cockpit"
+    ]
+  },
+  "vehicle.ac130.power_fall": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/power_fall"
+    ]
+  },
+  "vehicle.ac130.power_fall_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/power_fall_cockpit"
+    ]
+  },
+  "vehicle.ac130.roll_full": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/roll_full"
+    ]
+  },
+  "vehicle.ac130.roll_full_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/roll_full_cockpit"
+    ]
+  },
+  "vehicle.ac130.prop_chop": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/prop_chop"
+    ]
+  },
+  "vehicle.ac130.prop_chop_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/prop_chop_cockpit"
+    ]
+  },
+  "vehicle.ac130.prop_chop_slow": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/prop_chop_slow"
+    ]
+  },
+  "vehicle.ac130.prop_chop_slow_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/prop_chop_slow_cockpit"
+    ]
+  },
+  "vehicle.ac130.turbine": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/turbine"
+    ]
+  },
+  "vehicle.ac130.turbine_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/turbine_cockpit"
+    ]
+  },
+  "vehicle.ac130.windmill": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/windmill"
+    ]
+  },
+  "vehicle.ac130.windmill_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/windmill_cockpit"
+    ]
+  },
+  "vehicle.ac130.start_catch": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/start_catch"
+    ]
+  },
+  "vehicle.ac130.start_catch_cockpit": {
+    "sounds": [
+      "jeg:vehicle/ac130/airframe/start_catch_cockpit"
+    ]
   }
 }

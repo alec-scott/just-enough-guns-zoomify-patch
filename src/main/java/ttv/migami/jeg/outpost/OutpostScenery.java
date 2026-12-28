@@ -5,11 +5,13 @@ import java.util.Comparator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import ttv.migami.jeg.outpost.OutpostSites.Site;
 
 final class OutpostScenery {
@@ -44,7 +46,8 @@ final class OutpostScenery {
             if (!current.isAir() && !current.is(Blocks.SHORT_GRASS) && !current.is(Blocks.SHORT_DRY_GRASS)
                     && !(current.is(Blocks.SNOW) && current.getValue(SnowLayerBlock.LAYERS) == 1)) continue;
             var state = cell.state().rotate(site.rotation);
-            if (state.canSurvive(level, pos) && level.setBlock(pos, state, DECOR_FLAGS) && redesigned
+            if (state.canSurvive(level, pos) && !intersectsOccupant(level, pos, state)
+                    && level.setBlock(pos, state, DECOR_FLAGS) && redesigned
                     && (state.getBlock() instanceof FenceBlock || state.getBlock() instanceof WallBlock)) {
                 connections.add(pos);
             }
@@ -54,12 +57,28 @@ final class OutpostScenery {
         for (BlockPos pos : connections) refreshConnections(level, pos);
     }
 
+    private static boolean intersectsOccupant(ServerLevel level, BlockPos pos, BlockState state) {
+        var collision = state.getCollisionShape(level, pos);
+        if (collision.isEmpty()) return false;
+        var occupants = level.getEntitiesOfClass(LivingEntity.class, collision.bounds().move(pos), LivingEntity::isAlive);
+        if (occupants.isEmpty()) return false;
+        for (var part : collision.toAabbs()) {
+            var blockBox = part.move(pos);
+            for (var occupant : occupants) {
+                if (blockBox.intersects(occupant.getBoundingBox())) return true;
+            }
+        }
+        return false;
+    }
+
     private static void refreshConnections(ServerLevel level, BlockPos pos) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             if (!level.hasChunkAt(pos.relative(direction))) return;
         }
         var current = level.getBlockState(pos);
         var connected = Block.updateFromNeighbourShapes(current, level, pos);
-        if (connected != current) level.setBlock(pos, connected, DECOR_FLAGS);
+        if (connected != current && !intersectsOccupant(level, pos, connected)) {
+            level.setBlock(pos, connected, DECOR_FLAGS);
+        }
     }
 }

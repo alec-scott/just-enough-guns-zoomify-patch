@@ -66,9 +66,7 @@ public final class AimingHandler {
     }
 
     public float getRenderAdsProgress() {
-        Minecraft minecraft = Minecraft.getInstance();
-        float partialTick = minecraft == null ? 1.0F : minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        return getNormalisedAdsProgress(partialTick);
+        return getNormalisedAdsProgress(Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
     }
 
     public float getNormalisedAdsProgress() {
@@ -77,7 +75,7 @@ public final class AimingHandler {
 
     private boolean shouldAim(LocalPlayer player) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null || minecraft.screen != null || player.isSpectator()) {
+        if (minecraft.screen != null || player.isSpectator()) {
             return false;
         }
         if (suppressedUntilUseReleased) {

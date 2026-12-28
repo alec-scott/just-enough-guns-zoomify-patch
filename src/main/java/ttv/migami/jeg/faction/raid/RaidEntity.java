@@ -19,7 +19,6 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -322,10 +321,6 @@ public class RaidEntity extends Entity {
         this.spawnedThisWaveCount = input.getIntOr("SpawnedThisWaveCount", 0);
         this.activeMobCount = input.getIntOr("ActiveMobCount", 0);
         this.despawnTicks = input.getIntOr("DespawnTicks", MAX_DESPAWN_TICKS);
-    }
-
-    public static void notifyRaidMobFired(Mob mob) {
-        FactionRaidManager.notifyRaidMobFired(mob);
     }
 
     @Override

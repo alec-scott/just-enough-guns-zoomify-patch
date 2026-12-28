@@ -43,6 +43,12 @@ final class CockpitPanel {
                 0.0F, 0.0F, 1.0F, 1.0F, colour, FULL_BRIGHT, this.out);
     }
 
+    /** The panel's whole face in its texture, {@code half} pixels each side of the middle, lit by the world, a hair proud of the model's face. */
+    void lit(PoseStack.Pose pose, VertexConsumer buffer, float half, float height, int light) {
+        quad(pose, buffer, this.p(-half, 0.0F, 0.03F), this.p(half, 0.0F, 0.03F), this.p(half, height, 0.03F),
+                this.p(-half, height, 0.03F), 0.0F, 0.0F, 1.0F, 1.0F, 0xFFFFFFFF, light, this.out);
+    }
+
     /**
      * A thick line on the panel from (u0, v0) to (u1, v1), clipped to the window (cu0, cv0)-(cu1, cv1) (Liang and
      * Barsky's clipping), full bright.
@@ -223,6 +229,16 @@ final class CockpitPanel {
         }
     }
 
+    /** {@link #text} with its middle at {@code u}, unclipped. */
+    void centred(PoseStack.Pose pose, VertexConsumer buffer, String s, float u, float v, float height, int colour) {
+        this.text(pose, buffer, s, u - textWidth(s, height) / 2, v, height, 0.075F, colour, -100, -100, 100, 100);
+    }
+
+    /** {@link #text} with its right end at {@code u}, unclipped. */
+    void right(PoseStack.Pose pose, VertexConsumer buffer, String s, float u, float v, float height, int colour) {
+        this.text(pose, buffer, s, u - textWidth(s, height), v, height, 0.075F, colour, -100, -100, 100, 100);
+    }
+
     /** A rectangle's outline, {@code width} thick. */
     void outline(PoseStack.Pose pose, VertexConsumer buffer, float u0, float v0, float u1, float v1, float width, float w,
                  int colour) {
@@ -280,8 +296,22 @@ final class CockpitPanel {
         return 0xFF000000 | (g << 16) | (g << 8) | g;
     }
 
+    /** The colour dimmed to {@code level}, opaque. */
+    static int darken(int rgb, float level) {
+        int red = Math.round(((rgb >> 16) & 0xFF) * level);
+        int green = Math.round(((rgb >> 8) & 0xFF) * level);
+        int blue = Math.round((rgb & 0xFF) * level);
+        return 0xFF000000 | red << 16 | green << 8 | blue;
+    }
+
     static int argb(int rgb, float alpha) {
         return (Math.round(255.0F * Mth.clamp(alpha, 0.0F, 1.0F)) << 24) | (rgb & 0xFFFFFF);
+    }
+
+    /** A heading as three digits. */
+    static String three(float heading) {
+        int h = Math.round(heading) % 360;
+        return (h < 100 ? "0" : "") + (h < 10 ? "0" : "") + h;
     }
 
     /** Screens flicker on: off, a flicker, then up to full over the start-up ({@code t} 0..1). */

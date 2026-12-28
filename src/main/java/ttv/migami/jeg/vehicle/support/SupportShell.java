@@ -596,9 +596,5 @@ public final class SupportShell {
                 this.setDirty();
             }
         }
-
-        public int size() {
-            return this.cells.size();
-        }
     }
 }

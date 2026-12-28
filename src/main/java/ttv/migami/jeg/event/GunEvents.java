@@ -19,33 +19,26 @@ import net.minecraft.world.DifficultyInstance;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.monster.illager.Pillager;
-import net.minecraft.world.entity.monster.skeleton.Skeleton;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
 import net.minecraft.world.entity.monster.zombie.Zombie;
-import net.minecraft.world.entity.monster.zombie.Husk;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import ttv.migami.jeg.Config;
-import ttv.migami.jeg.event.MainThreadLevelActionScheduler;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.monster.phantom.PhantomGunner;
 import ttv.migami.jeg.entity.monster.phantom.TerrorPhantom;
@@ -85,7 +78,6 @@ public final class GunEvents {
 
     private GunEvents() {}
 
-    @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             grantStartingManual(serverPlayer);
@@ -94,14 +86,12 @@ public final class GunEvents {
         }
     }
 
-    @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             saveVehicleSeat(serverPlayer);
         }
     }
 
-    @SubscribeEvent
     public static void onPlayerJoinWorld(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide()) {
             return;
@@ -126,7 +116,6 @@ public final class GunEvents {
         }
     }
 
-    @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
         long count = StreamSupport.stream(event.getServer().getRecipeManager().getRecipes().spliterator(), false)
                 .filter(holder -> holder.id().identifier().getNamespace().equals(Reference.MOD_ID))
@@ -186,7 +175,7 @@ public final class GunEvents {
         if (vehicleReturn == null || !player.level().dimension().identifier().equals(vehicleReturn.dimensionId())) {
             return;
         }
-        Entity entity = findEntityByUUID((ServerLevel) player.level(), vehicleReturn.vehicleUuid());
+        Entity entity = findEntityByUUID(player.level(), vehicleReturn.vehicleUuid());
         if (!(entity instanceof VehicleEntity vehicle) || vehicle.isRemoved() || player.isPassenger()) {
             return;
         }
@@ -267,20 +256,6 @@ public final class GunEvents {
         player.sendSystemMessage(divider);
     }
 
-    @SubscribeEvent
-    public static void onPillagerFinalize(FinalizeSpawnEvent event) {
-        if (!(event.getEntity() instanceof Pillager pillager)) {
-            return;
-        }
-
-        Level level = pillager.level();
-        if (!(level instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        MainThreadLevelActionScheduler.scheduleNextTick(serverLevel, () -> handlePillagerFinalize(pillager, serverLevel));
-    }
-
     static void equipPillagerWithGun(Pillager pillager, Identifier gunId) {
         var holder = ModItems.GUNS.get(gunId);
         if (holder == null) {
@@ -291,20 +266,6 @@ public final class GunEvents {
         pillager.setItemInHand(InteractionHand.MAIN_HAND, stack);
         GunnerProgression.prepareDroppedWeapon(pillager, stack);
         // Pillagers use the default crossbow AI which works reasonably well for guns
-    }
-
-    @SubscribeEvent
-    public static void onPhantomFinalize(FinalizeSpawnEvent event) {
-        if (!(event.getEntity() instanceof Phantom phantom)) {
-            return;
-        }
-
-        Level level = phantom.level();
-        if (!(level instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        MainThreadLevelActionScheduler.scheduleNextTick(serverLevel, () -> handlePhantomFinalize(phantom, serverLevel, event.getDifficulty(), (net.minecraft.world.entity.EntitySpawnReason) event.getSpawnType(), event.getSpawnData()));
     }
 
     public static void handlePillagerFinalize(Pillager pillager, ServerLevel serverLevel) {
@@ -410,9 +371,16 @@ public final class GunEvents {
         LAST_NATURAL_TERROR_PHANTOM_SPAWN.put(level.getServer(), level.getGameTime());
     }
 
-    @SubscribeEvent
-    public static void onLivingDrops(LivingDropsEvent event) {
-        handleGunnerDrops(event.getEntity(), event.getDrops());
+    /** The weapon a gunner's gun replaced, and its ammunition: left out of the mob's own loot. */
+    public static boolean isReplacedWeaponLoot(net.minecraft.world.entity.LivingEntity entity, ItemStack stack) {
+        if (!isGunner(entity)) {
+            return false;
+        }
+        if (entity instanceof AbstractSkeleton) {
+            return stack.is(Items.BOW) || stack.is(ItemTags.ARROWS);
+        }
+        return entity instanceof Zombie && isHoldingGun(entity)
+                && (stack.is(Items.IRON_SHOVEL) || stack.is(Items.IRON_SWORD));
     }
 
     public static void spawnGunnerDrops(net.minecraft.world.entity.LivingEntity entity) {
@@ -423,7 +391,7 @@ public final class GunEvents {
         }
     }
 
-    public static void handleGunnerDrops(net.minecraft.world.entity.LivingEntity entity, List<ItemEntity> drops) {
+    private static void handleGunnerDrops(net.minecraft.world.entity.LivingEntity entity, List<ItemEntity> drops) {
         // Handle JEG faction gunners and special gunner types
         if (!isGunner(entity)) {
             return;
@@ -431,18 +399,7 @@ public final class GunEvents {
 
         ItemStack held = entity.getMainHandItem();
         if (!(held.getItem() instanceof GunItem gunItem)) {
-            // Remove vanilla ranged weapons from gunner drops
-            if (entity instanceof net.minecraft.world.entity.monster.skeleton.Skeleton) {
-                drops.removeIf(drop -> drop.getItem().is(Items.BOW) || drop.getItem().is(Items.ARROW));
-            }
             return;
-        }
-
-        // Remove vanilla ranged weapons from all gunner types
-        if (entity instanceof net.minecraft.world.entity.monster.skeleton.Skeleton) {
-            drops.removeIf(drop -> drop.getItem().is(Items.BOW) || drop.getItem().is(Items.ARROW));
-        } else if (entity instanceof net.minecraft.world.entity.monster.zombie.Zombie || entity instanceof net.minecraft.world.entity.monster.zombie.Husk) {
-            drops.removeIf(drop -> drop.getItem().is(Items.IRON_SHOVEL) || drop.getItem().is(Items.IRON_SWORD));
         }
 
         RandomSource random = entity.getRandom();

@@ -150,17 +150,9 @@ public class BulletproofArmorItem extends Item {
         return tier;
     }
 
-    public EquipmentSlot slot() {
-        return slot;
-    }
-
     @Override
     public boolean isFoil(@NotNull ItemStack stack) {
         return true;
-    }
-
-    public boolean isValidRepairItem(@NotNull ItemStack stack, @NotNull ItemStack repairCandidate) {
-        return repairCandidate.is(ModItems.REPAIR_KIT.get());
     }
 
     @Override
@@ -182,15 +174,13 @@ public class BulletproofArmorItem extends Item {
         super.onCraftedBy(stack, player);
     }
 
-    public static boolean isBulletproof(ItemStack stack) {
-        return stack.getItem() instanceof BulletproofArmorItem;
+    /** Bulletproof armour is never enchanted or merged in an anvil; repair kits and renaming (no second item) still work. */
+    public static boolean blocksAnvil(ItemStack left, ItemStack right) {
+        return !right.isEmpty() && !right.is(ModItems.REPAIR_KIT.get()) && (isBulletproof(left) || isBulletproof(right));
     }
 
-    public static boolean isBulletproof(ItemStack stack, Tier tier) {
-        if (!(stack.getItem() instanceof BulletproofArmorItem item)) {
-            return false;
-        }
-        return item.tier == tier;
+    public static boolean isBulletproof(ItemStack stack) {
+        return stack.getItem() instanceof BulletproofArmorItem;
     }
 
     private static ResourceKey<EquipmentAsset> assetForTier(Tier tier, EquipmentSlot slot) {

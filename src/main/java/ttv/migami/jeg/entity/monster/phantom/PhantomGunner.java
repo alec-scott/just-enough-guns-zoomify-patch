@@ -181,14 +181,12 @@ public class PhantomGunner extends Phantom implements GeoEntity {
                 double fraction = (double) i / particleCount;
                 net.minecraft.world.phys.Vec3 particlePos = start.add(direction.scale(distance * fraction));
 
-                // Fire particles
                 serverLevel.sendParticles(
                     net.minecraft.core.particles.ParticleTypes.FLAME,
                     particlePos.x, particlePos.y, particlePos.z,
                     1, 0.02D, 0.02D, 0.02D, 0.01D
                 );
 
-                // Smoke particles
                 serverLevel.sendParticles(
                     net.minecraft.core.particles.ParticleTypes.SMOKE,
                     particlePos.x, particlePos.y, particlePos.z,
@@ -248,22 +246,7 @@ public class PhantomGunner extends Phantom implements GeoEntity {
             return forwards.normalize();
         }
 
-        float spreadRadians = Math.min(gunSpread, 170.0F) * net.minecraft.util.Mth.DEG_TO_RAD;
-        net.minecraft.world.phys.Vec3 worldUp = new net.minecraft.world.phys.Vec3(0.0D, 1.0D, 0.0D);
-        net.minecraft.world.phys.Vec3 sideways = forwards.cross(worldUp);
-        if (sideways.lengthSqr() < 1.0E-6D) {
-            sideways = new net.minecraft.world.phys.Vec3(1.0D, 0.0D, 0.0D);
-        } else {
-            sideways = sideways.normalize();
-        }
-        net.minecraft.world.phys.Vec3 upwards = sideways.cross(forwards).normalize();
-
-        float theta = this.random.nextFloat() * 2.0F * (float) Math.PI;
-        float r = net.minecraft.util.Mth.sqrt(this.random.nextFloat()) * (float) Math.tan(spreadRadians);
-        float a1 = net.minecraft.util.Mth.cos(theta) * r;
-        float a2 = net.minecraft.util.Mth.sin(theta) * r;
-
-        return forwards.add(sideways.scale(a1)).add(upwards.scale(a2)).normalize();
+        return GunItem.scatter(forwards, gunSpread, this.random);
     }
 
     private void configureLoadout(GunStats stats, ItemStack stack) {
@@ -306,7 +289,7 @@ public class PhantomGunner extends Phantom implements GeoEntity {
         );
     }
 
-    // Note: isSunBurnTick removed in 1.21.11, phantoms don't burn in sun by default
+    // It does not burn by day: only types in #minecraft:burn_in_daylight do, and this one is not in it.
 
     @Override
     public boolean canAttack(LivingEntity target) {
@@ -368,11 +351,6 @@ public class PhantomGunner extends Phantom implements GeoEntity {
         return stats != null && stack.getItem() instanceof GunItem gun && gun.usesLoadedAmmo();
     }
 
-    private int getCurrentFireDelay() {
-        // Return 4 ticks for 5 shots per second fire rate
-        return 4;
-    }
-
     private class ShootGunGoal extends Goal {
         private ShootGunGoal() {
             this.setFlags(EnumSet.of(Flag.LOOK));
@@ -417,5 +395,4 @@ public class PhantomGunner extends Phantom implements GeoEntity {
             PhantomGunner.this.shootAt(target);
         }
     }
-
 }

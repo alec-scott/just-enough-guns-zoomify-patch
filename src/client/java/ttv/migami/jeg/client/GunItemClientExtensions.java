@@ -3,13 +3,10 @@ package ttv.migami.jeg.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import java.util.Map;
-import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import ttv.migami.jeg.Reference;
@@ -95,13 +92,6 @@ public final class GunItemClientExtensions implements IClientItemExtensions {
 
     public GunItemClientExtensions(GunItem item) {
         this.stats = item.getStats();
-    }
-
-    @Override
-    public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
-        // Match NeoForge 1.21.10: third-person two-handed hold pose for guns.
-        // First-person pose is handled by applyForgeHandTransform + GeckoLib arms layer for AnimatedGunItem.
-        return HumanoidModel.ArmPose.CROSSBOW_HOLD;
     }
 
     @Override
@@ -325,5 +315,4 @@ public final class GunItemClientExtensions implements IClientItemExtensions {
         }
         return null;
     }
-
 }

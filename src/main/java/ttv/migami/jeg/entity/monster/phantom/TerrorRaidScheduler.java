@@ -1,6 +1,5 @@
 package ttv.migami.jeg.entity.monster.phantom;
 
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -9,15 +8,32 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 final class TerrorRaidScheduler {
-    private static final Logger LOGGER = LoggerFactory.getLogger("TerrorRaidScheduler");
     private static final Map<ServerLevel, List<ScheduledTask>> TASKS = new ConcurrentHashMap<>();
     private static boolean registered;
 
     private TerrorRaidScheduler() {}
+
+    enum Failure {
+        DEFEAT, DEATH_IMPACT, SCHEDULED_ACTION;
+
+        private long lastWarning;
+        private boolean warned;
+
+        synchronized void warn(ServerLevel level, Object context, Exception cause) {
+            long now = System.nanoTime();
+            if (warned && now - lastWarning < 60_000_000_000L) {
+                return;
+            }
+            warned = true;
+            lastWarning = now;
+            LoggerFactory.getLogger(TerrorRaidScheduler.class).warn(
+                    "Terror raid failed during {} in {} ({}). Suppressing repeats for 60s",
+                    this, level.dimension(), context, cause);
+        }
+    }
 
     static void schedule(ServerLevel level, int delayTicks, Runnable action) {
         ensureRegistered();
@@ -54,7 +70,7 @@ final class TerrorRaidScheduler {
                     try {
                         task.action.run();
                     } catch (Exception e) {
-                        // Log error silently
+                        Failure.SCHEDULED_ACTION.warn(level, task.action.getClass().getName(), e);
                     }
                     tasks.remove(task);
                 }

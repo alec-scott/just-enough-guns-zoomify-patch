@@ -335,7 +335,7 @@ public class A10FlightClientGameTest implements FabricClientGameTest {
                 // Down at about 0.13 blocks a tick while high, 0.06 on short final, then a gentle flare.
                 double wantedSink = state.altitude > 25.0D ? 0.13D : 0.06D;
                 float targetPitch = state.altitude > 4.0D
-                        ? (-state.vy > wantedSink + 0.02D ? -4.0F : -state.vy < wantedSink - 0.02D ? 4.0F : (float) state.pitch)
+                        ? (-state.vy > wantedSink + 0.02D ? -4.0F : -state.vy < wantedSink - 0.02D ? 4.0F : state.pitch)
                         : -4.5F;
                 this.holdPitch(context, "approach", tick, targetPitch);
                 if (tick % 200 == 0) {
@@ -396,7 +396,6 @@ public class A10FlightClientGameTest implements FabricClientGameTest {
             var player = minecraftServer.getPlayerList().getPlayers().getFirst();
             VehicleEntity jet = (VehicleEntity) player.getVehicle();
             Vec3 ahead = Vec3.directionFromRotation(0.0F, jet.getYRot());
-            Vec3 side = new Vec3(ahead.z, 0.0D, -ahead.x);
             Vec3 centre = jet.position().add(ahead.scale(30.0D));
             int y = (int) Math.floor(jet.getY());
             String[] commands = new String[2];

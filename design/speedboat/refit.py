@@ -28,6 +28,7 @@ from PIL import Image
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 import refit_lib as L  # noqa: E402
+from refit_lib import data_bounds, json_rows, to_data  # noqa: E402
 import render_geo as R  # noqa: E402
 
 ID = "speedboat"
@@ -55,15 +56,6 @@ NAMED = {
 PALETTE_ORIGIN = None  # found at run time: a fully transparent 16 x 4 strip no face samples
 SWATCHES = {"gunmetal": (58, 60, 58), "dark": (34, 35, 34), "grey": (120, 124, 126), "steel": (96, 98, 94)}
 FACES = ("north", "south", "east", "west", "up", "down")
-
-
-def to_data(point_px):
-    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
-
-
-def data_bounds(lo_px, hi_px):
-    a, b = to_data(lo_px), to_data(hi_px)
-    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
 
 
 def sampled_rects(geo):
@@ -177,14 +169,6 @@ def refit(raw, texture, identifier):
 
 def pose(elevation, yaw=0.0):
     return {"turret": (0, yaw, 0), "barrel": (-elevation, 0, 0)}
-
-
-def json_rows(obb):
-    rows = []
-    for row in obb:
-        keys = ["part", "x", "y", "z", "half_width", "half_height", "half_depth"] + (["follows"] if "follows" in row else [])
-        rows.append("    {" + ", ".join(f'"{k}": {json.dumps(row[k] if isinstance(row[k], str) else float(row[k]))}' for k in keys) + "}")
-    return rows
 
 
 def main():

@@ -216,16 +216,10 @@ final class VehicleVertexLight implements VertexConsumer {
      * vertex (re-checked every {@link #RECHECK_TICKS} ticks and whenever it moves to another block, turns or its own
      * light changes). Measured 2026-11-26 without shaders, where the CPU sets the pace: the per-vertex lookups were 18%
      * of the render thread with the ArmourTest fleet in view.
-     */
-    static Draw begin(VertexConsumer buffer, Vec3 camera, int vehicleLight, VehicleEntity vehicle) {
-        return begin(buffer, camera, vehicleLight, vehicle, null, null, false);
-    }
-
-    /**
-     * As {@link #begin(VertexConsumer, Vec3, int, VehicleEntity)}, with the vehicle's cabin lamp while it is lit
-     * ({@code lamp}, in the model's frame, which {@code model} takes to the camera's) lighting its cabin. With
-     * {@code cells} (the main pass, which draws the whole model), the cabin's long faces near the camera are cut into
-     * cells so the lamp's light falls off across them.
+     *
+     * <p>The vehicle's cabin lamp, while it is lit ({@code lamp}, in the model's frame, which {@code model} takes to the
+     * camera's), lights its cabin. With {@code cells} (the main pass, which draws the whole model), the cabin's long
+     * faces near the camera are cut into cells so the lamp's light falls off across them.
      */
     static Draw begin(VertexConsumer buffer, Vec3 camera, int vehicleLight, VehicleEntity vehicle,
                       @org.jetbrains.annotations.Nullable AircraftLights.InteriorLamp lamp,

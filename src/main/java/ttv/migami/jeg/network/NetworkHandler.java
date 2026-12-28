@@ -392,7 +392,7 @@ public final class NetworkHandler {
         if (!(stack.getItem() instanceof GunItem)) {
             return;
         }
-        if (isMeleeBlockedGun(stack) || GunItem.isDrawOperationLocked(stack) || player.getCooldowns().isOnCooldown(stack)) {
+        if (GunItem.isMeleeBlocked(stack) || GunItem.isDrawOperationLocked(stack) || player.getCooldowns().isOnCooldown(stack)) {
             return;
         }
         GunItem.cancelReloadForImmediateAction(player, stack);
@@ -402,16 +402,6 @@ public final class NetworkHandler {
         toggleGunFlashlight(player, stack);
         GunAttachments.toggleLaserPointer(stack);
         AttachmentRuntimeEvents.handleBayonetMelee(player);
-    }
-
-    private static boolean isMeleeBlockedGun(ItemStack stack) {
-        if (!(stack.getItem() instanceof GunItem gun)) {
-            return false;
-        }
-        String path = gun.getStats().id().getPath();
-        return "minigun".equals(path)
-                || path.endsWith("bow")
-                || path.endsWith("blowpipe");
     }
 
     private static void toggleGunFlashlight(ServerPlayer player, ItemStack stack) {
@@ -586,16 +576,8 @@ public final class NetworkHandler {
         forEachStateRecipient(vehicle, player -> syncVehicleState(player, vehicle, forceApply));
     }
 
-    public static void sendVehicleState(ServerPlayer player, VehicleEntity vehicle) {
-        syncVehicleState(player, vehicle, false);
-    }
-
     public static void broadcastVehicleState(VehicleEntity vehicle) {
         syncVehicleStateToTrackingPlayers(vehicle, false);
-    }
-
-    public static void sendForcedVehicleState(ServerPlayer player, VehicleEntity vehicle) {
-        syncVehicleState(player, vehicle, true);
     }
 
     public static void broadcastForcedVehicleState(VehicleEntity vehicle) {
@@ -631,5 +613,4 @@ public final class NetworkHandler {
             ServerPlayNetworking.send(player, payload);
         }
     }
-
 }

@@ -2,7 +2,6 @@ package ttv.migami.jeg.vehicle.entity;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -746,10 +745,6 @@ public final class SupportVehicleEntity extends VehicleEntity {
             return net.minecraft.world.InteractionResult.SUCCESS_SERVER;
         }
         if (player instanceof ServerPlayer serverPlayer && player.getItemInHand(hand).isEmpty()) {
-            // hitLocation is relative to the entity's position: turn it into the model's frame (pixels).
-            Vec3 f = SupportRig.forward(this.getYRot());
-            double mx = (hitLocation.x * f.z - hitLocation.z * f.x) * 16, my = hitLocation.y * 16;
-            double mz = -(hitLocation.x * f.x + hitLocation.z * f.z) * 16;
             if (player.isShiftKeyDown()) return super.interact(player, hand, hitLocation);
             int locker = lockerAt(this, hitLocation);
             if (locker >= 0) {
@@ -815,7 +810,7 @@ public final class SupportVehicleEntity extends VehicleEntity {
         }
         if (this.generatorRunning() && this.tickCount % 10 == 0) {
             // The generator vents sideways, out from under the slide-out and clear of its wall (its stack under the floor
-            // sent the smoke up through the room, the user's report of 2026-11-19); RoomSmoke hides any that drifts in.
+            // sent the smoke up through the room, the user's report of 2026-11-19).
             Vec3 gen = SupportRig.world(this, SupportRig.GENERATOR_OUTLET.x, SupportRig.GENERATOR_OUTLET.y, SupportRig.GENERATOR_OUTLET.z);
             Vec3 out = SupportRig.world(Vec3.ZERO, this.getYRot(), -16.0, 0.0, 0.0).scale(0.08);
             ttv.migami.jeg.vehicle.effect.SmokeFx.emit(this.level(), gen, out.add(0, .015, 0), ttv.migami.jeg.vehicle.effect.SmokeFx.GREY, 0.22F);

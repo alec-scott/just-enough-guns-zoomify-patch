@@ -480,17 +480,4 @@ public final class OutpostDefences {
             return;
         }
     }
-
-    /** Gunners of this site's guns, for status and tests. */
-    static List<Pillager> gunners(ServerLevel level, Site site) {
-        var list = new ArrayList<Pillager>();
-        for (Mount mount : mounts(site)) {
-            var id = site.assets.get(mount.key);
-            if (id != null && level.getEntity(id) instanceof VehicleEntity gun) {
-                var gunner = gunner(level, gun);
-                if (gunner != null) list.add(gunner);
-            }
-        }
-        return list;
-    }
 }

@@ -47,7 +47,6 @@ public final class FactionSpawnHelper {
     private static final double NAVIGATION_SPEED = 1.2D;
     private static final double RAID_PLAYER_BUFFER_RADIUS = 20.0D;
     private static final double STUCK_RECOVERY_MIN_TARGET_DISTANCE = 20.0D;
-    private static final int AIR_RECOVERY_ATTEMPTS = 10;
     private static final int[][] TARGET_PATH_OFFSETS = new int[][] {
             {0, 0},
             {1, 0}, {-1, 0}, {0, 1}, {0, -1},
@@ -163,11 +162,6 @@ public final class FactionSpawnHelper {
 
     public static List<Mob> spawnPatrol(ServerLevel level, Faction faction, int size, Player targetPlayer, BlockPos.MutableBlockPos spawnPos) {
         return spawnPatrol(level, faction, size, targetPlayer, spawnPos, 4, true);
-    }
-
-    @Nullable
-    public static Mob spawnRaidMember(ServerLevel level, Faction faction, BlockPos origin, @Nullable Player preferredTarget) {
-        return spawnRaidMember(level, faction, origin, preferredTarget, null);
     }
 
     @Nullable
@@ -487,62 +481,6 @@ public final class FactionSpawnHelper {
     }
 
     @Nullable
-    public static Vec3 findLocalAirRecoveryPosition(ServerLevel level, BlockPos anchor, @Nullable Player targetPlayer,
-                                                    int minRadius, int maxRadius, int minHeight, int maxHeight) {
-        RandomSource random = level.getRandom();
-        BlockPos focus = targetPlayer != null ? targetPlayer.blockPosition() : anchor;
-        for (int attempt = 0; attempt < AIR_RECOVERY_ATTEMPTS; attempt++) {
-            Vec3 candidate = sampleAirPosition(level, focus, random, minRadius, maxRadius, minHeight, maxHeight);
-            BlockPos candidatePos = BlockPos.containing(candidate);
-            if (!level.getWorldBorder().isWithinBounds(candidatePos)) {
-                continue;
-            }
-            if (!level.isEmptyBlock(candidatePos) || !level.isEmptyBlock(candidatePos.above()) || !level.isEmptyBlock(candidatePos.below())) {
-                continue;
-            }
-            return candidate;
-        }
-        return null;
-    }
-
-    @Nullable
-    public static Mob repositionMob(ServerLevel level, Mob original, BlockPos recoveryPos, EntitySpawnReason spawnReason) {
-        var created = original.getType().create(level, spawnReason);
-        if (!(created instanceof Mob replacement)) {
-            return null;
-        }
-        replacement.setPos(recoveryPos.getX() + 0.5D, recoveryPos.getY(), recoveryPos.getZ() + 0.5D);
-        replacement.setPersistenceRequired();
-        replacement.finalizeSpawn(level, level.getCurrentDifficultyAt(recoveryPos), spawnReason, null);
-        return replacement;
-    }
-
-    @Nullable
-    public static Mob repositionMobInAir(ServerLevel level, Mob original, Vec3 recoveryPos, EntitySpawnReason spawnReason) {
-        var created = original.getType().create(level, spawnReason);
-        if (!(created instanceof Mob replacement)) {
-            return null;
-        }
-        replacement.setPos(recoveryPos.x, recoveryPos.y, recoveryPos.z);
-        replacement.setYRot(original.getYRot());
-        replacement.setXRot(original.getXRot());
-        replacement.setPersistenceRequired();
-        replacement.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(recoveryPos)), spawnReason, null);
-        return replacement;
-    }
-
-    @Nullable
-    private static Vec3 sampleAirPosition(ServerLevel level, BlockPos origin, RandomSource random, int minRadius, int maxRadius, int minHeight, int maxHeight) {
-        double angle = random.nextDouble() * (Math.PI * 2.0D);
-        double radius = random.nextInt(maxRadius - minRadius + 1) + minRadius;
-        double yOffset = random.nextInt(maxHeight - minHeight + 1) + minHeight;
-        double x = origin.getX() + 0.5D + Math.cos(angle) * radius;
-        double z = origin.getZ() + 0.5D + Math.sin(angle) * radius;
-        double y = origin.getY() + yOffset;
-        return new Vec3(x, y, z);
-    }
-
-    @Nullable
     public static BlockPos findValidatedGroundRecoveryPosition(ServerLevel level, PathfinderMob mob, BlockPos origin, Player targetPlayer,
                                                                int minDistance, int maxDistance, int attempts, boolean raidPlayerBuffer) {
         double minTargetDistanceSq = STUCK_RECOVERY_MIN_TARGET_DISTANCE * STUCK_RECOVERY_MIN_TARGET_DISTANCE;
@@ -591,14 +529,6 @@ public final class FactionSpawnHelper {
         }
 
         return null;
-    }
-
-    @Nullable
-    public static BlockPos findHiddenCombatRecoveryPosition(ServerLevel level, PathfinderMob mob, BlockPos origin, Player targetPlayer,
-                                                            @Nullable Vec3 lastKnownPosition, int localMinDistance, int localMaxDistance,
-                                                            int validatedMinDistance, int validatedMaxDistance, int attempts) {
-        return findReservedHiddenCombatRecoveryPosition(level, mob, origin, targetPlayer, lastKnownPosition,
-                localMinDistance, localMaxDistance, validatedMinDistance, validatedMaxDistance, attempts, List.of());
     }
 
     public static BlockPos findReservedHiddenCombatRecoveryPosition(ServerLevel level, PathfinderMob mob, BlockPos origin, Player targetPlayer,
@@ -790,6 +720,32 @@ public final class FactionSpawnHelper {
             return false;
         }
         return true;
+    }
+
+    /** Straight down from {@code pos} through air to the first block, and the block space on top of it. */
+    public static BlockPos dropToGround(ServerLevel level, BlockPos pos) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(pos.getX(), pos.getY(), pos.getZ());
+        while (cursor.getY() > level.getMinY() && level.isEmptyBlock(cursor)) {
+            cursor.move(0, -1, 0);
+        }
+        if (!level.getBlockState(cursor).isAir()) {
+            cursor.move(0, 1, 0);
+        }
+        return cursor.immutable();
+    }
+
+    /** A random living survival player away from villages, for a raid or patrol to come to; null if there is none. */
+    @Nullable
+    public static Player randomEligiblePlayer(ServerLevel level, RandomSource random) {
+        List<ServerPlayer> players = level.getPlayers(player -> isEligibleTarget(level, player));
+        return players.isEmpty() ? null : players.get(random.nextInt(players.size()));
+    }
+
+    private static boolean isEligibleTarget(ServerLevel level, ServerPlayer player) {
+        return player.isAlive()
+                && !player.isSpectator()
+                && player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL
+                && !level.isCloseToVillage(player.blockPosition(), 2);
     }
 
     private static boolean isLeafBlock(BlockState state) {

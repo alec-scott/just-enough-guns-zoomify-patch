@@ -1,6 +1,5 @@
 package ttv.migami.jeg.entity.monster.phantom;
 
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,7 +24,6 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.SpawnGroupData;
-import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Phantom;
@@ -41,13 +39,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -58,8 +53,8 @@ import com.geckolib.util.GeckoLibUtil;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.BulletEntity;
-import ttv.migami.jeg.entity.GrenadeEntity;
 import ttv.migami.jeg.event.GunEvents;
+import ttv.migami.jeg.event.MedalAwards;
 import ttv.migami.jeg.gun.GunStats;
 import ttv.migami.jeg.init.ModDataComponents;
 import ttv.migami.jeg.init.ModEntities;
@@ -71,7 +66,6 @@ import ttv.migami.jeg.item.GunItem;
  */
 public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity {
     private static final float MIN_DAMAGE_TO_HURT = 2.0F;
-    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractTerrorPhantom.class);
     private static final int SUMMON_INTERVAL_TICKS = 200;
     private static final int MAX_ACTIVE_GUNNERS = 6; // Increased from 3 to 6 for more intense battles
     private static final double SUMMON_RANGE = 48.0D;
@@ -96,6 +90,7 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
     private int reloadTicks;
     protected int fireCooldown;
     private int sustainedFireShots;
+    private boolean deathMedalsHandled;
     private int ticksSinceLastDamage = IDLE_HEAL_DELAY_TICKS;
     private long lastAttackedGameTime = Long.MIN_VALUE;
     private long lastRapidFireResistanceHitTick = Long.MIN_VALUE;
@@ -143,14 +138,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
         return true;
     }
 
-    protected float bombExplosionPower() {
-        return 3.0F;
-    }
-
-    protected int bombFuseTicks() {
-        return 80;
-    }
-
     protected void equipDefaultGun() {
         Identifier gunId = defaultGunId();
         if (gunId == null) {
@@ -193,78 +180,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
             return Optional.of(this.cachedStats);
         }
         return Optional.empty();
-    }
-
-    protected void shootAt(LivingEntity target) {
-        ItemStack stack = this.getMainHandItem();
-        if (!(stack.getItem() instanceof GunItem gun)) {
-            return;
-        }
-
-        GunStats stats = getEquippedGunStats().orElseGet(gun::getStats);
-
-        // Add spread to phantom shooting for balance (compensates for high fire rate)
-        Vec3 targetPos = target.getEyePosition();
-        Vec3 myPos = this.getEyePosition();
-        Vec3 aimDirection = targetPos.subtract(myPos).normalize();
-
-        // Apply random spread - increase spread for more challenging combat
-        double spreadAmount = 0.03D; // Slightly reduced spread for tighter volleys
-        double spreadX = (this.random.nextDouble() - 0.5) * spreadAmount;
-        double spreadY = (this.random.nextDouble() - 0.5) * spreadAmount;
-        double spreadZ = (this.random.nextDouble() - 0.5) * spreadAmount;
-
-        Vec3 spread = new Vec3(spreadX, spreadY, spreadZ);
-        Vec3 finalDirection = aimDirection.add(spread).normalize();
-
-        gun.fireDirectionally(this.level(), this, stack, finalDirection);
-
-        // Spawn bullet trail particles (fire + smoke) for 6 ticks (0.3 seconds)
-        if (this.level() instanceof ServerLevel serverLevel) {
-            Vec3 start = this.getEyePosition();
-            Vec3 end = target.getEyePosition();
-            Vec3 direction = end.subtract(start).normalize();
-
-            // Spawn particles along the bullet path
-            double distance = start.distanceTo(end);
-            int particleCount = Math.min(20, (int) (distance / 2.0D));
-            for (int i = 0; i < particleCount; i++) {
-                double fraction = (double) i / particleCount;
-                Vec3 particlePos = start.add(direction.scale(distance * fraction));
-
-                // Fire particles
-                serverLevel.sendParticles(
-                    ParticleTypes.FLAME,
-                    particlePos.x, particlePos.y, particlePos.z,
-                    1, 0.02D, 0.02D, 0.02D, 0.01D
-                );
-
-                // Smoke particles
-                serverLevel.sendParticles(
-                    ParticleTypes.SMOKE,
-                    particlePos.x, particlePos.y, particlePos.z,
-                    1, 0.02D, 0.02D, 0.02D, 0.01D
-                );
-            }
-        }
-
-        playGunshotSound(stats);
-        stack.hurtAndBreak(1, this, InteractionHand.MAIN_HAND);
-        this.gameEvent(GameEvent.ENTITY_ACTION);
-
-        boolean startedReload = false;
-        if (usesLoadedAmmo(stack, stats)) {
-            this.magazine = Math.max(0, this.magazine - 1);
-            stack.set(ModDataComponents.GUN_AMMO.get(), this.magazine);
-            if (this.magazine <= 0) {
-                this.sustainedFireShots = 0;
-                startReload(stats, stack);
-                startedReload = true;
-            }
-        }
-        if (!startedReload) {
-            applyPostShotCooldown();
-        }
     }
 
     protected void playGunshotSound(GunStats stats) {
@@ -351,28 +266,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
                 finishReload(this.getMainHandItem());
             }
         }
-    }
-
-    protected void throwGrenadeAt(LivingEntity target) {
-        if (!(this.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        GrenadeEntity grenade = new GrenadeEntity(serverLevel, this, bombExplosionPower(), bombFuseTicks(), true);
-        Vec3 origin = this.position().add(this.getForward().scale(2.0D)).add(0.0D, -0.5D, 0.0D);
-        grenade.initialisePosition(origin);
-
-        Vec3 aim = target.getEyePosition().subtract(origin);
-        if (!aim.equals(Vec3.ZERO)) {
-            grenade.setDeltaMovement(aim.normalize().scale(0.7D));
-        }
-
-        serverLevel.addFreshEntity(grenade);
-        serverLevel.playSound(null, this, SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.2F, 0.9F + this.random.nextFloat() * 0.2F);
-    }
-
-    public static AttributeSupplier.Builder createAttributes() {
-        return createAttributes(160.0D);
     }
 
     public static AttributeSupplier.Builder createAttributes(double maxHealth) {
@@ -473,6 +366,18 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
         return bestTarget;
     }
 
+    public boolean canReceiveLethalHit() {
+        return !this.deathMedalsHandled && this.getHealth() > 0.0F;
+    }
+
+    public boolean claimDeathMedals() {
+        if (this.deathMedalsHandled) {
+            return false;
+        }
+        this.deathMedalsHandled = true;
+        return true;
+    }
+
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         if (this.getType() == ModEntities.TERROR_PHANTOM.get() && amount < MIN_DAMAGE_TO_HURT) {
@@ -480,7 +385,12 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
         }
         float adjustedAmount = applyDefaultProjectileProtectionReduction(source, amount);
         adjustedAmount = applyRapidFireResistance(level, source, adjustedAmount);
+        boolean wasAlive = this.canReceiveLethalHit();
         boolean damaged = super.hurtServer(level, source, adjustedAmount);
+        // The death dive can end in removal without die() or Fabric AFTER_DEATH.
+        if (damaged && wasAlive && this.getHealth() <= 0.0F && !this.isDeadOrDying()) {
+            MedalAwards.onDeath(this, source);
+        }
         if (damaged && amount > 0.0F) {
             this.ticksSinceLastDamage = 0;
             this.lastAttackedGameTime = level.getGameTime();
@@ -618,10 +528,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
         }
 
         PhantomGunner gunner = new PhantomGunnerMinion(ModEntities.PHANTOM_GUNNER_MINION.get(), level);
-        if (gunner == null) {
-            this.summonCooldown = Mth.nextInt(this.random, 120, 200);
-            return;
-        }
 
         Vec3 spawnPos = this.position().add(
                 (this.random.nextDouble() - 0.5D) * 12.0D,
@@ -643,15 +549,11 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
         int count = 2 + this.random.nextInt(2);
         BlockPos origin = this.blockPosition();
 
-        // Find and target nearest player
         LivingEntity target = level.getNearestEntity(Player.class, TargetingConditions.DEFAULT, null,
             origin.getX(), origin.getY(), origin.getZ(), new AABB(origin).inflate(64.0D));
 
         for (int i = 0; i < count; i++) {
             Skeleton skeleton = new Skeleton(EntityType.SKELETON, level);
-            if (skeleton == null) {
-                continue;
-            }
             BlockPos spawnPos = findSupportPosition(level, origin, this.random);
             skeleton.setPos(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D);
             skeleton.setYRot(this.random.nextFloat() * 360.0F);
@@ -660,7 +562,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
             skeleton.addTag(GunEvents.JEG_GUNNER_TAG);            // JEG faction system will handle gun equipping automatically
             prepareSkeletonForDaylight(skeleton);
 
-            // Set target to nearest player
             if (target != null) {
                 skeleton.setTarget(target);
             }
@@ -704,15 +605,11 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
         int count = 1 + this.random.nextInt(2);
         BlockPos origin = this.blockPosition();
 
-        // Find and target nearest player
         LivingEntity target = level.getNearestEntity(Player.class, TargetingConditions.DEFAULT, null,
             origin.getX(), origin.getY(), origin.getZ(), new AABB(origin).inflate(64.0D));
 
         for (int i = 0; i < count; i++) {
             PhantomGunner gunner = new PhantomGunnerMinion(ModEntities.PHANTOM_GUNNER_MINION.get(), level);
-            if (gunner == null) {
-                continue;
-            }
 
             Vec3 offset = Vec3.directionFromRotation(0.0F, this.random.nextFloat() * 360.0F).scale(6.0D + this.random.nextDouble() * 4.0D);
             Vec3 spawnCenter = this.position().add(offset.x, 4.0D + this.random.nextInt(4), offset.z);
@@ -722,7 +619,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
             gunner.yRotO = gunner.getYRot();
             gunner.finalizeSpawn(level, level.getCurrentDifficultyAt(spawnPos), EntitySpawnReason.EVENT, null);
 
-            // Set target to nearest player
             if (target != null) {
                 gunner.setTarget(target);
             }
@@ -776,14 +672,6 @@ public abstract class AbstractTerrorPhantom extends Phantom implements GeoEntity
 
     protected float getModelScale() {
         return 1.6F;
-    }
-
-    public Identifier getRenderTexture() {
-        return getVariantTexture();
-    }
-
-    public float getRenderScale() {
-        return getModelScale();
     }
 
     public final Identifier getGeoTexture() {

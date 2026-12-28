@@ -1,15 +1,10 @@
 package ttv.migami.jeg.vehicle.entity;
 
 import java.util.List;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
-import ttv.migami.jeg.vehicle.entity.base.VehicleInput;
 
 /**
  * The Type-63 107 mm towed rocket launcher (Superb Warfare's, see design/type63/BRIEF.md): twelve tubes on a
@@ -62,22 +57,6 @@ public final class Type63Entity extends RocketPodEntity {
     @Override
     public void tick() {
         super.tick();
-        this.tickCarriage();
-    }
-
-    /**
-     * A/D drags the carriage round. A player gunner's client is authoritative for the vehicle's yaw (vanilla sends it
-     * up in its vehicle-move packet), so the carriage turns there and the server follows (as the mortar's traverse).
-     */
-    private void tickCarriage() {
-        Entity gunner = this.getControllingPassenger();
-        VehicleInput input = this.landInput();
-        if (!(gunner instanceof Player) || input == null || input.strafeAxis() == 0 || this.isWrecked()) {
-            return;
-        }
-        boolean authoritative = this.level().isClientSide() ? this.isLocalInstanceAuthoritative() : !(gunner instanceof ServerPlayer);
-        if (authoritative) {
-            this.setYRot(Mth.wrapDegrees(this.getYRot() - input.strafeAxis() * CARRIAGE_TURN_RATE));
-        }
+        this.turnMountByKeys(CARRIAGE_TURN_RATE);
     }
 }

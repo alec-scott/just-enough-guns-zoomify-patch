@@ -1,7 +1,6 @@
 package ttv.migami.jeg.event;
 
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import ttv.migami.jeg.faction.patrol.GunnerPatrolSpawner;
 import ttv.migami.jeg.faction.patrol.PatrolEncounterManager;
@@ -20,13 +19,10 @@ public final class FactionEventTicker {
         PATROL_SPAWNER.reschedule();
     }
 
-    @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         ServerLevel overworld = event.getServer().overworld();
-        if (overworld != null) {
-            PATROL_SPAWNER.tick(overworld, true, false);
-            RAID_SPAWNER.tick(overworld, true, false);
-        }
+        PATROL_SPAWNER.tick(overworld, true, false);
+        RAID_SPAWNER.tick(overworld, true, false);
 
         if (++tickCounter % 20 == 0) {
             PatrolEncounterManager.tickAll(event.getServer());

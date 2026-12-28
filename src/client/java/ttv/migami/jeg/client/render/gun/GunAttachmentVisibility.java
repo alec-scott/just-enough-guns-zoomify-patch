@@ -2,12 +2,8 @@ package ttv.migami.jeg.client.render.gun;
 
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
-import com.geckolib.animation.state.BoneSnapshot;
-import com.geckolib.cache.model.GeoBone;
 import com.geckolib.renderer.base.BoneSnapshots;
 import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
@@ -92,14 +88,6 @@ public final class GunAttachmentVisibility {
     private GunAttachmentVisibility() {
     }
 
-    public static void apply(Identifier gunId, GeoBone bone) {
-        if (Reference.id("bolt_action_rifle").equals(gunId)) {
-            applyBoltActionRifle(bone.name(), bone.frameSnapshot);
-            return;
-        }
-        apply(gunId, bone.name(), bone.frameSnapshot);
-    }
-
     public static void apply(Identifier gunId, ItemStack stack, BoneSnapshots snapshots) {
         if (Reference.id("bolt_action_rifle").equals(gunId)) {
             boolean scopeInstalled = GunScopeSupport.hasTelescopicSight(stack);
@@ -150,40 +138,6 @@ public final class GunAttachmentVisibility {
                 });
             }
         });
-    }
-
-    private static void apply(Identifier gunId, String boneName, BoneSnapshot snapshot) {
-        if (Reference.id("bolt_action_rifle").equals(gunId)) {
-            applyBoltActionRifle(boneName, snapshot);
-            return;
-        }
-
-        Rule rule = RULES.get(gunId);
-        if (rule != null) {
-            Boolean hidden = rule.visibility(boneName);
-            if (hidden != null) {
-                snapshot.skipRender(hidden);
-                return;
-            }
-        }
-
-        if (DEFAULT_HIDDEN_ATTACHMENT_BONES.contains(boneName)) {
-            snapshot.skipRender(true);
-        }
-    }
-
-    private static void applyBoltActionRifle(String boneName, BoneSnapshot snapshot) {
-        if ("attachment_bone".equals(boneName)) {
-            snapshot.skipRender(true);
-            return;
-        }
-        if ("iron_sight".equals(boneName)) {
-            snapshot.skipRender(false);
-            return;
-        }
-        if (DEFAULT_HIDDEN_ATTACHMENT_BONES.contains(boneName)) {
-            snapshot.skipRender(true);
-        }
     }
 
     private static Boolean lightMachineGunBulletVisibility(ItemStack stack, String boneName) {
@@ -269,16 +223,8 @@ public final class GunAttachmentVisibility {
 
     private static boolean hasSwordBayonet(ItemStack stack) {
         return GunAttachments.stack(stack, AttachmentType.BARREL)
-                .filter(GunAttachmentVisibility::isBayonetStack)
+                .filter(GunAttachments::isBayonet)
                 .isPresent();
-    }
-
-    private static boolean isBayonetStack(ItemStack stack) {
-        if (stack.is(ItemTags.SWORDS)) {
-            return true;
-        }
-        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id != null && id.getPath().endsWith("_sword");
     }
 
     private static Boolean bakedGripVisibility(ItemStack stack, String boneName) {
@@ -408,15 +354,6 @@ public final class GunAttachmentVisibility {
     }
 
     private record Rule(Set<String> visible, Set<String> hidden) {
-        private Boolean visibility(String boneName) {
-            if (visible.contains(boneName)) {
-                return false;
-            }
-            if (hidden.contains(boneName)) {
-                return true;
-            }
-            return null;
-        }
     }
 
     private enum MagazineVisualType {

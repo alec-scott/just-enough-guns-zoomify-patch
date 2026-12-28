@@ -23,6 +23,7 @@ from PIL import Image
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 import refit_lib as L  # noqa: E402
+from refit_lib import data_bounds, json_rows, to_data  # noqa: E402
 import render_geo as R  # noqa: E402
 
 ID = "lav150"
@@ -43,15 +44,6 @@ NAMED = {
 WHEELS = ["wheel_front_left", "wheel_front_right", "wheel_rear_left", "wheel_rear_right"]
 
 
-def to_data(point_px):
-    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
-
-
-def data_bounds(lo_px, hi_px):
-    a, b = to_data(lo_px), to_data(hi_px)
-    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
-
-
 def refit(raw, identifier):
     face = L.to_face_uv(raw)
     names = {b["name"] for b in L.bones_of(face)}
@@ -63,14 +55,6 @@ def refit(raw, identifier):
 
 def pose(elevation):
     return {"barrel": (-elevation, 0, 0)}
-
-
-def json_rows(obb):
-    rows = []
-    for row in obb:
-        keys = ["part", "x", "y", "z", "half_width", "half_height", "half_depth"] + (["follows"] if "follows" in row else [])
-        rows.append("    {" + ", ".join(f'"{k}": {json.dumps(row[k] if isinstance(row[k], str) else float(row[k]))}' for k in keys) + "}")
-    return rows
 
 
 def front_centre(quads, names):

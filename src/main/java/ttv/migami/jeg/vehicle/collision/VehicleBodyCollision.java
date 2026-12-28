@@ -56,7 +56,7 @@ public final class VehicleBodyCollision {
             return length < 1.0E-9D ? Vec3.ZERO : v.scale(1.0D / length);
         }
 
-        /** The corners, ordered by X, Y and Z bits, as forEachFittedHitbox gives them. */
+        /** The corners, ordered by X, Y and Z bits, as {@link VehicleEntity#drawFittedHitboxes} gives them. */
         public Vec3[] corners() {
             Vec3[] out = new Vec3[8];
             for (int i = 0; i < 8; i++) {
@@ -74,13 +74,6 @@ public final class VehicleBodyCollision {
             double ey = Math.abs(this.axisX.y) * this.halfX + Math.abs(this.axisY.y) * this.halfY + Math.abs(this.axisZ.y) * this.halfZ;
             double ez = Math.abs(this.axisX.z) * this.halfX + Math.abs(this.axisY.z) * this.halfY + Math.abs(this.axisZ.z) * this.halfZ;
             return new AABB(this.center.x - ex, this.center.y - ey, this.center.z - ez, this.center.x + ex, this.center.y + ey, this.center.z + ez);
-        }
-
-        /** Whether the point is inside. */
-        public boolean contains(Vec3 point) {
-            Vec3 d = point.subtract(this.center);
-            return Math.abs(d.dot(this.axisX)) <= this.halfX && Math.abs(d.dot(this.axisY)) <= this.halfY
-                    && Math.abs(d.dot(this.axisZ)) <= this.halfZ;
         }
 
         /** The heights where the upright line through (x, z) is inside, as {low, high}, or null. */
@@ -122,15 +115,6 @@ public final class VehicleBodyCollision {
     public static void track(VehicleEntity vehicle) {
         synchronized (VEHICLES) {
             VEHICLES.computeIfAbsent(vehicle.level(), level -> Collections.newSetFromMap(new java.util.IdentityHashMap<>())).add(vehicle);
-        }
-    }
-
-    public static void untrack(VehicleEntity vehicle) {
-        synchronized (VEHICLES) {
-            Set<VehicleEntity> set = VEHICLES.get(vehicle.level());
-            if (set != null) {
-                set.remove(vehicle);
-            }
         }
     }
 

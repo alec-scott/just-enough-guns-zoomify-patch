@@ -29,10 +29,6 @@ public final class VehicleAssemblingMenu extends AbstractContainerMenu {
     private final Inventory playerInventory;
     private final ContainerLevelAccess access;
 
-    public VehicleAssemblingMenu(int containerId, Inventory playerInventory) {
-        this(containerId, playerInventory, ContainerLevelAccess.NULL);
-    }
-
     public VehicleAssemblingMenu(int containerId, Inventory playerInventory, ContainerLevelAccess access) {
         super(ModMenuTypes.VEHICLE_ASSEMBLING_MENU.get(), containerId);
         this.playerInventory = playerInventory;

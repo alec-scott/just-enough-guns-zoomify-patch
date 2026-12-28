@@ -47,8 +47,6 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
             DataTicket.create("jeg:vanilla_item_state", ItemStackRenderState.class);
     public static final DataTicket<ItemStack> ITEM_STACK =
             DataTicket.create("jeg:item_stack", ItemStack.class);
-    private static final DataTicket<Boolean> USING_VANILLA_NON_FIRST_PERSON =
-            DataTicket.create("jeg:using_vanilla_non_first_person", Boolean.class);
     private static final DataTicket<Float> BARREL_ANGLE = DataTicket.create("jeg:barrel_angle", Float.class);
     /** Who holds the gun, and whether this is the hand they shoot with, so its muzzle can be tracked. */
     private static final DataTicket<Integer> HOLDER_ID = DataTicket.create("jeg:holder_id", Integer.class);
@@ -98,49 +96,18 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
     }
 
     @Override
-    public GeoRenderState createRenderState(AnimatedGunItem animatable, GeoItemRenderer.RenderData context) {
-        GeoRenderState state = super.createRenderState(animatable, context);
-        ItemStack rawStack = context != null ? context.itemStack() : ItemStack.EMPTY;
-        ItemDisplayContext rawPerspective = context != null ? context.renderPerspective() : ItemDisplayContext.NONE;
-        ItemStack stack = resolveStableStack(rawStack, animatable);
-        // Ensure perspective is always present; without it we fall back to NONE and handheld renders look like GUI/ground.
-        ItemDisplayContext perspective = resolveStableContext(
-                rawPerspective,
-                stack
-        );
-        state.addGeckolibData(DataTickets.ITEM_RENDER_PERSPECTIVE, perspective);
-        state.addGeckolibData(ANIMATED_ITEM, animatable);
-        state.addGeckolibData(ITEM_STACK, stack);
-        if (context != null) {
-            state.addGeckolibData(VANILLA_ITEM_STATE, context.vanillaRenderState());
-        }
-        state.addGeckolibData(USING_VANILLA_NON_FIRST_PERSON, shouldUseVanillaNonFirstPerson(perspective, state.getOrDefaultGeckolibData(VANILLA_ITEM_STATE, (ItemStackRenderState) null), state, animatable.getStats().id().getPath()));
-        return state;
-    }
-
-    @Override
     public void captureDefaultRenderState(AnimatedGunItem animatable, GeoItemRenderer.RenderData context, GeoRenderState renderState, float partialTick) {
         super.captureDefaultRenderState(animatable, context, renderState, partialTick);
 
-        // GeckoLib's SpecialModelRenderer pipeline carries the perspective in GeoItemRenderer.RenderData,
-        // but it does not guarantee DataTickets.ITEM_RENDER_PERSPECTIVE is populated.
-        // If it is missing we fall back to NONE, which makes handheld items render as if they were GUI/ground,
-        // producing the "floating upper-left" placement in third person.
-        ItemStack rawStack = context != null ? context.itemStack() : ItemStack.EMPTY;
-        ItemDisplayContext rawPerspective = context != null ? context.renderPerspective() : ItemDisplayContext.NONE;
-        ItemStack stack = resolveStableStack(rawStack, animatable);
-        ItemDisplayContext perspective = resolveStableContext(
-                rawPerspective,
-                stack
-        );
+        // GeckoLib can hand over NONE as the perspective. Drawn like that a held gun is placed as in a GUI or on the ground and
+        // floats up and to the left in third person, so find the hand that holds it.
+        ItemStack stack = resolveStableStack(context.itemStack(), animatable);
+        ItemDisplayContext perspective = resolveStableContext(context.renderPerspective(), stack);
         renderState.addGeckolibData(DataTickets.ITEM_RENDER_PERSPECTIVE, perspective);
         renderState.addGeckolibData(ANIMATED_ITEM, animatable);
         renderState.addGeckolibData(ITEM_STACK, stack);
-        if (context != null) {
-            renderState.addGeckolibData(VANILLA_ITEM_STATE, context.vanillaRenderState());
-        }
-        renderState.addGeckolibData(USING_VANILLA_NON_FIRST_PERSON, shouldUseVanillaNonFirstPerson(perspective, renderState.getOrDefaultGeckolibData(VANILLA_ITEM_STATE, (ItemStackRenderState) null), renderState, animatable.getStats().id().getPath()));
-        var owner = context != null && context.itemOwner() != null ? context.itemOwner().asLivingEntity() : null;
+        renderState.addGeckolibData(VANILLA_ITEM_STATE, context.vanillaRenderState());
+        var owner = context.itemOwner() != null ? context.itemOwner().asLivingEntity() : null;
         Minecraft minecraft = Minecraft.getInstance();
         int holder = owner != null ? owner.getId() : minecraft.player != null ? minecraft.player.getId() : -1;
         renderState.addGeckolibData(HOLDER_ID, holder);
@@ -162,15 +129,14 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
     @Override
     public void submit(GeoRenderState renderState, com.mojang.blaze3d.vertex.PoseStack poseStack, SubmitNodeCollector collector, int glowColour) {
         ItemDisplayContext ctx = resolveStableContext(renderState);
-        String gunPath = gunPathFromRenderState(renderState);
+        String gunPath = gunPath(renderState);
         if (isFirstPerson(ctx) && shouldHideScopedFirstPersonGun(renderState)) {
             return;
         }
         // Third-person uses GeckoLib for static Geo pose and attachment layers. GUI/inventory keeps the
         // vanilla item model fallback so static item/gui models render normally.
-        boolean animatedNonFirstPerson = shouldUseAnimatedNonFirstPerson(ctx, renderState, gunPath);
+        boolean animatedNonFirstPerson = shouldUseAnimatedNonFirstPerson(ctx);
         ItemStackRenderState vanilla = renderState.getOrDefaultGeckolibData(VANILLA_ITEM_STATE, (ItemStackRenderState) null);
-        boolean vanillaEmpty = vanilla == null || vanilla.isEmpty();
         if (!isFirstPerson(ctx) && !VANILLA_FALLBACK_DISABLED && !animatedNonFirstPerson) {
             if (vanilla != null && !vanilla.isEmpty()) {
                 int packedLight = renderState.getOrDefaultGeckolibData(DataTickets.PACKED_LIGHT, 0);
@@ -270,8 +236,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         GeoRenderState renderState = passInfo.renderState();
         ItemDisplayContext ctx = resolveStableContext(renderState);
         ItemStackRenderState vanilla = renderState.getOrDefaultGeckolibData(VANILLA_ITEM_STATE, (ItemStackRenderState) null);
-        String gunPath = gunPathFromRenderState(renderState);
-        if (!VANILLA_FALLBACK_DISABLED && shouldUseVanillaNonFirstPerson(ctx, vanilla, renderState, gunPath)) {
+        if (!VANILLA_FALLBACK_DISABLED && shouldUseVanillaNonFirstPerson(ctx, vanilla)) {
             // Vanilla submit path already applies model display transforms; do not stack GeckoLib transforms on top.
             return;
         }
@@ -298,7 +263,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
                 // The toed-in hands meet in front of the chest; each gun sits a little out to its own side.
                 passInfo.poseStack().translate(left ? -DUAL_MINIGUN_SPREAD : DUAL_MINIGUN_SPREAD, 0.0D, 0.0D);
             }
-            applyThirdPersonAnimatedTransform(gunPath, passInfo.poseStack());
+            applyThirdPersonAnimatedTransform(gunPath(renderState), passInfo.poseStack());
         }
     }
 
@@ -338,7 +303,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
                         snapshot.skipChildrenRender(false);
                     }))
             );
-        } else if (shouldUseAnimatedThirdPerson(ctx, finalGunId.getPath()) || isAttachmentScreenPreview(ctx)) {
+        } else if (shouldUseAnimatedNonFirstPerson(ctx)) {
             passInfo.addBoneUpdater((info, snapshots) ->
                     FIRST_PERSON_ARM_BONES.forEach(name -> snapshots.ifPresent(name, snapshot -> {
                         snapshot.skipRender(true);
@@ -350,11 +315,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         super.preRenderPass(passInfo, collector);
     }
 
-    private static String gunPathFromRenderState(GeoRenderState renderState) {
-        return gunIdFromRenderState(renderState);
-    }
-
-    private static String gunIdFromRenderState(GeoRenderState renderState) {
+    private static String gunPath(GeoRenderState renderState) {
         if (renderState.hasGeckolibData(ANIMATED_ITEM)) {
             Item item = renderState.getGeckolibData(ANIMATED_ITEM);
             if (item instanceof AnimatedGunItem gun) {
@@ -370,7 +331,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         }
 
         Item item = renderState.getGeckolibData(ANIMATED_ITEM);
-        if (!(item instanceof AnimatedGunItem gun)) {
+        if (!(item instanceof AnimatedGunItem)) {
             return false;
         }
 
@@ -390,7 +351,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         // GeckoLib can occasionally provide an empty ITEM_STACK during held-item special rendering.
         // Fall back to the animatable item type so held renders keep a stable hand context.
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null) {
+        if (mc.player == null) {
             return ItemDisplayContext.NONE;
         }
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
@@ -414,12 +375,12 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
     }
 
     private static ItemStack resolveStableStack(ItemStack base, Item animatable) {
-        if (base != null && !base.isEmpty()) {
+        if (!base.isEmpty()) {
             return base;
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || animatable == null) {
+        if (mc.player == null) {
             return ItemStack.EMPTY;
         }
 
@@ -445,7 +406,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null) {
+        if (mc.player == null) {
             return ItemDisplayContext.NONE;
         }
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
@@ -466,7 +427,7 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         if (renderStack == heldStack) {
             return true;
         }
-        if (renderStack == null || renderStack.isEmpty() || heldStack == null || heldStack.isEmpty()) {
+        if (renderStack == null || renderStack.isEmpty() || heldStack.isEmpty()) {
             return false;
         }
         if (ItemStack.isSameItemSameComponents(renderStack, heldStack)) {
@@ -507,20 +468,12 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         return ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND || ctx == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
     }
 
-    private static boolean shouldUseAnimatedThirdPerson(ItemDisplayContext ctx, String gunPath) {
-        return isThirdPerson(ctx);
-    }
-
-    private static boolean shouldUseAnimatedNonFirstPerson(ItemDisplayContext ctx, GeoRenderState renderState, String gunPath) {
-        if (shouldUseAnimatedThirdPerson(ctx, gunPath)) {
-            return true;
-        }
-        return isAttachmentScreenPreview(ctx);
+    private static boolean shouldUseAnimatedNonFirstPerson(ItemDisplayContext ctx) {
+        return isThirdPerson(ctx) || isAttachmentScreenPreview(ctx);
     }
 
     private static boolean isAttachmentScreenPreview(ItemDisplayContext ctx) {
-        Minecraft minecraft = Minecraft.getInstance();
-        return ctx == ItemDisplayContext.FIXED && minecraft != null && minecraft.screen instanceof AttachmentScreen;
+        return ctx == ItemDisplayContext.FIXED && Minecraft.getInstance().screen instanceof AttachmentScreen;
     }
 
     private static void applyThirdPersonAnimatedTransform(String gunPath, com.mojang.blaze3d.vertex.PoseStack poseStack) {
@@ -532,13 +485,13 @@ public final class AnimatedGunRenderer extends GeoItemRenderer<AnimatedGunItem> 
         poseStack.translate(0.0D, THIRD_PERSON_ANIMATED_Y_CORRECTION, 0.0D);
     }
 
-    private static boolean shouldUseVanillaNonFirstPerson(ItemDisplayContext ctx, ItemStackRenderState vanilla, GeoRenderState renderState, String gunPath) {
-        return !isFirstPerson(ctx) && !shouldUseAnimatedNonFirstPerson(ctx, renderState, gunPath) && vanilla != null && !vanilla.isEmpty();
+    private static boolean shouldUseVanillaNonFirstPerson(ItemDisplayContext ctx, ItemStackRenderState vanilla) {
+        return !isFirstPerson(ctx) && !shouldUseAnimatedNonFirstPerson(ctx) && vanilla != null && !vanilla.isEmpty();
     }
 
     private static void applyAttachmentScreenPreviewTransform(com.mojang.blaze3d.vertex.PoseStack poseStack) {
         Minecraft minecraft = Minecraft.getInstance();
-        float ticks = minecraft != null && minecraft.player != null
+        float ticks = minecraft.player != null
                 ? minecraft.player.tickCount + minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false)
                 : 0.0F;
         poseStack.mulPose(Axis.XP.rotationDegrees(ATTACHMENT_PREVIEW_X_ROT));

@@ -33,16 +33,7 @@ public final class WarheadBlockDamage {
      * bigger warheads.
      */
     public static ExplosionDamageCalculator calculator(Entity source, float scale) {
-        return new EntityBasedExplosionDamageCalculator(source) {
-            @Override
-            public Optional<Float> getBlockExplosionResistance(Explosion explosion, BlockGetter level, BlockPos pos, BlockState state, FluidState fluid) {
-                Optional<Float> resistance = super.getBlockExplosionResistance(explosion, level, pos, state, fluid);
-                if (!fluid.isEmpty()) {
-                    return resistance;
-                }
-                return resistance.map(value -> value >= ARMOUR_RESISTANCE ? value : Math.min(value, DENSE_RESISTANCE) * scale);
-            }
-        };
+        return new Warhead(source, scale);
     }
 
     /**
@@ -51,16 +42,7 @@ public final class WarheadBlockDamage {
      * is not added on top. Knockback still applies.
      */
     public static ExplosionDamageCalculator blocksOnly(Entity source, float scale) {
-        return new EntityBasedExplosionDamageCalculator(source) {
-            @Override
-            public Optional<Float> getBlockExplosionResistance(Explosion explosion, BlockGetter level, BlockPos pos, BlockState state, FluidState fluid) {
-                Optional<Float> resistance = super.getBlockExplosionResistance(explosion, level, pos, state, fluid);
-                if (!fluid.isEmpty()) {
-                    return resistance;
-                }
-                return resistance.map(value -> value >= ARMOUR_RESISTANCE ? value : Math.min(value, DENSE_RESISTANCE) * scale);
-            }
-
+        return new Warhead(source, scale) {
             @Override
             public boolean shouldDamageEntity(Explosion explosion, Entity entity) {
                 return false;
@@ -71,5 +53,23 @@ public final class WarheadBlockDamage {
                 return 0.0F;
             }
         };
+    }
+
+    private static class Warhead extends EntityBasedExplosionDamageCalculator {
+        private final float scale;
+
+        Warhead(Entity source, float scale) {
+            super(source);
+            this.scale = scale;
+        }
+
+        @Override
+        public Optional<Float> getBlockExplosionResistance(Explosion explosion, BlockGetter level, BlockPos pos, BlockState state, FluidState fluid) {
+            Optional<Float> resistance = super.getBlockExplosionResistance(explosion, level, pos, state, fluid);
+            if (!fluid.isEmpty()) {
+                return resistance;
+            }
+            return resistance.map(value -> value >= ARMOUR_RESISTANCE ? value : Math.min(value, DENSE_RESISTANCE) * this.scale);
+        }
     }
 }

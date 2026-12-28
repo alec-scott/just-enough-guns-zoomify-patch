@@ -104,15 +104,6 @@ public final class HudPanel {
         return this;
     }
 
-    public HudPanel divider() {
-        this.rows.add(new Divider());
-        return this;
-    }
-
-    public boolean isEmpty() {
-        return this.rows.isEmpty();
-    }
-
     private int labelWidth() {
         int w = 0;
         for (Row row : this.rows) {

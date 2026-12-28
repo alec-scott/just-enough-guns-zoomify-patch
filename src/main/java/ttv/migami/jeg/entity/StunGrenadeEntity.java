@@ -51,7 +51,7 @@ public final class StunGrenadeEntity extends TimedThrowableItemProjectile {
     @Override
     protected void explode() {
         ServerLevel serverLevel = (ServerLevel) this.level();
-        SoundEvent sound = resolveSound("entity.stun_grenade.explosion", SoundEvents.GENERIC_EXPLODE.value());
+        SoundEvent sound = ModSounds.orDefault("entity.stun_grenade.explosion", SoundEvents.GENERIC_EXPLODE.value());
         serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(), sound, SoundSource.BLOCKS, 2.0F, 0.7F + this.random.nextFloat() * 0.2F);
         serverLevel.sendParticles(ModParticleTypes.BIG_EXPLOSION.get(), true, false, this.getX(), this.getY(), this.getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
         Vec3 center = this.position().add(0.0D, this.getBbHeight() * 0.5D, 0.0D);
@@ -94,10 +94,5 @@ public final class StunGrenadeEntity extends TimedThrowableItemProjectile {
     private boolean hasLineOfSight(LivingEntity target, Vec3 center) {
         HitResult hitResult = this.level().clip(new ClipContext(target.getEyePosition(), center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         return hitResult.getType() == HitResult.Type.MISS || hitResult.getLocation().distanceToSqr(center) < 0.25D;
-    }
-
-    private static SoundEvent resolveSound(String path, SoundEvent fallback) {
-        var holder = ModSounds.ALL.get(Reference.id(path));
-        return holder != null ? holder.get() : fallback;
     }
 }

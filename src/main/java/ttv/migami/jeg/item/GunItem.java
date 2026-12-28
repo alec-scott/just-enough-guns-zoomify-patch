@@ -36,7 +36,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -48,6 +47,7 @@ import ttv.migami.jeg.Config;
 import ttv.migami.jeg.block.DynamicLightBlock;
 import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.entity.GrenadeEntity;
+import ttv.migami.jeg.event.MedalAwards;
 import ttv.migami.jeg.gun.BallisticProtection;
 import ttv.migami.jeg.gun.GunCategory;
 import ttv.migami.jeg.gun.GunStats;
@@ -324,28 +324,8 @@ public class GunItem extends Item {
         this.stats = stats;
     }
 
-    public boolean isEnchantable(ItemStack stack) {
-        return stack.getMaxDamage() > 0;
-    }
-
-    public int getEnchantmentValue() {
-        return 10; // Same as iron tools
-    }
-
-    public boolean isValidRepairItem(ItemStack toRepair, ItemStack repair) {
-        return repair.is(ModItems.REPAIR_KIT.get());
-    }
-
     public GunStats getStats() {
         return this.stats;
-    }
-
-    public int magazineSize() {
-        return this.stats.magazineSize();
-    }
-
-    public int magazineSize(ItemStack stack) {
-        return modifiedMagazineSize(stack);
     }
 
     @Override
@@ -376,10 +356,6 @@ public class GunItem extends Item {
         return Config.magazineFeedEnabled()
                 && usesLoadedAmmo()
                 && (isThirtyRoundRifle() || isCustomSmg() || isMagazineSwapPistol() || isMagazineSwapShotgun() || isMachineGunMagazineSwap());
-    }
-
-    public boolean usesLegacyLoadedReload() {
-        return usesLoadedAmmo() && !usesMagazineSwapReload();
     }
 
     private boolean isThirtyRoundRifle() {
@@ -465,6 +441,17 @@ public class GunItem extends Item {
         return ROCKET_LAUNCHER_ID.equals(gunId);
     }
 
+    /** Guns that cannot be swung: the minigun, bows and blowpipes. The client asks before it swings and the server checks again. */
+    public static boolean isMeleeBlocked(ItemStack stack) {
+        if (!(stack.getItem() instanceof GunItem gun)) {
+            return false;
+        }
+        String path = gun.getStats().id().getPath();
+        return "minigun".equals(path)
+                || path.endsWith("bow")
+                || path.endsWith("blowpipe");
+    }
+
     public static boolean isHoldToFireWeapon(ItemStack stack) {
         return isRocketLauncher(stack);
     }
@@ -475,20 +462,6 @@ public class GunItem extends Item {
 
     private int shotsPerTrigger() {
         return 1;
-    }
-
-    /**
-     * Check if this gun fires slow bullets (tracked projectiles) vs fast bullets (instant raycast).
-     * Slow bullets: flamethrower, flare gun, rocket launcher, hypersonic cannon, typhoonee
-     * Fast bullets: all other guns
-     */
-    private static boolean isSlowBullet(Identifier gunId) {
-        String path = gunId.getPath();
-        return path.equals("flamethrower") ||
-               path.equals("flare_gun") ||
-               path.equals("rocket_launcher") ||
-               path.equals("hypersonic_cannon") ||
-               path.equals("typhoonee");
     }
 
     public static boolean isTriggerLocked(ItemStack stack) {
@@ -505,13 +478,6 @@ public class GunItem extends Item {
 
     public static void clearTriggerLock(ItemStack stack) {
         setTriggerLocked(stack, false);
-    }
-
-    public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
-        if (slotChanged) {
-            return true;
-        }
-        return !ItemStack.isSameItem(oldStack, newStack);
     }
 
     public int countInventoryAmmo(Player player) {
@@ -1090,7 +1056,7 @@ public class GunItem extends Item {
                 .map(Identifier::getPath)
                 .ifPresent(path -> {
                     if ("trumpet".equals(path)) {
-                        playSound(level, shooter, Optional.ofNullable(resolveSound(Reference.id("item.doot"))));
+                        playSound(level, shooter, Optional.ofNullable(ModSounds.find(Reference.id("item.doot"))));
                         if (stats.projectileAmount() > 3) {
                             applyTrumpetSoundwave(level, shooter);
                         }
@@ -1190,16 +1156,10 @@ public class GunItem extends Item {
             return false;
         }
 
-        playSound(level, player, Optional.ofNullable(resolveSound(Reference.id("item.pistol.cock"))), 1.0F);
+        playSound(level, player, Optional.ofNullable(ModSounds.find(Reference.id("item.pistol.cock"))), 1.0F);
         HudMessageHelper.showActionBar(player, Component.translatable("chat.jeg.jam").withStyle(ChatFormatting.GRAY));
         startShotCooldown(player, stack, hand, Mth.clamp(stats.fireDelay() * 10, 1, 60));
         return true;
-    }
-
-    @Nullable
-    private SoundEvent resolveSound(Identifier soundId) {
-        var holder = ModSounds.ALL.get(soundId);
-        return holder != null ? holder.get() : null;
     }
 
     private void applyRecoilBackstep(Player player, ItemStack stack) {
@@ -1350,6 +1310,7 @@ public class GunItem extends Item {
 
             if (grenadeLauncher) {
                 GrenadeEntity grenade = new GrenadeEntity(level, shooter, grenadePower, fuseTicks, true);
+                markMedals(grenade, shooter, stack, modifiers);
                 grenade.initialisePosition(muzzle);
                 Vec3 launchVelocity = direction.scale(Math.max(1.2F, stats.projectileSpeed() * 0.9F)).add(shooterMotion);
                 grenade.setDeltaMovement(launchVelocity);
@@ -1402,6 +1363,7 @@ public class GunItem extends Item {
 
             if (grenadeLauncher) {
                 GrenadeEntity grenade = new GrenadeEntity(level, shooter, grenadePower, fuseTicks, true);
+                markMedals(grenade, shooter, stack, modifiers);
                 grenade.initialisePosition(muzzle);
                 Vec3 launchVelocity = normalized.scale(Math.max(1.2F, stats.projectileSpeed() * 0.9F)).add(shooterMotion);
                 grenade.setDeltaMovement(launchVelocity);
@@ -1433,13 +1395,15 @@ public class GunItem extends Item {
         );
         bullet.setBowEnchantments(GunBowEnchantments.punch(level.registryAccess(), stack), GunBowEnchantments.flame(level.registryAccess(), stack));
         GunAttachments.id(stack, AttachmentType.KILL_EFFECT).ifPresent(bullet::setKillEffect);
-        bullet.setMedalsEnabled(GunAttachments.areMedalsEnabled(stack));
-        if (shooter instanceof Player player && !player.getAbilities().instabuild
-                && stack.getItem() instanceof GunItem gun && gun.usesLoadedAmmo()) {
-            bullet.setJustEnoughAmmoMedal(gun.getAmmo(stack) < 1);
-        }
+        markMedals(bullet, shooter, stack, modifiers);
         applyFlareDye(stack, stats, bullet);
         return bullet;
+    }
+
+    private static void markMedals(MedalAwards.Shot shot, LivingEntity shooter, ItemStack stack, AttachmentModifiers modifiers) {
+        boolean lastRound = shooter instanceof Player player && !player.getAbilities().instabuild
+                && stack.getItem() instanceof GunItem gun && gun.usesLoadedAmmo() && gun.getAmmo(stack) < 1;
+        shot.setMedals(GunAttachments.areMedalsEnabled(stack), lastRound, modifiers.silenced());
     }
 
     private void refreshGunfireLight(ServerLevel level, LivingEntity shooter, ItemStack stack) {
@@ -1635,7 +1599,12 @@ public class GunItem extends Item {
             return forwards.normalize();
         }
 
-        float spreadRadians = Math.min(gunSpread, 170.0F) * Mth.DEG_TO_RAD;
+        return scatter(forwards, gunSpread, random);
+    }
+
+    /** Turns a shot by a random angle inside a cone of this many degrees to each side. */
+    public static Vec3 scatter(Vec3 forwards, float spreadDegrees, RandomSource random) {
+        float spreadRadians = Math.min(spreadDegrees, 170.0F) * Mth.DEG_TO_RAD;
         Vec3 worldUp = new Vec3(0.0D, 1.0D, 0.0D);
         Vec3 sideways = forwards.cross(worldUp);
         if (sideways.lengthSqr() < 1.0E-6D) {
@@ -1690,31 +1659,37 @@ public class GunItem extends Item {
         if (entry == null) {
             return isMinigunWeapon(gunId) ? MINIGUN_SPREAD_FLOOR : 0.0F;
         }
-        float tracked = (float) entry.spreadCount / (float) SPREAD_MAX_COUNT;
+        boolean settled = System.currentTimeMillis() - entry.lastFireMs >= SPREAD_THRESHOLD_MS;
+        float tracked = settled ? 0.0F : (float) entry.spreadCount / (float) SPREAD_MAX_COUNT;
         if (isMinigunWeapon(gunId)) {
             return Math.max(MINIGUN_SPREAD_FLOOR, tracked);
         }
         return tracked * getFireSpreadCap(stats);
     }
 
-    public static float getClientSpreadDegrees(Player player, GunStats stats, boolean aiming) {
-        return getClientSpreadDegrees(player, ItemStack.EMPTY, stats, aiming);
-    }
-
     public static float getClientSpreadDegrees(Player player, ItemStack stack, GunStats stats, boolean aiming) {
         float baseSpread = modifiedSpread(stats, stack);
+        return playerSpreadDegrees(stats, baseSpread, getSpreadMultiplier(player, stats),
+                getMovementSpreadDegrees(player, stats, aiming, baseSpread), aiming, player.isCrouching());
+    }
+
+    public static float getMinimumClientSpreadDegrees(Player player, ItemStack stack, GunStats stats, boolean aiming) {
+        float firing = isMinigunWeapon(stats.id()) ? MINIGUN_SPREAD_FLOOR : 0.0F;
+        return playerSpreadDegrees(stats, modifiedSpread(stats, stack), firing, 0.0F, aiming, player.isCrouching());
+    }
+
+    public static float playerSpreadDegrees(GunStats stats, float baseSpread, float firingMultiplier, float movementSpread, boolean aiming, boolean crouching) {
         float gunSpread = baseSpread;
         if (gunSpread <= 0.0F) {
             return 0.0F;
         }
 
+        GunCategory category = GunCategory.fromStats(stats);
         boolean minigun = isMinigunWeapon(stats.id());
-        gunSpread *= getSpreadMultiplier(player, stats);
-        if (!minigun && aiming) {
-            gunSpread *= 0.5F;
-        }
+        gunSpread *= firingMultiplier;
         if (!minigun) {
-            gunSpread += getMovementSpreadDegrees(player, stats, aiming, baseSpread);
+            gunSpread *= aiming ? 0.5F : category.hipMultiplier();
+            gunSpread += movementSpread;
         } else {
             gunSpread = Math.max(gunSpread, baseSpread * MINIGUN_SPREAD_FLOOR);
         }
@@ -1724,6 +1699,9 @@ public class GunItem extends Item {
         if (isShotgunWeapon(stats.id())) {
             float shotgunFloor = baseSpread * (aiming ? 0.35F : 0.60F);
             gunSpread = Math.max(gunSpread, shotgunFloor);
+        }
+        if (crouching) {
+            gunSpread *= category.crouchMultiplier();
         }
         gunSpread *= isShotgunWeapon(stats.id()) ? PLAYER_SHOTGUN_SPREAD_SCALE : PLAYER_SPREAD_SCALE;
         return Math.max(0.0F, gunSpread);
@@ -1852,10 +1830,6 @@ public class GunItem extends Item {
                 0.6F,
                 1.8F
         );
-    }
-
-    public boolean tryReload(Level level, Player player, ItemStack stack, boolean notify) {
-        return tryReload(level, player, stack, resolveReloadHand(player, stack), notify);
     }
 
     public boolean tryReload(Level level, Player player, ItemStack stack, InteractionHand hand, boolean notify) {
@@ -2027,10 +2001,6 @@ public class GunItem extends Item {
 
         setAmmo(stack, ammo + pulled);
         return true;
-    }
-
-    private static InteractionHand resolveReloadHand(Player player, ItemStack stack) {
-        return player.getOffhandItem() == stack ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
     }
 
     private MagazineInventoryScan scanCompatibleMagazines(Player player) {
@@ -2417,10 +2387,6 @@ public class GunItem extends Item {
         stack.remove(ModDataComponents.GUN_RELOAD_TO_MAGAZINE_ITEM.get());
     }
 
-    public static boolean isDrawing(ItemStack stack) {
-        return stack.getOrDefault(ModDataComponents.GUN_DRAW_TICKS_REMAINING.get(), 0) > 0;
-    }
-
     private static void clearDrawState(ItemStack stack) {
         stack.remove(ModDataComponents.GUN_DRAW_TICKS_REMAINING.get());
     }
@@ -2739,7 +2705,6 @@ public class GunItem extends Item {
         }
 
         UUID playerId = player.getUUID();
-        int slot = player.getInventory().getSelectedSlot();
         clearReloadVisualState(stack);
         stack.set(ModDataComponents.GUN_DRAW_TICKS_REMAINING.get(), getDrawAnimationTicks(stack));
 

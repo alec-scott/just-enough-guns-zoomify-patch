@@ -5,15 +5,19 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -122,8 +126,27 @@ public class ModSpawnEggItem extends SpawnEggItem {
         return InteractionResult.SUCCESS;
     }
 
+    @Override
+    public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
+        if (!(this instanceof GunnerSpawnEggItem) || !(target instanceof Mob parent)
+                || parent.getType() != getConfiguredType(stack) || !parent.isAlive()) {
+            return InteractionResult.PASS;
+        }
+        if (!(parent.level() instanceof ServerLevel level)) {
+            return InteractionResult.SUCCESS_SERVER;
+        }
+        return spawnConfiguredOffspring(player, parent, typeSupplier.get(), level, parent.position(), stack).isPresent()
+                ? InteractionResult.SUCCESS_SERVER : InteractionResult.PASS;
+    }
+
     public Optional<Mob> spawnConfiguredOffspring(Player player, Mob parent, EntityType<? extends Mob> type, ServerLevel level, Vec3 pos, ItemStack stack) {
-        Optional<Mob> result = SpawnEggItem.spawnOffspringFromSpawnEgg(player, parent, type, level, pos, stack);
+        if (stack.isEmpty() || stack.getItem() != this || type != getConfiguredType(stack) || parent.getType() != type) {
+            return Optional.empty();
+        }
+        // Vanilla requires ENTITY_DATA and consumes its argument. Only postSpawn spends the real egg.
+        ItemStack configured = new ItemStack(this);
+        configured.set(DataComponents.ENTITY_DATA, TypedEntityData.of(type, new CompoundTag()));
+        Optional<Mob> result = SpawnEggItem.spawnOffspringFromSpawnEgg(player, parent, type, level, pos, configured);
         result.ifPresent(mob -> postSpawn(level, mob, stack, player));
         return result;
     }

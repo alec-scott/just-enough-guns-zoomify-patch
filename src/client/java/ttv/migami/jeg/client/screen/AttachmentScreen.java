@@ -95,7 +95,7 @@ public final class AttachmentScreen extends AbstractContainerScreen<AttachmentMe
     @Override
     protected void containerTick() {
         super.containerTick();
-        Player player = this.minecraft == null ? null : this.minecraft.player;
+        Player player = this.minecraft.player;
         if (player != null && !(player.getMainHandItem().getItem() instanceof GunItem)) {
             this.onClose();
         }
@@ -147,7 +147,7 @@ public final class AttachmentScreen extends AbstractContainerScreen<AttachmentMe
                 return true;
             }
             ClientNetworkHandler.sendToggleMedals();
-            Player player = this.minecraft == null ? null : this.minecraft.player;
+            Player player = this.minecraft.player;
             if (player != null) {
                 var sound = ttv.migami.jeg.init.ModSounds.ALL.get(Reference.id("ui.medal.generic"));
                 if (sound != null) {
@@ -254,7 +254,7 @@ public final class AttachmentScreen extends AbstractContainerScreen<AttachmentMe
     }
 
     private void openConfigScreen() {
-        if (this.minecraft == null || this.minecraft.player == null) {
+        if (this.minecraft.player == null) {
             return;
         }
         MutableComponent modName = Component.translatable("modmenu.nameTranslation.configured");
@@ -355,7 +355,7 @@ public final class AttachmentScreen extends AbstractContainerScreen<AttachmentMe
     }
 
     private ItemStack previewGunStack() {
-        Player player = this.minecraft == null ? null : this.minecraft.player;
+        Player player = this.minecraft.player;
         if (player == null) {
             return ItemStack.EMPTY;
         }

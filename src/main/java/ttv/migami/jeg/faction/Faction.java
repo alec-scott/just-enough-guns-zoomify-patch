@@ -36,10 +36,6 @@ public class Faction {
         return mobs;
     }
 
-    public Item getRandomGun(boolean isCloseRange) {
-        return getRandomGun(isCloseRange, null, null);
-    }
-
     public Item getRandomGun(boolean isCloseRange, Level level, RandomSource random) {
         return getRandomGun(isCloseRange, level, random, "generic");
     }
@@ -53,10 +49,6 @@ public class Faction {
             return GunnerProgression.selectGun(pool, level, random, gunnerType);
         }
         return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
-    }
-
-    public Item getEliteGun() {
-        return getEliteGun(null, null);
     }
 
     public Item getEliteGun(Level level, RandomSource random) {

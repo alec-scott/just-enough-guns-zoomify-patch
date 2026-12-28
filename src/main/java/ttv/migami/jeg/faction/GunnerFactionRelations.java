@@ -40,10 +40,6 @@ public final class GunnerFactionRelations {
             return null;
         }
         Identifier entityId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        if (entityId == null) {
-            return null;
-        }
-
         Faction faction = GunnerManager.getInstance().getFactionForMob(entityId);
         return faction != null ? faction.getName() : null;
     }

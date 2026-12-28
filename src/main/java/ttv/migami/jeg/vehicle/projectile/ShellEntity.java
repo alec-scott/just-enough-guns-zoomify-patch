@@ -204,10 +204,6 @@ public class ShellEntity extends Entity implements PillagerPlayerDamage.Carrier 
         return this.warhead;
     }
 
-    public ShellBallistics ballistics() {
-        return this.ballistics;
-    }
-
     /** A rocket (the Type-63's): drawn with a motor glow and a short trail (MissileTrailRenderer). */
     private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> DATA_ROCKET =
             SynchedEntityData.defineId(ShellEntity.class, net.minecraft.network.syncher.EntityDataSerializers.BOOLEAN);

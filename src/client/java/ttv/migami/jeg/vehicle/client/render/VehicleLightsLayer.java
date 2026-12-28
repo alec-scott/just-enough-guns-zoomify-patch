@@ -798,10 +798,6 @@ final class VehicleLightsLayer<T extends VehicleEntity> extends GeoRenderLayer<T
         private int face;
         private final float[] modelCorners = new float[12];
 
-        SpillConsumer(VertexConsumer out, float[][] lights) {
-            this(out, lights, SPILL_CELL, null, new Matrix4f());
-        }
-
         SpillConsumer(VertexConsumer out, float[][] lights, float cellSize, @org.jetbrains.annotations.Nullable SpillCache cache,
                       Matrix4f pose) {
             this.out = out;

@@ -13,7 +13,6 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.tags.ItemTags;
 import com.geckolib.animatable.GeoItem;
 import com.geckolib.animatable.client.GeoRenderProvider;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -34,7 +33,6 @@ import ttv.migami.jeg.init.ModDataComponents;
 import ttv.migami.jeg.init.ModSounds;
 import ttv.migami.jeg.item.attachment.AttachmentType;
 import ttv.migami.jeg.item.attachment.GunAttachments;
-import ttv.migami.jeg.network.NetworkHandler;
 
 public final class AnimatedGunItem extends GunItem implements GeoItem {
     /**
@@ -79,7 +77,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     private static final RawAnimation BAYONET = RawAnimation.begin().then(ANIM_BAYONET, LoopType.PLAY_ONCE).thenLoop("idle");
     private static final RawAnimation INSPECT = RawAnimation.begin().then(ANIM_INSPECT, LoopType.PLAY_ONCE).thenLoop("idle");
     private static final long CLIENT_SHOOT_TRIGGER_WINDOW_NANOS = 250_000_000L;
-    private static final long CLIENT_SPRINT_AFTER_SHOOT_SUPPRESSION_NANOS = 250_000_000L;
+    private static final long CLIENT_MELEE_RELOAD_SYNC_NANOS = 500_000_000L;
     private static final long CLIENT_DRAW_VISUAL_NANOS = 3_000_000_000L;
     private static final Identifier GUN_RUSTLE_SOUND = Reference.id("item.gun_rustle");
     private static final Identifier GUN_SCREW_SOUND = Reference.id("item.gun_screw");
@@ -90,12 +88,14 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     private static final int RELOAD_STAGE_STOP = 3;
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private static GunClientAccess clientAccess = GunClientAccess.NONE;
     private static ItemStack clientShootStack = ItemStack.EMPTY;
     private static boolean clientShootAiming;
     private static long clientShootTriggerDeadlineNanos;
     private static ItemStack clientMeleeStack = ItemStack.EMPTY;
     private static boolean clientMeleeBayonet;
     private static long clientMeleeTriggerDeadlineNanos;
+    private static long clientMeleeReloadSyncDeadlineNanos;
     private static ItemStack clientInspectStack = ItemStack.EMPTY;
     private static long clientInspectTriggerDeadlineNanos;
     private static ItemStack clientDrawTriggerStack = ItemStack.EMPTY;
@@ -104,7 +104,6 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     private static long clientDrawAnimationDeadlineNanos;
     private static ItemStack clientDrawResetStack = ItemStack.EMPTY;
     private static long clientDrawResetDeadlineNanos;
-    private static long clientSprintAnimationBlockedUntilNanos;
     private static boolean clientDrawFinished;
     private static final int STATE_BLEND_TICKS = 6;
     private static final long SHOT_NO_BLEND_WINDOW_NANOS = 400_000_000L;
@@ -148,7 +147,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         if (isNonFirstPersonPerspective(test)) {
             return PlayState.STOP;
         }
-        ItemStack stack = animationStateStack(test, rendererItemStack(test));
+        ItemStack stack = animationStateStack(test, clientAccess.renderedStack(test));
         PlayState shot = startPendingClientShoot(test, stack);
         if (shot != null) {
             return shot;
@@ -172,9 +171,9 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         }
         // Blend between idle, reload, sprint and inspect instead of snapping. Not while firing: each shot animation
         // blending back toward idle between rounds kept the hands drifting mid-pose during automatic fire.
-        boolean firing = System.nanoTime() - clientLastShotNanos < SHOT_NO_BLEND_WINDOW_NANOS;
+        boolean firing = isRecentlyShot();
         test.controller().setTransitionTicks(firing ? 0 : STATE_BLEND_TICKS);
-        ItemStack renderStack = rendererItemStack(test);
+        ItemStack renderStack = clientAccess.renderedStack(test);
         ItemStack stack = animationStateStack(test, renderStack);
         clearStaleRenderReloadVisualState(renderStack, stack);
         resetControllerOnGunChange(test.controller(), stack);
@@ -193,6 +192,13 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         drawAnimation = drawAnimationFor(stack);
         if (drawAnimation != null) {
             return test.setAndContinue(drawAnimation);
+        }
+
+        // The server keeps sending the reload this melee cancelled until it hears of it; that must not replace the swing.
+        if (System.nanoTime() < clientMeleeReloadSyncDeadlineNanos) {
+            if (triggerPendingClientMelee(test, stack) || shouldContinueMeleeAnimation(test.controller())) {
+                return PlayState.CONTINUE;
+            }
         }
 
         clearInterruptedReloadAnimation(test.controller(), stack);
@@ -215,21 +221,18 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         if (triggerPendingClientInspect(test, stack)) {
             return PlayState.CONTINUE;
         }
+        if (!isPlayingStage(test.controller(), ANIM_INSPECT) && triggerPendingClientMelee(test, stack)) {
+            return PlayState.CONTINUE;
+        }
         if (shouldContinueInspectAnimation(test.controller())) {
             return PlayState.CONTINUE;
         }
 
-        if (triggerPendingClientMelee(test, stack)) {
-            return PlayState.CONTINUE;
-        }
         if (shouldContinueMeleeAnimation(test.controller())) {
             return PlayState.CONTINUE;
         }
 
-        if (finishTriggeredShootAnimation(test.controller())) {
-            return test.setAndContinue(IDLE);
-        }
-        if (finishTriggeredInspectAnimation(test.controller())) {
+        if (finishTriggeredAnimation(test.controller(), ANIM_SHOOT, ANIM_AIM_SHOOT, ANIM_INSPECT, ANIM_MELEE, ANIM_BAYONET)) {
             return test.setAndContinue(IDLE);
         }
 
@@ -243,7 +246,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static RawAnimation reloadAnimationFor(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
+        if (stack.isEmpty()) {
             return null;
         }
 
@@ -261,7 +264,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static RawAnimation drawAnimationFor(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
+        if (stack.isEmpty()) {
             return null;
         }
         if (hasRecentDrawAnimation(stack)) {
@@ -280,7 +283,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static void resetControllerOnGunChange(AnimationController<AnimatedGunItem> controller, ItemStack stack) {
-        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof AnimatedGunItem gun)) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof AnimatedGunItem gun)) {
             lastFirstPersonGunId = "";
             return;
         }
@@ -297,14 +300,14 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         if (!liveStack.isEmpty()) {
             return liveStack;
         }
-        if (renderStack != null && !renderStack.isEmpty()) {
+        if (!renderStack.isEmpty()) {
             return renderStack;
         }
         return resolveRenderStack(test);
     }
 
     private static void clearStaleRenderReloadVisualState(ItemStack renderStack, ItemStack liveStack) {
-        if (renderStack == null || renderStack.isEmpty() || liveStack == null || liveStack.isEmpty() || renderStack == liveStack) {
+        if (renderStack.isEmpty() || liveStack.isEmpty() || renderStack == liveStack) {
             return;
         }
         if (liveStack.getOrDefault(ModDataComponents.GUN_RELOAD_TICKS_REMAINING.get(), 0) <= 0
@@ -314,9 +317,8 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static ItemStack matchingLiveHeldStack(AnimationTest<AnimatedGunItem> test, ItemStack renderStack) {
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (minecraft == null || player == null) {
+        Player player = clientAccess.player();
+        if (player == null) {
             return ItemStack.EMPTY;
         }
 
@@ -325,12 +327,12 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
             return perspectiveStack;
         }
 
-        ItemStack mainHand = mainHandItem(player);
+        ItemStack mainHand = player.getMainHandItem();
         if (matchesHeldStack(renderStack, mainHand) || isStaleRenderCopyOf(renderStack, mainHand)) {
             return mainHand;
         }
 
-        ItemStack offHand = offHandItem(player);
+        ItemStack offHand = player.getOffhandItem();
         if (matchesHeldStack(renderStack, offHand) || isStaleRenderCopyOf(renderStack, offHand)) {
             return offHand;
         }
@@ -339,7 +341,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static boolean isStaleRenderCopyOf(ItemStack renderStack, ItemStack heldStack) {
-        if (renderStack == null || renderStack.isEmpty() || heldStack == null || heldStack.isEmpty()) {
+        if (renderStack.isEmpty() || heldStack.isEmpty()) {
             return false;
         }
         return ItemStack.isSameItem(renderStack, heldStack)
@@ -347,22 +349,19 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
                 && heldStack.getOrDefault(ModDataComponents.GUN_RELOAD_TICKS_REMAINING.get(), 0) <= 0;
     }
 
-    private static ItemStack heldStackForPerspective(Object player, Object perspective) {
-        if (!(player instanceof Player playerEntity)) {
-            return ItemStack.EMPTY;
-        }
+    private static ItemStack heldStackForPerspective(Player player, ItemDisplayContext perspective) {
         if (perspective == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) {
-            return playerEntity.getMainArm() == HumanoidArm.RIGHT ? playerEntity.getMainHandItem() : playerEntity.getOffhandItem();
+            return player.getMainArm() == HumanoidArm.RIGHT ? player.getMainHandItem() : player.getOffhandItem();
         }
         if (perspective == ItemDisplayContext.FIRST_PERSON_LEFT_HAND) {
-            return playerEntity.getMainArm() == HumanoidArm.LEFT ? playerEntity.getMainHandItem() : playerEntity.getOffhandItem();
+            return player.getMainArm() == HumanoidArm.LEFT ? player.getMainHandItem() : player.getOffhandItem();
         }
         return ItemStack.EMPTY;
     }
 
     private static boolean shouldContinueReloadAnimation(AnimationController<AnimatedGunItem> controller, ItemStack stack) {
         RawAnimation current = controller.getCurrentRawAnimation();
-        if (!isReloadAnimation(current) || stack == null || stack.isEmpty()) {
+        if (!isReloadAnimation(current) || stack.isEmpty()) {
             return false;
         }
 
@@ -385,15 +384,19 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         if (!isReloadAnimation(controller.getCurrentRawAnimation())) {
             return;
         }
-        if (stack != null && !stack.isEmpty()
+        if (!stack.isEmpty()
                 && stack.getOrDefault(ModDataComponents.GUN_RELOAD_TICKS_REMAINING.get(), 0) > 0) {
             return;
         }
         controller.reset();
     }
 
-    private static boolean finishTriggeredShootAnimation(AnimationController<AnimatedGunItem> controller) {
-        if (!controller.isTriggeredAnimation(ANIM_SHOOT) && !controller.isTriggeredAnimation(ANIM_AIM_SHOOT)) {
+    private static boolean finishTriggeredAnimation(AnimationController<AnimatedGunItem> controller, String... names) {
+        boolean triggered = false;
+        for (String name : names) {
+            triggered |= controller.isTriggeredAnimation(name);
+        }
+        if (!triggered) {
             return false;
         }
 
@@ -406,18 +409,8 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         return true;
     }
 
-    private static boolean finishTriggeredInspectAnimation(AnimationController<AnimatedGunItem> controller) {
-        if (!controller.isTriggeredAnimation(ANIM_INSPECT)) {
-            return false;
-        }
-
-        var point = controller.getCurrentAnimationPoint();
-        if (point == null || point.animation() == null || !"idle".equals(point.animation().name())) {
-            return false;
-        }
-
-        controller.stopTriggeredAnimation();
-        return true;
+    private static boolean isRecentlyShot() {
+        return System.nanoTime() - clientLastShotNanos < SHOT_NO_BLEND_WINDOW_NANOS;
     }
 
     /**
@@ -444,15 +437,15 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         RawAnimation animation = clientShootAiming ? AIM_SHOT_ONLY : SHOT_ONLY;
         clearPendingClientShoot();
         test.controller().setTransitionTicks(0);
-        if (isPlayingShotStage(test.controller(), name)) {
+        if (isPlayingStage(test.controller(), name)) {
             test.controller().setAnimationTime(0.0D);
             return PlayState.CONTINUE;
         }
         return test.setAndContinue(animation);
     }
 
-    /** True while the controller is still inside the shot itself (not yet the idle loop that follows it). */
-    private static boolean isPlayingShotStage(AnimationController<AnimatedGunItem> controller, String name) {
+    /** True while the controller is still inside this animation itself (not yet the idle loop that follows it). */
+    private static boolean isPlayingStage(AnimationController<AnimatedGunItem> controller, String name) {
         if (!hasAnimation(controller.getCurrentRawAnimation(), name)) {
             return false;
         }
@@ -461,7 +454,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static boolean shouldContinueShootAnimation(AnimationController<AnimatedGunItem> controller) {
-        return isPlayingShotStage(controller, ANIM_SHOOT) || isPlayingShotStage(controller, ANIM_AIM_SHOOT);
+        return isPlayingStage(controller, ANIM_SHOOT) || isPlayingStage(controller, ANIM_AIM_SHOOT);
     }
 
     private static boolean triggerPendingClientMelee(AnimationTest<AnimatedGunItem> test, ItemStack renderStack) {
@@ -526,29 +519,6 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     private static boolean isNonFirstPersonPerspective(AnimationTest<AnimatedGunItem> test) {
         ItemDisplayContext perspective = test.getData(DataTickets.ITEM_RENDER_PERSPECTIVE);
         return perspective != null && !perspective.firstPerson();
-    }
-
-    public static void suppressSprintAnimationBriefly() {
-        clientSprintAnimationBlockedUntilNanos = System.nanoTime() + CLIENT_SPRINT_AFTER_SHOOT_SUPPRESSION_NANOS;
-    }
-
-    static void restartDrawAnimation(ItemStack stack) {
-        clientDrawFinished = false;
-        clearRecentDrawAnimation();
-        rememberDrawAnimation(stack);
-    }
-
-    static void restartDrawAnimationAfterReloadCancel(ItemStack stack) {
-        clearReloadVisualState(stack);
-        clientDrawFinished = false;
-        clearRecentDrawAnimation();
-        if (stack == null || stack.isEmpty()) {
-            return;
-        }
-        clientDrawStack = stack.copy();
-        clientDrawAnimationDeadlineNanos = System.nanoTime() + CLIENT_DRAW_VISUAL_NANOS;
-        requestDrawAnimationReset(stack);
-        queuePendingClientDraw(stack);
     }
 
     private static void clearReloadVisualState(ItemStack stack) {
@@ -674,14 +644,13 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
             return false;
         }
 
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (minecraft == null || player == null || isAttackKeyDown(minecraft)) {
+        Player player = clientAccess.player();
+        if (player == null || clientAccess.isAttackKeyDown()) {
             return false;
         }
 
-        return matchesHeldStack(renderStack, mainHandItem(player))
-                || matchesHeldStack(renderStack, offHandItem(player));
+        return matchesHeldStack(renderStack, player.getMainHandItem())
+                || matchesHeldStack(renderStack, player.getOffhandItem());
     }
 
     private static boolean isReloadAnimation(RawAnimation animation) {
@@ -713,19 +682,30 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static boolean shouldContinueMeleeAnimation(AnimationController<AnimatedGunItem> controller) {
-        return isMeleeAnimation(controller.getCurrentRawAnimation()) && !controller.hasAnimationFinished();
+        return isMeleeAnimation(controller.getCurrentRawAnimation()) && !hasReachedIdle(controller);
     }
 
     private static boolean shouldContinueInspectAnimation(AnimationController<AnimatedGunItem> controller) {
-        return hasAnimation(controller.getCurrentRawAnimation(), ANIM_INSPECT) && !controller.hasAnimationFinished();
+        return hasAnimation(controller.getCurrentRawAnimation(), ANIM_INSPECT) && !hasReachedIdle(controller);
+    }
+
+    /**
+     * True once a one-off animation has blended into the idle loop after it. A looping idle never counts as finished, so
+     * asking the controller for that kept guns with an animated idle in their melee or inspect for good.
+     */
+    private static boolean hasReachedIdle(AnimationController<AnimatedGunItem> controller) {
+        var point = controller.getCurrentAnimationPoint();
+        return point != null && point.animation() != null && "idle".equals(point.animation().name())
+                && !controller.isTransitioning();
     }
 
     private static boolean shouldBayonetSprintInterruptInspect(AnimationTest<AnimatedGunItem> test, ItemStack stack) {
         if (!hasBayonet(stack) || !shouldContinueInspectAnimation(test.controller()) || !isFirstPersonRender(test, stack)) {
             return false;
         }
-        Player player = clientPlayer();
-        return player != null && player.isSprinting() && !isClientAiming();
+        Player player = clientAccess.player();
+        return player != null && player.isSprinting() && !clientAccess.isAiming()
+                && !clientAccess.isAttackKeyDown() && !isRecentlyShot();
     }
 
     private static boolean isFirstPersonRender(AnimationTest<AnimatedGunItem> test, ItemStack stack) {
@@ -734,9 +714,8 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
             return true;
         }
 
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (minecraft == null || player == null || !isFirstPersonCamera(minecraft)) {
+        Player player = clientAccess.player();
+        if (player == null || !clientAccess.isFirstPersonCamera()) {
             return false;
         }
 
@@ -744,51 +723,47 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
             return false;
         }
 
-        return matchesHeldStack(stack, mainHandItem(player))
-                || matchesHeldStack(stack, offHandItem(player));
-    }
-
-    private static boolean isLocalAttackDown(Entity entity) {
-        Object minecraft = minecraftInstance();
-        return minecraft != null && minecraftPlayer(minecraft) == entity && isAttackKeyDown(minecraft);
+        return matchesHeldStack(stack, player.getMainHandItem())
+                || matchesHeldStack(stack, player.getOffhandItem());
     }
 
     public static void triggerClientShoot(Entity entity, boolean aiming) {
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (!(entity instanceof Player) || minecraft == null || player != entity) {
+        Player player = clientAccess.player();
+        if (player == null || player != entity) {
             return;
         }
 
-        ItemStack mainHand = mainHandItem(player);
-        ItemStack offHand = offHandItem(player);
+        ItemStack mainHand = player.getMainHandItem();
+        ItemStack offHand = player.getOffhandItem();
         ItemStack stack = mainHand.getItem() instanceof AnimatedGunItem ? mainHand : offHand;
         if (!(stack.getItem() instanceof AnimatedGunItem)) {
             clearPendingClientShoot();
             return;
         }
 
-        suppressSprintAnimationBriefly();
         clearReloadVisualState(stack);
         clearRecentDrawAnimation();
         clientShootStack = stack;
         clientShootAiming = aiming;
         clientShootTriggerDeadlineNanos = System.nanoTime() + CLIENT_SHOOT_TRIGGER_WINDOW_NANOS;
         clientLastShotNanos = System.nanoTime();
+        clientAccess.onClientShot();
     }
 
     public static void triggerClientMelee(Entity entity) {
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (!(entity instanceof Player) || minecraft == null || player != entity) {
+        Player player = clientAccess.player();
+        if (player == null || player != entity) {
             return;
         }
-        ItemStack stack = mainHandItem(player);
+        ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof AnimatedGunItem)) {
             clearPendingClientMelee();
             return;
         }
 
+        clientMeleeReloadSyncDeadlineNanos = stack.getOrDefault(ModDataComponents.GUN_RELOAD_TICKS_REMAINING.get(), 0) > 0
+                ? System.nanoTime() + CLIENT_MELEE_RELOAD_SYNC_NANOS
+                : 0L;
         clearReloadVisualState(stack);
         clearRecentDrawAnimation();
         clientMeleeStack = stack.copy();
@@ -797,13 +772,12 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     public static void triggerClientInspect(Entity entity) {
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (!(entity instanceof Player) || minecraft == null || player != entity) {
+        Player player = clientAccess.player();
+        if (player == null || player != entity) {
             return;
         }
 
-        ItemStack stack = mainHandItem(player);
+        ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof AnimatedGunItem)) {
             clearPendingClientInspect();
             return;
@@ -814,23 +788,22 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     private static ItemStack resolveRenderStack(AnimationTest<AnimatedGunItem> test) {
-        ItemStack stack = rendererItemStack(test);
+        ItemStack stack = clientAccess.renderedStack(test);
         if (!stack.isEmpty()) {
             return stack;
         }
 
-        Object minecraft = minecraftInstance();
-        Object player = minecraftPlayer(minecraft);
-        if (minecraft == null || player == null) {
+        Player player = clientAccess.player();
+        if (player == null) {
             return ItemStack.EMPTY;
         }
 
-        ItemStack mainHand = mainHandItem(player);
+        ItemStack mainHand = player.getMainHandItem();
         if (matchesAnimatedGun(test.animatable(), mainHand)) {
             return mainHand;
         }
 
-        ItemStack offHand = offHandItem(player);
+        ItemStack offHand = player.getOffhandItem();
         if (matchesAnimatedGun(test.animatable(), offHand)) {
             return offHand;
         }
@@ -895,7 +868,7 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
             @Override
             public GeoItemRenderer<?> getGeoItemRenderer() {
                 if (renderer == null) {
-                    renderer = createClientGunRenderer();
+                    renderer = clientAccess.createRenderer();
                 }
                 return renderer;
             }
@@ -938,6 +911,9 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
     }
 
     public void triggerMelee(Level level, Entity triggerEntity, ItemStack stack) {
+        if (triggerEntity instanceof Player) {
+            return;
+        }
         trigger(level, triggerEntity, stack, hasBayonet(stack) ? ANIM_BAYONET : ANIM_MELEE);
     }
 
@@ -945,105 +921,19 @@ public final class AnimatedGunItem extends GunItem implements GeoItem {
         trigger(level, triggerEntity, stack, ANIM_INSPECT);
     }
 
-    private static Object minecraftInstance() {
-        try {
-            Class<?> minecraftClass = Class.forName("net.minecraft.client.Minecraft");
-            return minecraftClass.getMethod("getInstance").invoke(null);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
-
-    private static Object minecraftPlayer(Object minecraft) {
-        if (minecraft == null) {
-            return null;
-        }
-        try {
-            return minecraft.getClass().getField("player").get(minecraft);
-        } catch (ReflectiveOperationException e) {
-            return null;
-        }
-    }
-
-    private static Player clientPlayer() {
-        Object player = minecraftPlayer(minecraftInstance());
-        return player instanceof Player playerEntity ? playerEntity : null;
-    }
-
-    private static ItemStack mainHandItem(Object player) {
-        return player instanceof Player playerEntity ? playerEntity.getMainHandItem() : ItemStack.EMPTY;
-    }
-
-    private static ItemStack offHandItem(Object player) {
-        return player instanceof Player playerEntity ? playerEntity.getOffhandItem() : ItemStack.EMPTY;
-    }
-
-    private static boolean isAttackKeyDown(Object minecraft) {
-        try {
-            Object options = minecraft.getClass().getField("options").get(minecraft);
-            Object keyAttack = options.getClass().getField("keyAttack").get(options);
-            return (Boolean) keyAttack.getClass().getMethod("isDown").invoke(keyAttack);
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
-    }
-
-    private static boolean isFirstPersonCamera(Object minecraft) {
-        try {
-            Object options = minecraft.getClass().getField("options").get(minecraft);
-            Object cameraType = options.getClass().getMethod("getCameraType").invoke(options);
-            return (Boolean) cameraType.getClass().getMethod("isFirstPerson").invoke(cameraType);
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
-    }
-
-    private static boolean isClientAiming() {
-        try {
-            Class<?> aimingHandlerClass = Class.forName("ttv.migami.jeg.client.handler.AimingHandler");
-            Object handler = aimingHandlerClass.getMethod("get").invoke(null);
-            return (Boolean) aimingHandlerClass.getMethod("isAiming").invoke(handler);
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
-    }
-
-    private static ItemStack rendererItemStack(AnimationTest<AnimatedGunItem> test) {
-        try {
-            Class<?> rendererClass = Class.forName("ttv.migami.jeg.client.render.gun.AnimatedGunRenderer");
-            Object ticket = rendererClass.getField("ITEM_STACK").get(null);
-            Object stack = test.getClass().getMethod("getDataOrDefault", ticket.getClass(), Object.class).invoke(test, ticket, ItemStack.EMPTY);
-            return stack instanceof ItemStack itemStack ? itemStack : ItemStack.EMPTY;
-        } catch (ReflectiveOperationException e) {
-            return ItemStack.EMPTY;
-        }
-    }
-
-    private static GeoItemRenderer<?> createClientGunRenderer() {
-        try {
-            Class<?> rendererClass = Class.forName("ttv.migami.jeg.client.render.gun.AnimatedGunRenderer");
-            return (GeoItemRenderer<?>) rendererClass.getConstructor().newInstance();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Failed to create animated gun renderer", e);
-        }
+    /** Called once by the client while it starts. */
+    public static void setClientAccess(GunClientAccess access) {
+        clientAccess = access != null ? access : GunClientAccess.NONE;
     }
 
     private static boolean hasBayonet(ItemStack stack) {
         return GunAttachments.stack(stack, AttachmentType.BARREL)
-                .filter(AnimatedGunItem::isBayonetStack)
+                .filter(GunAttachments::isBayonet)
                 .isPresent();
     }
 
-    private static boolean isBayonetStack(ItemStack stack) {
-        if (stack.is(ItemTags.SWORDS)) {
-            return true;
-        }
-        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id != null && id.getPath().endsWith("_sword");
-    }
-
     private void soundListener(KeyFrameEvent<AnimatedGunItem, SoundKeyframeData> event) {
-        Player player = clientPlayer();
+        Player player = clientAccess.player();
         if (player == null) {
             return;
         }

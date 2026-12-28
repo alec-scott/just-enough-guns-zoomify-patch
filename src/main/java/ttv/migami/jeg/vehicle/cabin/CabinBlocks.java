@@ -148,7 +148,7 @@ public final class CabinBlocks {
 
     /** Light or put out a candle aboard ({@link #lightable}), with the sound and the cost it has in the world. */
     public static void toggleLight(ServerPlayer player, CabinVehicle cabin, BlockPos cell, BlockState state, Vec3 at) {
-        ServerLevel level = (ServerLevel) player.level();
+        ServerLevel level = player.level();
         ItemStack held = player.getMainHandItem();
         boolean lit = state.getValue(BlockStateProperties.LIT);
         cabin.cabinGrid().put(cell, state.setValue(BlockStateProperties.LIT, !lit));
@@ -220,7 +220,7 @@ public final class CabinBlocks {
 
     /** Open a block aboard for a player; false if it opens nothing. */
     public static boolean open(ServerPlayer player, CabinVehicle cabin, BlockPos cell, BlockState state, Vec3 at) {
-        ServerLevel level = (ServerLevel) player.level();
+        ServerLevel level = player.level();
         SupportModules.Kind kind = kind(state);
         Component title = state.getBlock().getName();
         switch (kind) {

@@ -20,31 +20,11 @@ public final class VehicleEnergyStorage {
         return received;
     }
 
-    public int extractEnergy(int maxExtract, boolean simulate) {
-        return 0;
-    }
-
     public int getEnergyStored() {
         return this.vehicle.vehicleEnergy();
     }
 
     public int getMaxEnergyStored() {
         return this.vehicle.maxVehicleEnergy();
-    }
-
-    public boolean canExtract() {
-        return false;
-    }
-
-    public boolean canReceive() {
-        return this.getMaxEnergyStored() > 0;
-    }
-
-    public long getAmountAsLong() {
-        return this.getEnergyStored();
-    }
-
-    public long getCapacityAsLong() {
-        return this.getMaxEnergyStored();
     }
 }

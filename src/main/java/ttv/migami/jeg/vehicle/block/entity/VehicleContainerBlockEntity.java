@@ -23,7 +23,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.init.ModBlockEntities;
 import ttv.migami.jeg.init.ModItems;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
@@ -48,10 +47,6 @@ public final class VehicleContainerBlockEntity extends BlockEntity {
         tag.put(TAG_ENTITY, vehicle.saveVehicleContainerState());
         BlockItem.setBlockEntityData(stack, ModBlockEntities.VEHICLE_CONTAINER.get(), toOutput(tag));
         return stack;
-    }
-
-    public static ItemStack createDefaultItem() {
-        return createItemForVehicle(Reference.id("test_wheel_vehicle"));
     }
 
     public static ItemStack createItemForVehicle(Identifier vehicleId) {

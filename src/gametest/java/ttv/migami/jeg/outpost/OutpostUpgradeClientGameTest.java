@@ -279,8 +279,9 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
                     var grass = level.getBlockState(ground);
                     for (var block : List.of(Blocks.STONE, Blocks.DIRT, Blocks.SANDSTONE)) {
                         level.setBlock(ground, block.defaultBlockState(), Block.UPDATE_CLIENTS);
-                        var fill = OutpostUpgrade.evaluate(level, cp, true);
-                        check(fill.code() == OutpostUpgrade.Code.PROTECTED && level.getBlockState(ground).is(block), "refill " + fill);
+                        var fill = OutpostUpgrade.evaluate(level, cp, false);
+                        var expected = block == Blocks.DIRT ? OutpostUpgrade.Code.READY : OutpostUpgrade.Code.PROTECTED;
+                        check(fill.code() == expected && level.getBlockState(ground).is(block), "refill " + block + " " + fill);
                         level.setBlock(ground, grass, Block.UPDATE_CLIENTS);
                         level.setBlock(wall, block.defaultBlockState(), Block.UPDATE_CLIENTS);
                         level.setBlock(wall.above(), block.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -290,9 +291,23 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
                     }
                     level.setBlock(ground, Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
                     level.setBlock(wall, Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-                    check(OutpostUpgrade.evaluate(level, cp, true).code() == OutpostUpgrade.Code.PROTECTED, "raised turf");
-                    level.setBlock(wall, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-                    level.setBlock(ground, grass, Block.UPDATE_CLIENTS);
+                    var raisedTurf = OutpostUpgrade.evaluate(level, cp, false);
+                    check(raisedTurf.code() == OutpostUpgrade.Code.READY && level.getBlockState(wall).is(Blocks.GRASS_BLOCK),
+                            "raised turf " + raisedTurf);
+                    for (var p : BlockPos.betweenClosed(wall, wall.offset(1, 0, 1))) {
+                        level.setBlock(p.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        level.setBlock(p, Blocks.COARSE_DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                    check(OutpostUpgrade.evaluate(level, cp, false).code() == OutpostUpgrade.Code.READY, "2x2 raised patch");
+                    for (var p : BlockPos.betweenClosed(wall.offset(2, 0, 0), wall.offset(2, 0, 1))) {
+                        level.setBlock(p.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        level.setBlock(p, Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                    check(OutpostUpgrade.evaluate(level, cp, false).code() == OutpostUpgrade.Code.PROTECTED, "3x2 larger pad");
+                    for (var p : BlockPos.betweenClosed(wall, wall.offset(2, 0, 1))) {
+                        level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        level.setBlock(p.below(), grass, Block.UPDATE_CLIENTS);
+                    }
                     for (var p : BlockPos.betweenClosed(wall, wall.offset(3, 2, 0))) {
                         check(level.getBlockState(p).isAir(), "wall fixture " + p);
                         level.setBlock(p, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -311,23 +326,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
                         level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 });
                 if (!flat && !cp.equals(candidates.getFirst())) {
-                    if (preview.code() == OutpostUpgrade.Code.DEFERRED) {
-                        var occupied = server.computeOnServer(s -> OutpostUpgrade.evaluate(s.overworld(), cp, true));
-                        check(occupied.detail().contains("occupied"), "occupied natural site " + occupied);
-                    }
-                    server.runOnServer(s -> {
-                        var level = s.overworld();
-                        var site = OutpostUpgrade.discover(level, level.getChunk(cp.x(), cp.z())).site();
-                        int x = site.center.getX() + 36;
-                        for (var mob : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, site.bounds())) {
-                            if (mob.getType() != net.minecraft.world.entity.EntityType.ALLAY
-                                    && mob.getType() != net.minecraft.world.entity.EntityType.IRON_GOLEM) continue;
-                            int z = site.center.getZ() + mob.getId() % 24;
-                            int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
-                            mob.teleportTo(x + .5, y, z + .5);
-                        }
-                    });
-                    preview = server.computeOnServer(s -> OutpostUpgrade.evaluate(s.overworld(), cp, false));
+                    check(preview.code() == OutpostUpgrade.Code.READY, "mobs should not defer natural site " + preview);
                 }
                 if (!flat && preview.code() == OutpostUpgrade.Code.READY) server.runOnServer(s -> {
                     var level = s.overworld();
@@ -384,6 +383,10 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
 
         /** Clears the surroundings, places the vanilla tower and records an unmarked (or intentional) start. */
         static Fixture place(ServerLevel level, BlockPos tower, boolean intentional) {
+            return place(level, tower, intentional, Rotation.NONE);
+        }
+
+        static Fixture place(ServerLevel level, BlockPos tower, boolean intentional, Rotation rotation) {
             for (var p : BlockPos.betweenClosed(tower.offset(-54, 1, -54), tower.offset(63, 1, 63))) {
                 level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 level.setBlock(p.below(), Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -391,11 +394,12 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             var manager = level.getStructureManager();
             var element = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL)
                     .getValue(Identifier.withDefaultNamespace("pillager_outpost/towers")).getTemplates().getFirst().getFirst();
-            var bounds = element.getBoundingBox(manager, tower, Rotation.NONE);
+            var pivot = tower.offset(7, 0, 7).subtract(new BlockPos(7, 0, 7).rotate(rotation));
+            var bounds = element.getBoundingBox(manager, pivot, rotation);
             check(element.place(manager, level, level.structureManager(), level.getChunkSource().getGenerator(),
-                    tower, tower, Rotation.NONE, bounds, level.getRandom(), JigsawStructure.DEFAULT_LIQUID_SETTINGS,
+                    pivot, pivot, rotation, bounds, level.getRandom(), JigsawStructure.DEFAULT_LIQUID_SETTINGS,
                     false), "tower placement");
-            var piece = new PoolElementStructurePiece(manager, element, tower, 1, Rotation.NONE, bounds,
+            var piece = new PoolElementStructurePiece(manager, element, pivot, 1, rotation, bounds,
                     JigsawStructure.DEFAULT_LIQUID_SETTINGS);
             var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.PILLAGER_OUTPOST);
             var cp = ChunkPos.containing(tower);
@@ -407,8 +411,9 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
                 start = StructureStart.loadStaticStart(codec, start.createTag(codec, cp), level.getSeed());
             }
             level.getChunkAt(tower).setStartForStructure(structure, start);
-            var origin = tower.offset(-17, 0, -17);
-            return new Fixture(tower, cp, tower.offset(9, 14, 10), origin.offset(25, 16, 6), origin);
+            var origin = pivot.offset(new BlockPos(-17, 0, -17).rotate(rotation));
+            return new Fixture(tower, cp, pivot.offset(new BlockPos(9, 14, 10).rotate(rotation)),
+                    origin.offset(new BlockPos(25, 16, 6).rotate(rotation)), origin);
         }
 
         /** Removes tower blocks matching the filter. The ground layer is restored to grass, never left as rubble. */
@@ -503,6 +508,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             }
             expect(chests(level, f) == 1 && items(level, f) == dropped, "chest count " + chests(level, f) + " items " + items(level, f));
             expect(journal(level, f) && OutpostSites.get(level).all.size() == sites + 1, "journal or registration missing");
+            if (journal(level, f)) expect(!readJournal(level, f).contains("forceMoves"), "ordinary upgrade journaled entity moves");
             String destination = destination(level, f);
             long after = snapshot(level, f);
             var again = OutpostUpgrade.evaluate(level, f.cp, true);
@@ -527,6 +533,419 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             var expected = "protected terrain or construction " + level.getBlockState(pos) + " at " + pos.toShortString();
             var reason = protectedSite(level, f, why);
             expect(reason.endsWith(expected), why + ": expected " + expected + ", got " + reason);
+        }
+
+        /** Force mode: strict path defers, force preview does no writes/moves/journal, force apply converts and relocates safely. */
+        static void forcedUpgraded(ServerLevel level, Fixture f, Loot original, net.minecraft.world.entity.Entity... moved) {
+            var strict = OutpostUpgrade.evaluate(level, f.cp, false);
+            expect(strict.code() == OutpostUpgrade.Code.PROTECTED, "strict path should defer, got " + strict);
+            long before = snapshot(level, f);
+            int sites = OutpostSites.get(level).all.size();
+            var origPos = new java.util.ArrayList<net.minecraft.world.phys.Vec3>(moved.length);
+            var origIds = new java.util.ArrayList<UUID>(moved.length);
+            var origCounts = new java.util.ArrayList<Integer>(moved.length);
+            for (var e : moved) {
+                origPos.add(e.position());
+                origIds.add(e.getUUID());
+                origCounts.add(e instanceof net.minecraft.world.entity.item.ItemEntity ie ? ie.getItem().getCount() : -1);
+            }
+            var candidate = OutpostUpgrade.discover(level, level.getChunk(f.cp.x(), f.cp.z()));
+            expect(candidate != null, "missing candidate for forced upgrade");
+            if (candidate == null) return;
+            String preview = OutpostUpgrade.inspectForced(level, candidate, false);
+            expect(preview.startsWith("Ready:"), "force preview " + preview);
+            expect(snapshot(level, f) == before && OutpostSites.get(level).all.size() == sites && !journal(level, f),
+                    "force preview mutated the world");
+            for (int k = 0; k < moved.length; k++) {
+                expect(moved[k].isAlive() && moved[k].position().distanceToSqr(origPos.get(k)) == 0,
+                        "force preview moved entity " + moved[k]);
+            }
+            String applied = OutpostUpgrade.inspectForced(level, candidate, true);
+            expect(applied.startsWith("Upgraded:"), "force apply " + applied);
+            if (!applied.startsWith("Upgraded:")) return;
+            expect(journal(level, f) && OutpostSites.get(level).all.size() == sites + 1, "force journal or registration missing");
+            if (journal(level, f)) journaledMoves(level, f, origPos, moved);
+            var again = OutpostUpgrade.evaluate(level, f.cp, true);
+            expect(again.code() == OutpostUpgrade.Code.CURRENT, "post-force repeat " + again);
+            var bounds = candidate.site().bounds();
+            for (int k = 0; k < moved.length; k++) {
+                var e = moved[k];
+                expect(e.isAlive() && e.getUUID().equals(origIds.get(k)), "relocated entity lost or changed UUID " + e);
+                expect(!bounds.contains(e.position()), "relocated entity still inside site bounds at " + e.position());
+                if (origCounts.get(k) >= 0) {
+                    expect(e instanceof net.minecraft.world.entity.item.ItemEntity ie && ie.getItem().getCount() == origCounts.get(k),
+                            "relocated item count changed");
+                }
+                if (e instanceof net.minecraft.world.entity.ExperienceOrb orb) {
+                    expect(orb.getValue() == 7, "relocated XP orb value changed: " + orb.getValue());
+                }
+            }
+            if (original != null) {
+                var be = level.getBlockEntity(f.destination);
+                var tag = be == null ? null : be.saveWithoutMetadata(level.registryAccess());
+                expect(tag != null && original.table.equals(tag.getStringOr("LootTable", ""))
+                        && tag.getLongOr("LootTableSeed", 0L) == original.seed, "unopened loot lost in force apply: " + tag);
+            }
+        }
+
+        /** The journal lists exactly these entities with their real endpoints, and omits the key when nothing moved. */
+        private static void journaledMoves(ServerLevel level, Fixture f, List<net.minecraft.world.phys.Vec3> from,
+                                           net.minecraft.world.entity.Entity... moved) {
+            var root = readJournal(level, f);
+            expect(root.contains("forceMoves") == moved.length > 0, "forceMoves present=" + root.contains("forceMoves") + " for " + moved.length + " moves");
+            var actual = new java.util.HashMap<String, List<Object>>();
+            var entries = root.getListOrEmpty("forceMoves");
+            for (var tag : entries) {
+                var move = (net.minecraft.nbt.CompoundTag) tag;
+                actual.put(move.getStringOr("uuid", ""), List.of(move.getStringOr("type", ""),
+                        point(move.getCompoundOrEmpty("from")), point(move.getCompoundOrEmpty("to"))));
+            }
+            var expected = new java.util.HashMap<String, List<Object>>();
+            for (int k = 0; k < moved.length; k++)
+                expected.put(moved[k].getUUID().toString(), List.of(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+                        .getKey(moved[k].getType()).toString(), from.get(k), moved[k].position()));
+            expect(entries.size() == moved.length && actual.equals(expected), "journaled moves " + actual + " expected " + expected);
+        }
+
+        private static net.minecraft.world.phys.Vec3 point(net.minecraft.nbt.CompoundTag tag) {
+            return new net.minecraft.world.phys.Vec3(tag.getDoubleOr("x", Double.NaN), tag.getDoubleOr("y", Double.NaN), tag.getDoubleOr("z", Double.NaN));
+        }
+
+        /** Force protected: preview and apply both reject, no world writes, no journal, and no partial entity moves. */
+        static void forcedProtected(ServerLevel level, Fixture f, String why, String reason, net.minecraft.world.entity.Entity... bystanders) {
+            long before = snapshot(level, f);
+            int sites = OutpostSites.get(level).all.size();
+            var origPos = new java.util.ArrayList<net.minecraft.world.phys.Vec3>(bystanders.length);
+            var origIds = new java.util.ArrayList<UUID>(bystanders.length);
+            for (var e : bystanders) {
+                origPos.add(e.position());
+                origIds.add(e.getUUID());
+            }
+            var candidate = OutpostUpgrade.discover(level, level.getChunk(f.cp.x(), f.cp.z()));
+            expect(candidate != null, why + ": missing candidate");
+            if (candidate == null) return;
+            String preview = OutpostUpgrade.inspectForced(level, candidate, false);
+            String applied = OutpostUpgrade.inspectForced(level, candidate, true);
+            expect(preview.equals("Deferred: " + reason) && applied.equals(preview),
+                    why + ": expected Deferred: " + reason + ", got " + preview + " / " + applied);
+            expect(snapshot(level, f) == before && OutpostSites.get(level).all.size() == sites && !journal(level, f),
+                    why + ": forced protected site was written");
+            for (int k = 0; k < bystanders.length; k++) {
+                expect(bystanders[k].isAlive() && bystanders[k].getUUID().equals(origIds.get(k))
+                        && bystanders[k].position().distanceToSqr(origPos.get(k)) == 0,
+                        why + ": partial entity move on failure for " + bystanders[k]);
+            }
+        }
+
+        private static final List<BlockPos> CANNON_SLOTS = List.of(new BlockPos(7, 14, 1), new BlockPos(7, 14, 13),
+                new BlockPos(1, 14, 7), new BlockPos(13, 14, 7));
+
+        private enum PlateCase { STOCK, WRONG_ROTATION, OFFSET, MISSING_JUNCTION, SHIFTED_JUNCTION, UNRELATED, TIED }
+
+        private static JigsawJunction junction(BlockPos pos) {
+            return new JigsawJunction(pos.getX(), pos.getY(), pos.getZ(), 0, StructureTemplatePool.Projection.RIGID);
+        }
+
+        private static StructureStart plateStart(ServerLevel level, Fixture f, PoolElementStructurePiece tower,
+                                                 int entrance, PlateCase test) {
+            var manager = level.getStructureManager();
+            var rotation = tower.getRotation();
+            var pivot = tower.getPosition();
+            var plateRotation = test == PlateCase.WRONG_ROTATION ? Rotation.CLOCKWISE_90 : rotation;
+            var pos = pivot.offset(new BlockPos(test == PlateCase.OFFSET ? -2 : -entrance, 0, 0).rotate(rotation));
+            var pools = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
+            var base = pools.getValue(Identifier.withDefaultNamespace("pillager_outpost/base_plates")).getTemplates().getFirst().getFirst();
+            var box = base.getBoundingBox(manager, pos, plateRotation);
+            check(box.getXSpan() == 16 && box.getYSpan() == 30 && box.getZSpan() == 16, "unexpected base plate " + box);
+            var element = test == PlateCase.UNRELATED
+                    ? pools.getValue(Identifier.withDefaultNamespace("pillager_outpost/feature_plates")).getTemplates().getFirst().getFirst()
+                    : base;
+            var plate = new PoolElementStructurePiece(manager, element, pos, 1, plateRotation, box, JigsawStructure.DEFAULT_LIQUID_SETTINGS);
+            var watch = new PoolElementStructurePiece(manager, tower.getElement(), pivot, 1, rotation, tower.getBoundingBox(),
+                    JigsawStructure.DEFAULT_LIQUID_SETTINGS);
+            if (test != PlateCase.MISSING_JUNCTION)
+                plate.addJunction(junction(pivot.offset(new BlockPos(7, 1, 13).rotate(rotation))));
+            watch.addJunction(junction(pivot.offset(new BlockPos(test == PlateCase.SHIFTED_JUNCTION ? 8 : 7, 1, 14).rotate(rotation))));
+            var pieces = new ArrayList<StructurePiece>(List.of(plate, watch));
+            if (test == PlateCase.TIED)
+                pieces.add(new PoolElementStructurePiece(manager, base, pos, 1, rotation, box, JigsawStructure.DEFAULT_LIQUID_SETTINGS));
+            var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.PILLAGER_OUTPOST);
+            var start = new StructureStart(structure, f.cp, 0, new PiecesContainer(pieces));
+            if (test == PlateCase.STOCK) {
+                var codec = net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext.fromLevel(level);
+                start = StructureStart.loadStaticStart(codec, start.createTag(codec, f.cp), level.getSeed());
+            }
+            return start;
+        }
+
+        private static void plateCannons(ServerLevel level, Fixture f, Rotation rotation, int entrance) {
+            var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.PILLAGER_OUTPOST);
+            var chunk = level.getChunkAt(f.tower);
+            var tower = (PoolElementStructurePiece) chunk.getStartForStructure(structure).getPieces().getFirst();
+            var box = tower.getBoundingBox();
+            check(tower.getRotation() == rotation && box.getXSpan() == 15 && box.getYSpan() == 23 && box.getZSpan() == 15,
+                    "unexpected tower " + box);
+            var stock = plateStart(level, f, tower, entrance, PlateCase.STOCK);
+            chunk.setStartForStructure(structure, stock);
+            var plate = stock.getPieces().getFirst().getBoundingBox();
+            var watch = (PoolElementStructurePiece) stock.getPieces().get(1);
+            expect(plate.equals(OutpostTowerCannon.operatorBounds(stock, watch)), "stock operator bounds rejected");
+            boolean generated = generateCannons(level, f);
+            var original = generated ? cannonData(level, f) : java.util.Map.<BlockPos, net.minecraft.nbt.CompoundTag>of();
+            if (rotation == Rotation.NONE && entrance == 0) {
+                var north = f.tower.offset(CANNON_SLOTS.getFirst());
+                for (var test : PlateCase.values()) {
+                    if (test == PlateCase.STOCK) continue;
+                    var invalid = plateStart(level, f, tower, entrance, test);
+                    var invalidTower = (PoolElementStructurePiece) invalid.getPieces().get(1);
+                    expect(OutpostTowerCannon.operatorBounds(invalid, invalidTower) == null, test + " accepted operator bounds");
+                    if (generated) {
+                        chunk.setStartForStructure(structure, invalid);
+                        refusedCannon(level, f, test.name(), "protected cannon at " + north.toShortString());
+                    }
+                }
+                chunk.setStartForStructure(structure, stock);
+            }
+            if (!generated) return;
+            for (var tag : original.values()) {
+                expect(tag.getIntOr("OpMinX", 0) == plate.minX() - 24 && tag.getIntOr("OpMinY", 0) == plate.minY() - 8
+                        && tag.getIntOr("OpMinZ", 0) == plate.minZ() - 24 && tag.getIntOr("OpMaxX", 0) == plate.maxX() + 25
+                        && tag.getIntOr("OpMaxY", 0) == plate.maxY() + 2 && tag.getIntOr("OpMaxZ", 0) == plate.maxZ() + 25,
+                        "unexpected operator box " + tag);
+            }
+            if (rotation == Rotation.NONE && entrance == 0) {
+                alteredCannon(level, f, "plate unmarked", null, t -> t.putBoolean("Outpost", false));
+                alteredCannon(level, f, "plate tower-only box", null, t -> {
+                    t.putInt("OpMaxX", box.maxX() + 25);
+                    t.putInt("OpMaxY", box.maxY() + 2);
+                    t.putInt("OpMaxZ", box.maxZ() + 25);
+                });
+                stockedCannons(level, f);
+                expect(cannonData(level, f).equals(original), "plate controls changed cannons");
+            }
+            var loot = loot(level, f.source);
+            check(loot != null, "missing rotated tower loot at " + f.source);
+            if (entrance == 0) {
+                upgraded(level, f, loot);
+            } else {
+                var pillar = tower.getPosition().offset(new BlockPos(-6, 1, 8).rotate(rotation));
+                level.setBlock(pillar, Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(pillar.above(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                forcedUpgraded(level, f, loot);
+            }
+            cannonsConverted(level, f, original);
+        }
+
+        private static boolean cannon(net.minecraft.world.level.block.state.BlockState state) {
+            return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString().equals("magicdrive:cannon");
+        }
+
+        /** Runs the pack mod's own placer on the fixture tower. False when Sails and Airships is not installed. */
+        private static boolean generateCannons(ServerLevel level, Fixture f) {
+            if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("magicdrive")) {
+                org.slf4j.LoggerFactory.getLogger("jeg-gametest").warn("UPGRADE SKIPPED {}: Sails and Airships not installed", current);
+                return false;
+            }
+            var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.PILLAGER_OUTPOST);
+            try {
+                var place = Class.forName("net.sailsandblimps.mod.cannon.OutpostCannonPlacer")
+                        .getDeclaredMethod("placeOutpostCannons", ServerLevel.class, BoundingBox.class);
+                place.setAccessible(true);
+                place.invoke(null, level, level.getChunkAt(f.tower).getStartForStructure(structure).getPieces().getFirst().getBoundingBox());
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError("Sails and Airships cannon placer changed", e);
+            }
+            for (var slot : CANNON_SLOTS)
+                expect(cannon(level.getBlockState(f.tower.offset(slot))), "no generated cannon at " + slot);
+            return true;
+        }
+
+        private static java.util.Map<BlockPos, net.minecraft.nbt.CompoundTag> cannonData(ServerLevel level, Fixture f) {
+            var data = new java.util.HashMap<BlockPos, net.minecraft.nbt.CompoundTag>();
+            for (var slot : CANNON_SLOTS) {
+                var pos = f.tower.offset(slot);
+                data.put(pos, level.getBlockEntity(pos).saveWithFullMetadata(level.registryAccess()));
+            }
+            return data;
+        }
+
+        private static net.minecraft.nbt.CompoundTag readJournal(ServerLevel level, Fixture f) {
+            try {
+                return net.minecraft.nbt.NbtIo.readCompressed(level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                        .resolve("jeg-outpost-upgrades").resolve("v" + OutpostUpgrade.VERSION + "-" + f.origin.asLong() + ".nbt"),
+                        net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+
+        private static void cannonsConverted(ServerLevel level, Fixture f, java.util.Map<BlockPos, net.minecraft.nbt.CompoundTag> original) {
+            if (!journal(level, f)) return;
+            var saved = new java.util.HashMap<BlockPos, net.minecraft.nbt.CompoundTag>();
+            for (var tag : readJournal(level, f).getListOrEmpty("changes")) {
+                var change = (net.minecraft.nbt.CompoundTag) tag;
+                var pos = BlockPos.of(change.getLongOr("pos", 0));
+                if (original.containsKey(pos)) saved.put(pos, change.getCompoundOrEmpty("entity"));
+            }
+            expect(saved.equals(original), "journal lost original cannon data: " + saved);
+            for (var pos : original.keySet())
+                expect(!cannon(level.getBlockState(pos)), "cannon left behind at " + pos);
+        }
+
+        private static void refusedCannon(ServerLevel level, Fixture f, String why, String reason) {
+            var normal = protectedSite(level, f, why);
+            expect(normal.equals("Deferred: " + reason), why + ": expected Deferred: " + reason + ", got " + normal);
+            forcedProtected(level, f, why, reason);
+        }
+
+        private static void stockedCannons(ServerLevel l, Fixture f) {
+            for (var stock : List.of("gunpowder", "diamond")) for (int slot = 0; slot < 2; slot++) {
+                int at = slot;
+                alteredCannon(l, f, stock + " in cannon slot " + slot, null, t -> {
+                    var item = new net.minecraft.nbt.CompoundTag();
+                    item.putByte("Slot", (byte) at);
+                    item.putString("id", "minecraft:" + stock);
+                    item.putInt("count", 1);
+                    var items = new net.minecraft.nbt.ListTag();
+                    items.add(item);
+                    t.put("Items", items);
+                });
+            }
+        }
+
+        /** Alters one generated cannon, expects both paths to refuse it intact, then restores it. */
+        private static void alteredCannon(ServerLevel level, Fixture f, String why, String property,
+                                          java.util.function.Consumer<net.minecraft.nbt.CompoundTag> edit) {
+            var pos = f.tower.offset(CANNON_SLOTS.getFirst());
+            var state = level.getBlockState(pos);
+            var tag = level.getBlockEntity(pos).saveWithFullMetadata(level.registryAccess());
+            if (property != null)
+                level.setBlock(pos, state.cycle(state.getBlock().getStateDefinition().getProperty(property)), Block.UPDATE_CLIENTS);
+            retag(level, pos, edit);
+            expect(level.getBlockState(pos) != state
+                    || !level.getBlockEntity(pos).saveWithFullMetadata(level.registryAccess()).equals(tag), why + ": fixture edit was lost");
+            refusedCannon(level, f, why, "protected cannon at " + pos.toShortString());
+            level.setBlock(pos, state, Block.UPDATE_CLIENTS);
+            level.setBlockEntity(net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pos, state, tag, level.registryAccess()));
+        }
+
+        private static <T extends net.minecraft.world.entity.Mob> T still(ServerLevel level, net.minecraft.world.entity.EntityType<T> type, BlockPos pos) {
+            var mob = type.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            mob.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos));
+            mob.setNoAi(true);
+            mob.setPersistenceRequired();
+            level.addFreshEntity(mob);
+            return mob;
+        }
+
+        /** Four cows that fill every landing within six blocks of a ravager in the wall at tower offset (4, 1, -11). */
+        private static List<net.minecraft.world.entity.Mob> crowdLandings(ServerLevel level, Fixture f) {
+            var cows = new ArrayList<net.minecraft.world.entity.Mob>();
+            for (var at : List.of(new BlockPos(7, 1, -9), new BlockPos(7, 1, -11), new BlockPos(-1, 1, -4), new BlockPos(-1, 1, -9)))
+                cows.add(still(level, net.minecraft.world.entity.EntityType.COW, f.tower.offset(at)));
+            return cows;
+        }
+
+        /** Calls back once when the entity next moves, after which its normal level callback is restored. */
+        private static void onNextMove(net.minecraft.world.entity.Entity entity, Runnable action) {
+            net.minecraft.world.level.entity.EntityInLevelCallback normal;
+            try {
+                var field = net.minecraft.world.entity.Entity.class.getDeclaredField("levelCallback");
+                field.setAccessible(true);
+                normal = (net.minecraft.world.level.entity.EntityInLevelCallback) field.get(entity);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+            entity.setLevelCallback(new net.minecraft.world.level.entity.EntityInLevelCallback() {
+                @Override
+                public void onMove() {
+                    entity.setLevelCallback(normal);
+                    normal.onMove();
+                    action.run();
+                }
+
+                @Override
+                public void onRemove(net.minecraft.world.entity.Entity.RemovalReason reason) {
+                    normal.onRemove(reason);
+                }
+            });
+        }
+
+        private static final class LandingObstruction {
+            private BlockPos pos;
+            private net.minecraft.world.level.block.state.BlockState original;
+
+            void inject(ServerLevel level, BlockPos landing) {
+                check(pos == null, "duplicate landing obstruction");
+                original = level.getBlockState(landing);
+                check(original.isAir() && level.getBlockEntity(landing) == null, "unexpected landing at " + landing + ": " + original);
+                check(level.setBlock(landing, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS), "could not obstruct " + landing);
+                pos = landing.immutable();
+            }
+
+            void restore(ServerLevel level) {
+                if (pos == null) return;
+                check(level.getBlockState(pos) == Blocks.STONE.defaultBlockState() && level.getBlockEntity(pos) == null,
+                        "obstruction changed during rollback at " + pos + ": " + level.getBlockState(pos));
+                check(level.setBlock(pos, original, Block.UPDATE_CLIENTS) && level.getBlockState(pos) == original,
+                        "could not restore landing at " + pos);
+            }
+        }
+
+        /** Moves an overlapping drop and orb, blocks the orb's destination part way through and checks the rollback. */
+        private static void interruptedMoves(ServerLevel level, Fixture f, String why, boolean orbMoved, boolean intruder) {
+            var pos = f.tower.offset(22, 1, 12);
+            var source = net.minecraft.world.phys.Vec3.atBottomCenterOf(pos);
+            var velocity = new net.minecraft.world.phys.Vec3(0, .125, 0);
+            var item = new net.minecraft.world.entity.item.ItemEntity(level, source.x, source.y, source.z,
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 2));
+            var orb = new net.minecraft.world.entity.ExperienceOrb(level, source.x, source.y, source.z, 7);
+            var spawned = new ArrayList<net.minecraft.world.entity.Entity>(List.of(item, orb));
+            for (var e : spawned) {
+                e.setDeltaMovement(velocity);
+                level.addFreshEntity(e);
+            }
+            expect(item.getBoundingBox().intersects(orb.getBoundingBox()), why + ": fixture sources do not overlap");
+            var moves = new OutpostRelocation(level, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(
+                    f.origin.offset(0, -6, 0), f.origin.offset(47, 40, 47)));
+            expect(moves.plan(item, pos) && moves.plan(orb, pos), why + ": moves not planned");
+            var journal = new net.minecraft.nbt.CompoundTag();
+            moves.writeJournal(journal);
+            var to = ((net.minecraft.nbt.CompoundTag) journal.getListOrEmpty("forceMoves").get(1)).getCompoundOrEmpty("to");
+            var landing = BlockPos.containing(to.getDoubleOr("x", 0), to.getDoubleOr("y", 0), to.getDoubleOr("z", 0));
+            var obstruction = new LandingObstruction();
+            onNextMove(orbMoved ? orb : item, () -> {
+                obstruction.inject(level, landing);
+                if (!intruder) return;
+                var other = new net.minecraft.world.entity.item.ItemEntity(level, source.x, source.y, source.z,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND));
+                level.addFreshEntity(other);
+                spawned.add(other);
+            });
+            String failure = "";
+            try {
+                moves.apply();
+            } catch (IllegalArgumentException e) {
+                failure = String.valueOf(e.getMessage());
+            } finally {
+                obstruction.restore(level);
+            }
+            expect(failure.contains("unconfirmed returns=" + (intruder ? 1 : 0)), why + ": " + failure);
+            expect(orb.isAlive() && orb.getValue() == 7 && orb.position().equals(source) && orb.getDeltaMovement().equals(velocity),
+                    why + ": orb not at its source, " + orb.position());
+            expect(item.isAlive() && item.getItem().is(net.minecraft.world.item.Items.EMERALD) && item.getItem().getCount() == 2
+                    && item.position().equals(source) == !intruder, why + ": drop at " + item.position());
+            if (intruder) expect(spawned.size() == 3 && spawned.getLast().isAlive() && spawned.getLast().position().equals(source),
+                    why + ": unrelated drop disturbed");
+            spawned.forEach(net.minecraft.world.entity.Entity::discard);
+        }
+
+        private static void rescued(ServerLevel level, net.minecraft.world.entity.Mob mob, UUID id, float health, String who) {
+            expect(mob.isAlive() && mob.getUUID().equals(id) && level.getEntity(id) == mob && mob.getHealth() == health,
+                    who + " lost, replaced or hurt");
+            expect(level.noCollision(mob), who + " left in a solid block at " + mob.position());
+            expect(level.getEntities(mob, mob.getBoundingBox()).isEmpty(), who + " landed on another entity at " + mob.position());
+            expect(!level.noCollision(mob, mob.getBoundingBox().move(0, -.1, 0)), who + " has no ground at " + mob.position());
         }
 
         private static BlockPos shrub(ServerLevel l, Fixture f, boolean crown) {
@@ -588,7 +1007,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
 
         interface Body { void run(ServerLevel level, Fixture f); }
 
-        static final int COUNT = 38;
+        static final int COUNT = 53 + 2 * Rotation.values().length;
 
         private static BlockPos towerAt(int index) {
             return new BlockPos(1000 + 160 * index, -62, 4000);
@@ -606,9 +1025,13 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         }
 
         private static void scenario(ServerLevel level, int index, String name, boolean intentional, Body body) {
+            scenario(level, index, name, intentional, Rotation.NONE, body);
+        }
+
+        private static void scenario(ServerLevel level, int index, String name, boolean intentional, Rotation rotation, Body body) {
             current = name;
             try {
-                var fixture = place(level, towerAt(index), intentional);
+                var fixture = place(level, towerAt(index), intentional, rotation);
                 // Natural spawns during the entity-load wait would defer the site as occupied. Disposable world only.
                 for (var e : level.getEntities((net.minecraft.world.entity.Entity) null,
                         net.minecraft.world.phys.AABB.encapsulatingFullBlocks(fixture.tower.offset(-48, -8, -48), fixture.tower.offset(64, 48, 64)),
@@ -900,6 +1323,313 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
                 l.setBlock(pos, Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
                 protectedTerrain(l, f, "player block near natural canopy", pos);
             });
+            scenario(level, i++, "force upgrades raised and isolated dirt", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                l.setBlock(f.tower.offset(-6, 0, 12), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 1, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 2, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(22, 3, 10), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(22, 8, 10), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                forcedUpgraded(l, f, loot);
+            });
+            scenario(level, i++, "force upgrades dirt plugged tower gap", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                var gaps = List.of(f.tower.offset(2, 2, 4), f.tower.offset(2, 3, 4));
+                for (var gap : gaps) {
+                    var wall = l.getBlockState(gap);
+                    expect(wall.is(Blocks.COBBLESTONE) || wall.is(Blocks.MOSSY_COBBLESTONE), "no tower wall at " + gap + ": " + wall);
+                    l.setBlock(gap, Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+                var reason = protectedSite(l, f, "dirt in tower wall");
+                expect(gaps.stream().anyMatch(gap -> reason.contains("modified " + gap.toShortString() + " expected"))
+                        && reason.endsWith("found " + Blocks.DIRT), "expected the plugged tower wall to block conversion, got " + reason);
+                forcedUpgraded(l, f, loot);
+            });
+            scenario(level, i++, "force relocates loose item and xp orb safely", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                l.setBlock(f.tower.offset(-6, 1, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 2, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(22, 1, 12), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 1, 10), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var item = new net.minecraft.world.entity.item.ItemEntity(l,
+                        f.tower.getX() + 22 + 0.5, f.tower.getY() + 2.05, f.tower.getZ() + 12 + 0.5,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE, 3));
+                item.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                l.addFreshEntity(item);
+                var xp = new net.minecraft.world.entity.ExperienceOrb(l,
+                        f.tower.getX() - 6 + 0.5, f.tower.getY() + 2.05, f.tower.getZ() + 10 + 0.5, 7);
+                xp.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                l.addFreshEntity(xp);
+                var cow = net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                cow.setPos(f.tower.getX() + 24 + 0.5, f.tower.getY() + 1, f.tower.getZ() + 14 + 0.5);
+                l.addFreshEntity(cow);
+                var cowPos = cow.position();
+                forcedUpgraded(l, f, loot, item, xp);
+                expect(cow.isAlive() && cow.position().distanceToSqr(cowPos) == 0, "bystander cow was moved");
+            });
+            scenario(level, i++, "force protects chest contents and no partial moves", false, (l, f) -> {
+                var chest = (ChestBlockEntity) l.getBlockEntity(f.source);
+                chest.setLootTable(null);
+                chest.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND));
+                l.setBlock(f.tower.offset(-6, 1, 10), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(22, 1, 12), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var cow = net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                cow.setPos(f.tower.getX() - 6 + 0.5, f.tower.getY() + 2, f.tower.getZ() + 10 + 0.5);
+                l.addFreshEntity(cow);
+                var item = new net.minecraft.world.entity.item.ItemEntity(l,
+                        f.tower.getX() + 22 + 0.5, f.tower.getY() + 2.05, f.tower.getZ() + 12 + 0.5,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 2));
+                item.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                l.addFreshEntity(item);
+                forcedProtected(l, f, "force chest contents", "storage in use", cow, item);
+                expect(chest.getItem(0).is(net.minecraft.world.item.Items.DIAMOND), "force touched stored chest item");
+            });
+            scenario(level, i++, "force protects player construction and no partial moves", false, (l, f) -> {
+                l.setBlock(f.tower.offset(22, 1, 14), Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(22, 2, 14), Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 1, 10), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(22, 1, 12), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var cow = net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                cow.setPos(f.tower.getX() - 6 + 0.5, f.tower.getY() + 2, f.tower.getZ() + 10 + 0.5);
+                l.addFreshEntity(cow);
+                var item = new net.minecraft.world.entity.item.ItemEntity(l,
+                        f.tower.getX() + 22 + 0.5, f.tower.getY() + 2.05, f.tower.getZ() + 12 + 0.5,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 4));
+                item.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                l.addFreshEntity(item);
+                var wall = f.tower.offset(22, 1, 14);
+                forcedProtected(l, f, "force player construction", "protected terrain or construction "
+                        + l.getBlockState(wall) + " at " + wall.toShortString(), cow, item);
+            });
+            scenario(level, i++, "force protects unsupported falling blocks", false, (l, f) -> {
+                l.setBlock(f.tower.offset(-6, 3, 10), Blocks.SAND.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-5, 3, 10), Blocks.GRAVEL.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var sand = f.tower.offset(-6, 3, 10);
+                forcedProtected(l, f, "force unsupported falling blocks", "unsupported terrain "
+                        + l.getBlockState(sand) + " at " + sand.toShortString());
+            });
+            scenario(level, i++, "mobs never veto normal upgrade and bystanders stay put", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                var mobs = new java.util.ArrayList<net.minecraft.world.entity.Mob>();
+                var cow = net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                cow.setPos(f.tower.getX() + 24 + 0.5, f.tower.getY() + 1, f.tower.getZ() + 14 + 0.5);
+                l.addFreshEntity(cow);
+                mobs.add(cow);
+                var wolf = net.minecraft.world.entity.EntityType.WOLF.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                wolf.setPos(f.tower.getX() + 24 + 0.5, f.tower.getY() + 1, f.tower.getZ() + 16 + 0.5);
+                wolf.setTame(true, false);
+                wolf.setOwner(l.players().getFirst());
+                l.addFreshEntity(wolf);
+                mobs.add(wolf);
+                int ox = 22;
+                for (String mobName : List.of("emu", "kangaroo", "rhinoceros")) {
+                    var typeOpt = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+                            .getOptional(Identifier.fromNamespaceAndPath("alexsmobs", mobName));
+                    if (typeOpt.isEmpty()) continue;
+                    var entity = typeOpt.get().create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                    if (entity instanceof net.minecraft.world.entity.Mob m) {
+                        m.setPos(f.tower.getX() + ox + 0.5, f.tower.getY() + 1, f.tower.getZ() + 18 + 0.5);
+                        l.addFreshEntity(m);
+                        mobs.add(m);
+                    }
+                    ox += 2;
+                }
+                var positions = mobs.stream().map(net.minecraft.world.entity.Entity::position).toList();
+                upgraded(l, f, loot);
+                for (int k = 0; k < mobs.size(); k++) {
+                    expect(mobs.get(k).isAlive() && mobs.get(k).position().distanceToSqr(positions.get(k)) == 0,
+                            "normal upgrade moved bystander mob " + mobs.get(k));
+                }
+                expect(wolf.isTame() && l.players().getFirst().getUUID().equals(wolf.getOwnerReference().getUUID()),
+                        "owned wolf lost ownership");
+            });
+            scenario(level, i++, "force ignores owned pet and relocates only drop", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                l.setBlock(f.tower.offset(-6, 1, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 2, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var wolf = net.minecraft.world.entity.EntityType.WOLF.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                wolf.setPos(f.tower.getX() + 24 + 0.5, f.tower.getY() + 1, f.tower.getZ() + 16 + 0.5);
+                wolf.setTame(true, false);
+                wolf.setOwner(l.players().getFirst());
+                l.addFreshEntity(wolf);
+                var wolfPos = wolf.position();
+                l.setBlock(f.tower.offset(22, 1, 12), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var item = new net.minecraft.world.entity.item.ItemEntity(l,
+                        f.tower.getX() + 22 + 0.5, f.tower.getY() + 2.05, f.tower.getZ() + 12 + 0.5,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE, 2));
+                item.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                l.addFreshEntity(item);
+                forcedUpgraded(l, f, loot, item);
+                expect(wolf.isAlive() && wolf.position().distanceToSqr(wolfPos) == 0
+                        && wolf.isTame() && l.players().getFirst().getUUID().equals(wolf.getOwnerReference().getUUID()),
+                        "force upgrade altered bystander owned wolf");
+            });
+            scenario(level, i++, "solid edit protects cow without entombment or forceMoves", false, (l, f) -> {
+                var loot = loot(l, f.source);
+                var solidPos = f.tower.offset(18, 1, 22);
+                var cow = net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                cow.setPos(solidPos.getX() + 0.5, solidPos.getY(), solidPos.getZ() + 0.5);
+                l.addFreshEntity(cow);
+                var cowId = cow.getUUID();
+                var origPos = cow.position();
+                var preview = OutpostUpgrade.evaluate(l, f.cp, false);
+                expect(preview.code() == OutpostUpgrade.Code.READY, "solid mob preview " + preview);
+                expect(cow.isAlive() && cow.position().distanceToSqr(origPos) == 0, "preview moved cow");
+                upgraded(l, f, loot);
+                expect(l.getBlockState(solidPos).is(Blocks.POLISHED_BLACKSTONE), "expected polished_blackstone at " + solidPos);
+                expect(cow.isAlive() && cow.getUUID().equals(cowId), "cow lost or changed UUID");
+                expect(l.noCollision(cow) && !cow.blockPosition().equals(solidPos),
+                        "cow still colliding at " + cow.position());
+            });
+            scenario(level, i++, "generated cannons convert, altered or placed cannons stay protected", false, (l, f) -> {
+                if (!generateCannons(l, f)) return;
+                var loot = loot(l, f.source);
+                var original = cannonData(l, f);
+                alteredCannon(l, f, "unmarked cannon", null, t -> t.putBoolean("Outpost", false));
+                alteredCannon(l, f, "cannon without operator box", null, t -> t.remove("HasOpBox"));
+                alteredCannon(l, f, "cannon with another tower's operator box", null, t -> {
+                    t.putInt("OpMinX", t.getIntOr("OpMinX", 0) + 160);
+                    t.putInt("OpMaxX", t.getIntOr("OpMaxX", 0) + 160);
+                });
+                alteredCannon(l, f, "cannon with a resized operator box", null, t -> t.putInt("OpMaxY", t.getIntOr("OpMaxY", 0) + 1));
+                alteredCannon(l, f, "powered cannon", null, t -> t.putBoolean("Powered", true));
+                alteredCannon(l, f, "cannon that has fired", null, t -> t.putLong("LastFireTime", l.getGameTime()));
+                alteredCannon(l, f, "named cannon", null, t -> {
+                    var components = new net.minecraft.nbt.CompoundTag();
+                    components.putString("minecraft:custom_name", "Old Bess");
+                    t.put("components", components);
+                });
+                stockedCannons(l, f);
+                alteredCannon(l, f, "loaded cannon", "loaded", t -> {});
+                alteredCannon(l, f, "turned cannon", "facing", t -> {});
+                var spare = f.tower.offset(22, 1, 14);
+                l.setBlock(spare, l.getBlockState(f.tower.offset(CANNON_SLOTS.getFirst())), Block.UPDATE_CLIENTS);
+                var inYard = "protected terrain or construction " + l.getBlockState(spare) + " at " + spare.toShortString();
+                refusedCannon(l, f, "player cannon in the yard", inYard);
+                var copied = original.get(f.tower.offset(CANNON_SLOTS.getFirst())).copy();
+                retag(l, spare, t -> {
+                    for (var key : copied.keySet())
+                        if (!List.of("x", "y", "z", "id").contains(key)) t.put(key, copied.get(key).copy());
+                });
+                refusedCannon(l, f, "marked cannon away from the railing", inYard);
+                l.setBlock(spare, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                expect(cannonData(l, f).equals(original), "fixture did not restore the generated cannons");
+                upgraded(l, f, loot);
+                cannonsConverted(l, f, original);
+            });
+            scenario(level, i++, "force converts generated cannons", false, (l, f) -> {
+                if (!generateCannons(l, f)) return;
+                var loot = loot(l, f.source);
+                var original = cannonData(l, f);
+                l.setBlock(f.tower.offset(-6, 1, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                l.setBlock(f.tower.offset(-6, 2, 8), Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                forcedUpgraded(l, f, loot);
+                cannonsConverted(l, f, original);
+            });
+            scenario(level, i++, "ravager with crowded landings finds a farther one", false, (l, f) -> {
+                var wall = f.tower.offset(4, 1, -11);
+                var ravager = still(l, net.minecraft.world.entity.EntityType.RAVAGER, wall);
+                var cow = still(l, net.minecraft.world.entity.EntityType.COW, f.tower.offset(18, 1, 22));
+                var bystanders = crowdLandings(l, f);
+                bystanders.add(still(l, net.minecraft.world.entity.EntityType.COW, f.tower.offset(25, 1, 23)));
+                var positions = bystanders.stream().map(net.minecraft.world.entity.Entity::position).toList();
+                var ravagerId = ravager.getUUID();
+                var cowId = cow.getUUID();
+                float ravagerHealth = ravager.getHealth(), cowHealth = cow.getHealth();
+                upgraded(l, f, loot(l, f.source));
+                expect(l.getBlockState(wall).is(Blocks.STONE_BRICKS), "expected stone_bricks at " + wall);
+                rescued(l, ravager, ravagerId, ravagerHealth, "ravager");
+                rescued(l, cow, cowId, cowHealth, "cow");
+                // Six blocks is the local search. Landing inside it means the crowd no longer fills every near spot.
+                var landed = ravager.blockPosition();
+                expect(Math.max(Math.abs(landed.getX() - wall.getX()), Math.abs(landed.getZ() - wall.getZ())) > 6,
+                        "ravager did not need the fallback, landed at " + landed);
+                for (int k = 0; k < bystanders.size(); k++)
+                    expect(bystanders.get(k).isAlive() && bystanders.get(k).position().equals(positions.get(k)),
+                            "bystander moved " + bystanders.get(k));
+                expect(journal(l, f) && !readJournal(l, f).contains("forceMoves"), "mob rescue was journaled");
+            });
+            scenario(level, i++, "crowded ravagers do not starve a later cow", false, (l, f) -> {
+                var ravagers = new ArrayList<net.minecraft.world.entity.Mob>();
+                for (int k = 0; k < 12; k++)
+                    ravagers.add(still(l, net.minecraft.world.entity.EntityType.RAVAGER, f.tower.offset(4, 1, -11)));
+                crowdLandings(l, f);
+                var cow = still(l, net.minecraft.world.entity.EntityType.COW, f.tower.offset(18, 1, 22));
+                var id = cow.getUUID();
+                float health = cow.getHealth();
+                upgraded(l, f, loot(l, f.source));
+                rescued(l, cow, id, health, "cow behind crowded ravagers");
+                expect(ravagers.stream().allMatch(net.minecraft.world.entity.Entity::isAlive), "crowded ravager removed");
+            });
+            scenario(level, i++, "interrupted force moves return overlapping drop and orb", false, (l, f) -> {
+                interruptedMoves(l, f, "second move blocked before it starts", false, false);
+                interruptedMoves(l, f, "second move blocked after it lands", true, false);
+                interruptedMoves(l, f, "unrelated drop at the source", false, true);
+            });
+            scenario(level, i++, "force retry rejects a changed move before writing", false, (l, f) -> {
+                var pad = f.tower.offset(22, 1, 12);
+                l.setBlock(pad, Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                var item = new net.minecraft.world.entity.item.ItemEntity(l, pad.getX() + .5, pad.getY() + 1.05, pad.getZ() + .5,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE, 3));
+                item.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                l.addFreshEntity(item);
+                var from = item.position();
+                var candidate = OutpostUpgrade.discover(l, l.getChunk(f.cp.x(), f.cp.z()));
+                long before = snapshot(l, f);
+                int sites = OutpostSites.get(l).all.size();
+                UUID id = item.getUUID();
+                var payload = item.getItem().copy();
+                var obstruction = new LandingObstruction();
+                check(!journal(l, f), "retry fixture already has a journal");
+                onNextMove(item, () -> {
+                    expect(snapshot(l, f) == before, "site changed before obstruction injection");
+                    obstruction.inject(l, item.blockPosition());
+                });
+                String interrupted;
+                try {
+                    interrupted = OutpostUpgrade.inspectForced(l, candidate, true);
+                } finally {
+                    obstruction.restore(l);
+                }
+                expect(interrupted.startsWith("Deferred: relocation failed, unconfirmed returns=0") && obstruction.pos != null,
+                        "interrupted apply " + interrupted);
+                expect(snapshot(l, f) == before, "interrupted apply changed the site after clearing the fixture obstruction");
+                expect(OutpostSites.get(l).all.size() == sites, "interrupted apply registered the site");
+                expect(item.isAlive() && item.getUUID().equals(id) && l.getEntity(id) == item && item.position().equals(from)
+                        && item.getDeltaMovement().equals(net.minecraft.world.phys.Vec3.ZERO)
+                        && net.minecraft.world.item.ItemStack.matches(payload, item.getItem()), "interrupted item changed at " + item.position());
+                check(journal(l, f), "interrupted apply lost the journal");
+                var saved = readJournal(l, f);
+                var moves = saved.getListOrEmpty("forceMoves");
+                check(moves.size() == 1 && !saved.getListOrEmpty("changes").isEmpty(), "incomplete interrupted journal");
+                var move = (net.minecraft.nbt.CompoundTag) moves.getFirst();
+                expect(id.toString().equals(move.getStringOr("uuid", "")) && "minecraft:item".equals(move.getStringOr("type", ""))
+                        && point(move.getCompoundOrEmpty("from")).equals(from) && obstruction.pos != null
+                        && point(move.getCompoundOrEmpty("to")).equals(net.minecraft.world.phys.Vec3.atBottomCenterOf(obstruction.pos)),
+                        "wrong interrupted move " + move);
+                var shifted = from.add(.25, 0, 0);
+                item.setPos(shifted);
+                for (boolean apply : new boolean[]{false, true}) {
+                    var changed = OutpostUpgrade.inspectForced(l, candidate, apply);
+                    expect(changed.startsWith("Deferred: backup conflict: relocation plan changed"), "changed move " + changed);
+                    expect(item.isAlive() && item.getUUID().equals(id) && l.getEntity(id) == item && item.position().equals(shifted)
+                            && net.minecraft.world.item.ItemStack.matches(payload, item.getItem())
+                            && snapshot(l, f) == before && readJournal(l, f).equals(saved)
+                            && OutpostSites.get(l).all.size() == sites, "changed move was not rejected before writing");
+                }
+                item.setPos(from);
+                var resumed = OutpostUpgrade.inspectForced(l, candidate, true);
+                expect(resumed.startsWith("Upgraded:") && resumed.contains("resume from intact original"), "matching retry " + resumed);
+                expect(readJournal(l, f).equals(saved), "matching retry rewrote the journal");
+                expect(OutpostSites.get(l).all.size() == sites + 1 && item.isAlive() && item.getUUID().equals(id)
+                        && l.getEntity(id) == item && net.minecraft.world.item.ItemStack.matches(payload, item.getItem())
+                        && !item.position().equals(from), "matching retry lost the item or registration");
+                journaledMoves(l, f, List.of(from), item);
+            });
+            for (var rotation : Rotation.values()) for (int entrance : List.of(0, 1)) {
+                scenario(level, i++, "base plate " + rotation + " entrance " + entrance, false, rotation,
+                        (l, f) -> plateCannons(l, f, rotation, entrance));
+            }
             current = "";
             for (int n = 0; n < COUNT; n++) {
                 var cp = ChunkPos.containing(towerAt(n));
@@ -1096,6 +1826,23 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         var nearby = level.getServer().createCommandSourceStack().withPosition(tower.getCenter());
         try {
             check(nearby.dispatcher().execute("jeg outpost upgrade preview", nearby) == 1, "nearby preview");
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new AssertionError(e);
+        }
+        var gamemaster = nearby.withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER);
+        var admin = nearby.withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.ADMIN);
+        for (var command : List.of("jeg outpost upgrade force preview", "jeg outpost upgrade force")) {
+            boolean refused = false;
+            try {
+                gamemaster.dispatcher().execute(command, gamemaster);
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+                refused = true;
+            }
+            check(refused && !java.nio.file.Files.exists(plan.backup), "gamemaster ran " + command);
+        }
+        try {
+            check(gamemaster.dispatcher().execute("jeg outpost upgrade preview", gamemaster) == 1, "gamemaster preview");
+            check(admin.dispatcher().execute("jeg outpost upgrade force preview", admin) == 1, "admin force preview");
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
             throw new AssertionError(e);
         }

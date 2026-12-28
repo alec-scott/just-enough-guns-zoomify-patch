@@ -4,13 +4,17 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.LongPredicate;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.BlockAttachedEntity;
+import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.level.levelgen.Beardifier;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -59,8 +63,11 @@ final class OutpostUpgradePlan {
     private final Map<BlockPos, BlockState> target = new LinkedHashMap<>();
     private final Map<BlockPos, CompoundTag> originalTags = new HashMap<>();
     private final Map<BlockPos, CompoundTag> tags = new HashMap<>();
+    private final Set<BlockPos> towerCannons = new HashSet<>();
     private final LinkedHashMap<BlockPos, BlockState> edits = new LinkedHashMap<>();
     private final boolean vanilla;
+    private final boolean force;
+    private int forcedSoil;
     private BlockPos lootSource;
     private final Map<BlockPos, BlockEntity> entities = new HashMap<>();
     final Path backup;
@@ -68,10 +75,15 @@ final class OutpostUpgradePlan {
     private OutpostVegetation vegetation;
 
     OutpostUpgradePlan(ServerLevel level, OutpostUpgrade.Candidate candidate) {
+        this(level, candidate, false);
+    }
+
+    OutpostUpgradePlan(ServerLevel level, OutpostUpgrade.Candidate candidate, boolean force) {
         this.level = level;
         this.candidate = candidate;
         site = candidate.site();
         vanilla = candidate.start() != null;
+        this.force = force && vanilla;
         variant = Math.max(1, site.variant);
         area = bounds(MAX_DEPTH);
         backup = path(level, site);
@@ -122,8 +134,10 @@ final class OutpostUpgradePlan {
         if (previous != null) {
             var current = fingerprint(false);
             if (current.equals(previous.getStringOr("afterHash", ""))) {
-                require(!vanilla || level.getEntities((net.minecraft.world.entity.Entity) null, area.inflate(2),
-                        e -> e instanceof VehicleEntity || e.entityTags().contains(OutpostGuards.MARK)).isEmpty(),
+                // This detects orphaned conversion assets during registration recovery, independent of occupancy.
+                require(!vanilla || level.getEntities((Entity) null, area.inflate(2),
+                        e -> e instanceof VehicleEntity || e instanceof Pillager && e.entityTags().contains(OutpostGuards.MARK)
+                                && !sites.guards.containsKey(e.getUUID())).isEmpty(),
                         "backup conflict: check orphaned assets before registration " + backup);
                 if (apply) register(previous);
                 return (apply ? "Upgraded" : "Ready") + ": recover registration only " + backup;
@@ -148,7 +162,8 @@ final class OutpostUpgradePlan {
             var pos = e.getKey();
             var actual = level.getBlockState(pos);
             var expected = e.getValue();
-            if (vanilla && (actual.isAir() || pos.getY() == site.origin.getY() && actual.is(Blocks.GRASS_BLOCK))) {
+            if (vanilla && (actual.isAir() || canForceSoil(pos, actual)
+                    || pos.getY() == site.origin.getY() && actual.is(Blocks.GRASS_BLOCK))) {
                 // A missing block must not exempt a neighbouring terrace from the ground checks.
                 it.remove();
                 continue;
@@ -177,12 +192,14 @@ final class OutpostUpgradePlan {
             require(area.contains(pos.getCenter()), "edit out of bounds");
             if (actual == next || actual.isAir() && next.isAir()) continue;
             if (!vanilla && old.containsKey(pos) && old.get(pos) == next) continue;
-            if (!old.containsKey(pos) && !actual.isAir() && !(vanilla ? vegetation.canClear(pos, actual) : plant(actual))
+            boolean override = canForceSoil(pos, actual);
+            if (!override && !old.containsKey(pos) && !actual.isAir() && !(vanilla ? vegetation.canClear(pos, actual) : plant(actual))
                     && !(vanilla && soil(actual) && pos.getY() <= site.origin.getY() + 5)) {
                 if (!vanilla && next.isAir()) continue;
                 throw new IllegalArgumentException("obstruction " + actual + " at " + pos.toShortString());
             }
-            if (vanilla && !old.containsKey(pos) && soil(actual)) checkGround(pos);
+            if (override) forcedSoil++;
+            else if (vanilla && !old.containsKey(pos) && soil(actual)) checkGround(pos);
             if (actual.hasBlockEntity()) protect(pos, actual);
             edits.put(pos, next);
         }
@@ -196,14 +213,24 @@ final class OutpostUpgradePlan {
             // Never install a second copy of the loot table while the original still exists.
             if (tags.containsKey(destination)) edits.putFirst(lootSource, edits.get(lootSource));
         }
-        for (var entity : level.getEntities((net.minecraft.world.entity.Entity) null, area.inflate(1), e -> !e.isSpectator())) {
+        var moves = force ? new OutpostRelocation(level, area) : null;
+        var occupants = level.getEntities((Entity) null, area.inflate(1), e -> !(e instanceof Mob) && !e.isSpectator());
+        if (moves != null) occupants = occupants.stream().sorted(Comparator.comparing(Entity::getUUID)).toList();
+        for (var entity : occupants) {
             var box = entity.getBoundingBox();
             if (entity instanceof BlockAttachedEntity) box = box.inflate(1);
             else if (!area.intersects(box)) continue;
-            require(!vanilla || !(entity instanceof net.minecraft.world.entity.player.Player), "player in yard");
+            if (vanilla && entity instanceof net.minecraft.world.entity.player.Player)
+                throw new IllegalArgumentException(force ? "player in yard at " + entity.blockPosition().toShortString()
+                        : "player in yard");
             for (var p : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY - .1, box.minZ),
-                    BlockPos.containing(box.maxX, box.maxY, box.maxZ)))
-                require(!edits.containsKey(p), "occupied at " + p.toShortString());
+                    BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+                if (!edits.containsKey(p)) continue;
+                if (moves == null) throw new IllegalArgumentException("occupied at " + p.toShortString());
+                require(moves.plan(entity, p.immutable()), "occupied at " + p.toShortString()
+                        + " by " + BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+                break;
+            }
         }
         for (var e : tags.entrySet()) {
             var p = e.getKey();
@@ -213,12 +240,24 @@ final class OutpostUpgradePlan {
             entities.put(p, be);
         }
         String detail = Outposts.variantName(variant) + ", " + edits.size() + " changes";
+        if (moves != null) detail += ", force soil edits=" + forcedSoil + ", " + moves.summary();
         if (previous != null) {
-            require(previous.equals(journal()), "backup conflict: plan changed, compare offline " + backup);
+            var pending = new CompoundTag();
+            if (moves != null) moves.writeJournal(pending);
+            require(Objects.equals(previous.get("forceMoves"), pending.get("forceMoves")),
+                    "backup conflict: relocation plan changed, compare offline " + backup);
+            var blocks = previous;
+            if (previous.contains("forceMoves")) {
+                blocks = previous.copy();
+                blocks.remove("forceMoves");
+            }
+            require(blocks.equals(journal()), "backup conflict: plan changed, compare offline " + backup);
             detail += ", resume from intact original";
         }
         if (!apply) return "Ready: " + detail;
-        if (previous == null) previous = save();
+        if (previous == null) previous = save(moves);
+        if (moves != null) moves.apply();
+        OutpostRelocation.protectMobs(level, area, edits);
         writeBlocks();
         register(previous);
         return "Upgraded: " + detail;
@@ -352,6 +391,41 @@ final class OutpostUpgradePlan {
             }
         }
         require(old.size() > 500 && target.getOrDefault(site.at(25, 16, 6), AIR).is(Blocks.CHEST), "unknown tower");
+        var towerBox = piece.getBoundingBox();
+        var operatorBox = OutpostTowerCannon.operatorBounds(candidate.start(), piece);
+        // The stock watchtower has one firing gap centered on each side of its upper railing.
+        var railingCenter = piece.getPosition().offset(new BlockPos(7, 14, 7).rotate(piece.getRotation()));
+        for (var outward : Direction.Plane.HORIZONTAL) {
+            var pos = railingCenter.relative(outward, 6);
+            if (!towerBox.isInside(pos) || !area.contains(pos.getCenter()) || old.containsKey(pos)) continue;
+            var actual = level.getBlockState(pos);
+            if (!OutpostTowerCannon.isCannon(actual)) continue;
+            require(operatorBox != null && OutpostTowerCannon.isPristine(level, pos, actual, outward, operatorBox),
+                    "protected cannon at " + pos.toShortString());
+            towerCannons.add(pos);
+            old.put(pos, actual);
+        }
+    }
+
+    private static boolean earth(BlockState state) {
+        return state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.COARSE_DIRT)
+                || state.is(Blocks.ROOTED_DIRT) || state.is(Blocks.PODZOL);
+    }
+
+    private boolean canForceSoil(BlockPos pos, BlockState state) {
+        if (!force || !earth(state) || state.hasBlockEntity() || !state.getFluidState().isEmpty()) return false;
+        int height = pos.getY() - site.origin.getY();
+        if (height < 0 || height > 25) return false;
+        if (height <= 5) return true;
+        if (!state.is(Blocks.DIRT)) return false;
+        for (var dir : net.minecraft.core.Direction.values()) {
+            var side = pos.relative(dir);
+            if (!level.hasChunkAt(side)) return false;
+            var neighbor = level.getBlockState(side);
+            if (soil(neighbor) || !neighbor.getFluidState().isEmpty() || neighbor.getBlock() instanceof FallingBlock)
+                return false;
+        }
+        return true;
     }
 
     private boolean soil(BlockState s) {
@@ -408,6 +482,35 @@ final class OutpostUpgradePlan {
 
     private final Map<BlockPos, BlockPos> checkedGround = new HashMap<>();
 
+    private boolean shallowPatch(BlockPos column, BlockPos top) {
+        if (top.getY() > column.getY() + 1 || top.equals(column) && !level.getBlockState(top).is(Blocks.DIRT))
+            return false;
+        // Bound the connected floor footprint, including mixed flush and raised cells.
+        var patch = new ArrayList<BlockPos>(4);
+        patch.add(column);
+        for (int i = 0; i < patch.size(); i++) {
+            var ground = patch.get(i);
+            var base = level.getBlockState(ground);
+            var cap = level.getBlockState(ground.above());
+            if (!(base.is(Blocks.DIRT) || base.is(Blocks.GRASS_BLOCK))
+                    || !level.getBlockState(ground.below()).is(Blocks.DIRT) || old.containsKey(ground)) return false;
+            if (soil(cap) && (!(cap.is(Blocks.DIRT) || cap.is(Blocks.GRASS_BLOCK) || cap.is(Blocks.COARSE_DIRT))
+                    || soil(level.getBlockState(ground.above(2))))) return false;
+            for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                var side = ground.relative(dir);
+                if (!level.hasChunkAt(side)) return false;
+                if (patch.contains(side) || !level.getBlockState(side).is(Blocks.DIRT)
+                        && !soil(level.getBlockState(side.above()))) continue;
+                if (!area.contains(side.getCenter()) || patch.size() == 4) return false;
+                for (var other : patch)
+                    if (Math.abs(side.getX() - other.getX()) > 1 || Math.abs(side.getZ() - other.getZ()) > 1)
+                        return false;
+                patch.add(side);
+            }
+        }
+        return true;
+    }
+
     private void checkGround(BlockPos pos) {
         var column = pos.atY(site.origin.getY());
         var top = checkedGround.get(column);
@@ -415,10 +518,13 @@ final class OutpostUpgradePlan {
         if (!checked) {
             top = column;
             while (soil(level.getBlockState(top.above())) && !old.containsKey(top.above())) top = top.above();
+            // Validate the underlying non-earth cells against their own cap.
+            while (force && top.getY() > column.getY() && level.getBlockState(top).is(Blocks.DIRT))
+                top = top.below();
             checkedGround.put(column, top);
         }
         require(pos.getY() <= top.getY(), "disconnected terrain at " + pos.toShortString());
-        if (checked) return;
+        if (checked || shallowPatch(column, top)) return;
         var cap = level.getBlockState(top);
         var reason = "possible construction " + cap + " at " + top.toShortString();
         boolean sand = cap.is(Blocks.SAND) || cap.is(Blocks.RED_SAND);
@@ -537,12 +643,17 @@ final class OutpostUpgradePlan {
                 depth++;
             }
             require(ground.getY() - depth >= area.minY, "steep drop at " + ground.toShortString());
+            if (force && level.getBlockState(ground).getBlock() instanceof FallingBlock)
+                require(support(ground, level.getBlockState(ground)), "unsupported terrain at " + ground.toShortString());
             target.putIfAbsent(ground, Blocks.GRASS_BLOCK.defaultBlockState());
             for (int y = 1; y <= 25; y++) {
                 var p = ground.above(y);
                 var s = level.getBlockState(p);
                 if (s.isAir() || old.containsKey(p)) continue;
-                require(y <= 5 && soil(s) || vegetation.canClear(p, s), "protected terrain or construction " + s + " at " + p.toShortString());
+                if (force && s.getBlock() instanceof FallingBlock)
+                    require(support(p, s), "unsupported terrain " + s + " at " + p.toShortString());
+                require(y <= 5 && soil(s) || canForceSoil(p, s) || vegetation.canClear(p, s),
+                        "protected terrain or construction " + s + " at " + p.toShortString());
                 target.putIfAbsent(p, AIR);
             }
         }
@@ -551,6 +662,7 @@ final class OutpostUpgradePlan {
     private void protect(BlockPos pos, BlockState actual) {
         var entity = level.getBlockEntity(pos);
         require(old.containsKey(pos) && entity != null, "missing block entity at " + pos.toShortString());
+        if (towerCannons.contains(pos)) return;
         if (entity instanceof BannerBlockEntity || entity instanceof BellBlockEntity || actual.is(Blocks.BARREL)) {
             var tag = originalTags.get(pos);
             BlockEntity original = tag == null && actual.is(Blocks.BARREL) && variant == Outposts.AIRFIELD
@@ -648,7 +760,12 @@ final class OutpostUpgradePlan {
     }
 
     CompoundTag save() throws IOException {
+        return save(null);
+    }
+
+    private CompoundTag save(OutpostRelocation moves) throws IOException {
         var root = journal();
+        if (moves != null) moves.writeJournal(root);
         Files.createDirectories(backup.getParent());
         // Compress before the synchronous write so each deflater buffer does not force a disk flush.
         var bytes = new java.io.ByteArrayOutputStream();

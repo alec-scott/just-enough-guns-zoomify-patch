@@ -122,7 +122,6 @@ public class RepairToolItem extends Item implements GeoItem {
         if (target instanceof VehicleEntity vehicle) {
             applied = hitVehicle(level, player, vehicle);
         } else if (target instanceof HappyGhast ghast && HappyGhastArmorHelper.repairWithTool(ghast)) {
-            HappyGhastArmorEvents.notifyPassengers(ghast);
             applied = true;
         } else if (target instanceof LivingEntity living) {
             living.hurt(ModDamageTypes.causeRepairToolDamage(level.registryAccess(), player), LIVING_DAMAGE);

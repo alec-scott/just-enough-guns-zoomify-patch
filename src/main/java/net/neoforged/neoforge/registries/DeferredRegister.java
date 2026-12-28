@@ -1,20 +1,9 @@
 package net.neoforged.neoforge.registries;
 
 import net.minecraft.core.Registry;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntityType;
-import net.minecraft.world.level.levelgen.structure.StructureType;
-import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
-import net.neoforged.bus.api.IEventBus;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +29,7 @@ public class DeferredRegister<T> {
         return holder;
     }
 
-    public void register(IEventBus bus) {
+    public void register() {
         Registry<T> registry = resolveRegistry();
         for (Entry<T, ? extends T> entry : entries) {
             Identifier id = Identifier.fromNamespaceAndPath(modId, entry.name);

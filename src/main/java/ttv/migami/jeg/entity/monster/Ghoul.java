@@ -14,10 +14,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.zombie.Zombie;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.init.ModSounds;
 
 /**
@@ -35,17 +33,17 @@ public class Ghoul extends Zombie {
 
     @Override
     protected SoundEvent getAmbientSound() {
-        return resolveSound("entity.ghoul.ambient", SoundEvents.ZOMBIE_AMBIENT);
+        return ModSounds.orDefault("entity.ghoul.ambient", SoundEvents.ZOMBIE_AMBIENT);
     }
 
     @Override
     protected SoundEvent getHurtSound(DamageSource source) {
-        return resolveSound("entity.ghoul.hurt", SoundEvents.ZOMBIE_HURT);
+        return ModSounds.orDefault("entity.ghoul.hurt", SoundEvents.ZOMBIE_HURT);
     }
 
     @Override
     protected SoundEvent getDeathSound() {
-        return resolveSound("entity.ghoul.death", SoundEvents.ZOMBIE_DEATH);
+        return ModSounds.orDefault("entity.ghoul.death", SoundEvents.ZOMBIE_DEATH);
     }
 
     @Override
@@ -107,10 +105,5 @@ public class Ghoul extends Zombie {
         return level.getDifficulty() != Difficulty.PEACEFUL
                 && Monster.isDarkEnoughToSpawn(level, pos, random)
                 && checkMobSpawnRules(type, level, spawnReason, pos, random);
-    }
-
-    private static SoundEvent resolveSound(String path, SoundEvent fallback) {
-        var holder = ModSounds.ALL.get(Reference.id(path));
-        return holder != null ? holder.get() : fallback;
     }
 }

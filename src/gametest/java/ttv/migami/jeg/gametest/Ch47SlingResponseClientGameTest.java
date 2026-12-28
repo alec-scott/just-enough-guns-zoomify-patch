@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.client.KeyBindings;
 import ttv.migami.jeg.vehicle.entity.ChinookEntity;
 import ttv.migami.jeg.vehicle.entity.ChinookSling;
-import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 public class Ch47SlingResponseClientGameTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("jeg-gametest");

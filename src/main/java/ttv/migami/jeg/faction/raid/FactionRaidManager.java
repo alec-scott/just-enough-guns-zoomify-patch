@@ -21,23 +21,22 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.faction.Faction;
 import ttv.migami.jeg.faction.FactionSpawnHelper;
 import ttv.migami.jeg.faction.GroupedGunnerRecovery;
 import ttv.migami.jeg.faction.GunnerManager;
+import ttv.migami.jeg.faction.MobTagValues;
+import ttv.migami.jeg.faction.StuckMobTracker;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModParticleTypes;
 import ttv.migami.jeg.util.LootUtils;
@@ -62,12 +61,6 @@ public final class FactionRaidManager {
     private static final int RAID_MANAGER_TICK_INTERVAL = 20;
     private static final int LEGACY_RECOVERY_MERGE_DISTANCE = 128;
     private static final int RECOVERY_RECONCILE_TICKS = 40;
-    private static final int STATIONARY_STUCK_TICKS = 120;
-    private static final int SPIN_STUCK_TICKS = 120;
-    private static final int DISTANCE_STALL_TICKS = 120;
-    private static final double STATIONARY_MOVEMENT_THRESHOLD_SQ = 0.25D;
-    private static final float SPIN_STUCK_YAW_DELTA_DEGREES = 35.0F;
-    private static final double DISTANCE_STALL_THRESHOLD = 1.5D;
     private static final int RAID_RECOVERY_MIN_RADIUS = 12;
     private static final int RAID_RECOVERY_MAX_RADIUS = 23;
     private static final int RAID_BURST_SIZE_MIN = 3;
@@ -209,7 +202,7 @@ public final class FactionRaidManager {
             return;
         }
 
-        UUID raidId = parseUuid(readTagValue(mob, RAID_ID_TAG_PREFIX));
+        UUID raidId = MobTagValues.parseUuid(MobTagValues.read(mob, RAID_ID_TAG_PREFIX));
         if (raidId == null) {
             return;
         }
@@ -410,16 +403,16 @@ public final class FactionRaidManager {
             Entity entity = level.getEntity(mobId);
             if (!(entity instanceof Mob mob) || !mob.isAlive() || mob.isRemoved()) {
                 retiredMobs.add(mobId);
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
             if (!mob.entityTags().contains(FactionSpawnHelper.RAID_TAG)) {
                 retiredMobs.add(mobId);
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
             if (!(mob instanceof PathfinderMob pathfinderMob)) {
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
 
@@ -430,19 +423,16 @@ public final class FactionRaidManager {
                 FactionSpawnHelper.moveToTargetWithPathFallback(pathfinderMob, preferredTarget);
             }
 
-            int stationaryTicks = updateStationaryTicks(raid, mobId, mob);
-            int spinTicks = updateSpinTicks(raid, mobId, mob);
-            int distanceStallTicks = updateDistanceStallTicks(raid, mobId, mob, preferredTarget);
-            int stuckSeverity = Math.max(stationaryTicks, Math.max(spinTicks, distanceStallTicks));
-            if (stuckSeverity < 60) {
+            int stuckTicks = raid.stuckMobs.update(mobId, mob, preferredTarget);
+            if (stuckTicks < 60) {
                 continue;
             }
-            if (stuckSeverity < STATIONARY_STUCK_TICKS) {
+            if (stuckTicks < StuckMobTracker.STUCK_TICKS) {
                 FactionSpawnHelper.trySoftTargetRecovery(pathfinderMob, preferredTarget);
                 continue;
             }
 
-            int eligibleCount = Math.min(3, countEligibleRecoveryMobs(raid, level, preferredTarget));
+            int eligibleCount = raid.stuckMobs.countStuck(level, raid.activeMobIds, preferredTarget);
             if (GroupedGunnerRecovery.tryRecoverGroundMob(
                     level,
                     "faction-raid:" + raid.raidId,
@@ -456,7 +446,7 @@ public final class FactionRaidManager {
                     12,
                     eligibleCount
             )) {
-                raid.clearMobTracking(mobId);
+                raid.stuckMobs.clear(mobId);
                 continue;
             }
 
@@ -465,113 +455,6 @@ public final class FactionRaidManager {
 
         if (!retiredMobs.isEmpty()) {
             raid.activeMobIds.removeAll(retiredMobs);
-        }
-    }
-
-    private static int updateStationaryTicks(RaidContext raid, UUID mobId, Mob mob) {
-        Vec3 currentPos = mob.position();
-        Vec3 lastPos = raid.lastPositions.put(mobId, currentPos);
-        if (lastPos == null || lastPos.distanceToSqr(currentPos) >= STATIONARY_MOVEMENT_THRESHOLD_SQ) {
-            raid.stationaryTicks.remove(mobId);
-            return 0;
-        }
-        return raid.stationaryTicks.merge(mobId, RAID_MANAGER_TICK_INTERVAL, Integer::sum);
-    }
-
-    private static int updateSpinTicks(RaidContext raid, UUID mobId, Mob mob) {
-        float currentYaw = mob.getYRot();
-        Float lastYaw = raid.lastYaws.put(mobId, currentYaw);
-        if (lastYaw == null) {
-            raid.spinTicks.remove(mobId);
-            return 0;
-        }
-        float delta = Math.abs(Mth.wrapDegrees(currentYaw - lastYaw));
-        if (delta < SPIN_STUCK_YAW_DELTA_DEGREES) {
-            raid.spinTicks.remove(mobId);
-            return 0;
-        }
-        return raid.spinTicks.merge(mobId, RAID_MANAGER_TICK_INTERVAL, Integer::sum);
-    }
-
-    private static int updateDistanceStallTicks(RaidContext raid, UUID mobId, Mob mob, Player preferredTarget) {
-        double distanceSq = mob.distanceToSqr(preferredTarget);
-        Double lastDistanceSq = raid.lastTargetDistanceSq.put(mobId, distanceSq);
-        if (lastDistanceSq == null || lastDistanceSq - distanceSq > DISTANCE_STALL_THRESHOLD) {
-            raid.distanceStallTicks.remove(mobId);
-            return 0;
-        }
-        return raid.distanceStallTicks.merge(mobId, RAID_MANAGER_TICK_INTERVAL, Integer::sum);
-    }
-
-    private static int countEligibleRecoveryMobs(RaidContext raid, ServerLevel level, Player preferredTarget) {
-        int eligible = 0;
-        for (UUID id : raid.activeMobIds) {
-            Entity entity = level.getEntity(id);
-            if (!(entity instanceof Mob mob) || !(mob instanceof PathfinderMob)) {
-                continue;
-            }
-            if (preferredTarget.hasLineOfSight(mob)) {
-                continue;
-            }
-            int severity = Math.max(
-                    raid.stationaryTicks.getOrDefault(id, 0),
-                    Math.max(raid.spinTicks.getOrDefault(id, 0), raid.distanceStallTicks.getOrDefault(id, 0))
-            );
-            if (severity >= STATIONARY_STUCK_TICKS) {
-                eligible++;
-                if (eligible >= 3) {
-                    return eligible;
-                }
-            }
-        }
-        return eligible;
-    }
-
-    @Nullable
-    private static Mob recreateRaidMob(ServerLevel level, RaidContext raid, PathfinderMob mob, Player preferredTarget, boolean localOnly) {
-        BlockPos recoveryPos = localOnly
-                ? FactionSpawnHelper.findLocalGroundRecoveryPosition(level, mob, raid.origin, preferredTarget, RAID_RECOVERY_MIN_RADIUS, RAID_RECOVERY_MAX_RADIUS, 8, true)
-                : FactionSpawnHelper.findValidatedGroundRecoveryPosition(level, mob, raid.origin, preferredTarget, RAID_RECOVERY_MIN_RADIUS, RAID_RECOVERY_MAX_RADIUS, 12, true);
-        if (recoveryPos == null) {
-            return null;
-        }
-
-        var created = FactionSpawnHelper.repositionMob(level, mob, recoveryPos, net.minecraft.world.entity.EntitySpawnReason.EVENT);
-        if (!(created instanceof Mob replacement)) {
-            return null;
-        }
-        copyRaidState(mob, replacement);
-        raid.applyRaidTags(replacement);
-        replacement.setTarget(preferredTarget);
-        replacement.setAggressive(true);
-
-        if (!level.addFreshEntity(replacement)) {
-            return null;
-        }
-
-        raid.trackReplacement(replacement);
-        if (replacement instanceof PathfinderMob replacementPathfinder) {
-            FactionSpawnHelper.moveToTargetWithPathFallback(replacementPathfinder, preferredTarget);
-        }
-        return replacement;
-    }
-
-    private static void copyRaidState(Mob original, Mob replacement) {
-        replacement.setHealth(Math.min(replacement.getMaxHealth(), original.getHealth()));
-        replacement.setCustomName(original.getCustomName());
-        replacement.setCustomNameVisible(original.isCustomNameVisible());
-        replacement.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, original.getMainHandItem().copy());
-        replacement.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, original.getOffhandItem().copy());
-        for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
-            if (slot.getType() == net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR) {
-                replacement.setItemSlot(slot, original.getItemBySlot(slot).copy());
-            }
-        }
-        for (MobEffectInstance effect : original.getActiveEffects()) {
-            replacement.addEffect(new MobEffectInstance(effect));
-        }
-        for (String tag : original.entityTags()) {
-            replacement.addTag(tag);
         }
     }
 
@@ -637,9 +520,9 @@ public final class FactionRaidManager {
         }
 
         raid.rewardBarrelPositions.clear();
-        raid.rewardBarrelPositions.add(placeRewardBarrel(level, findRewardTerrain(level, raid.origin)));
+        raid.rewardBarrelPositions.add(placeRewardBarrel(level, FactionSpawnHelper.dropToGround(level, raid.origin)));
         if (eligiblePlayers.size() > 1) {
-            raid.rewardBarrelPositions.add(placeRewardBarrel(level, findRewardTerrain(level, raid.origin.offset(2, 0, 2))));
+            raid.rewardBarrelPositions.add(placeRewardBarrel(level, FactionSpawnHelper.dropToGround(level, raid.origin.offset(2, 0, 2))));
         }
         raid.rewardGranted = true;
         raid.rewardMarkerActive = true;
@@ -650,17 +533,6 @@ public final class FactionRaidManager {
         level.setBlock(pos, Blocks.BARREL.defaultBlockState(), 3);
         LootUtils.fillContainer(level, pos, FACTION_RAID_REWARD_LOOT, level.getRandom());
         return pos.immutable();
-    }
-
-    private static BlockPos findRewardTerrain(ServerLevel level, BlockPos pos) {
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(pos.getX(), pos.getY(), pos.getZ());
-        while (cursor.getY() > level.getMinY() && level.isEmptyBlock(cursor)) {
-            cursor.move(0, -1, 0);
-        }
-        if (!level.getBlockState(cursor).isAir()) {
-            cursor.move(0, 1, 0);
-        }
-        return cursor.immutable();
     }
 
     private static void tickRewardMarkers(ServerLevel level, RaidContext raid) {
@@ -706,7 +578,7 @@ public final class FactionRaidManager {
             if (entity instanceof Mob mob && mob.isAlive() && !mob.isRemoved()) {
                 mob.discard();
             }
-            raid.clearMobTracking(mobId);
+            raid.stuckMobs.clear(mobId);
         }
         raid.activeMobIds.clear();
         Set<UUID> vehicleIds = new HashSet<>(raid.activeVehicleIds);
@@ -732,7 +604,7 @@ public final class FactionRaidManager {
     private static void clearRemainingRaidMobs(ServerLevel level, RaidContext raid) {
         AABB search = new AABB(raid.origin).inflate(LEGACY_RECOVERY_MERGE_DISTANCE * 4.0D);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, search, mob -> mob.entityTags().contains(FactionSpawnHelper.RAID_TAG))) {
-            UUID mobRaidId = parseUuid(readTagValue(mob, RAID_ID_TAG_PREFIX));
+            UUID mobRaidId = MobTagValues.parseUuid(MobTagValues.read(mob, RAID_ID_TAG_PREFIX));
             if (!raid.raidId.equals(mobRaidId)) {
                 continue;
             }
@@ -817,7 +689,7 @@ public final class FactionRaidManager {
         }
         AABB search = new AABB(raid.origin).inflate(LEGACY_RECOVERY_MERGE_DISTANCE);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, search, mob -> mob.entityTags().contains(FactionSpawnHelper.RAID_TAG))) {
-            UUID mobRaidId = parseUuid(readTagValue(mob, RAID_ID_TAG_PREFIX));
+            UUID mobRaidId = MobTagValues.parseUuid(MobTagValues.read(mob, RAID_ID_TAG_PREFIX));
             if (mobRaidId != null && !raid.raidId.equals(mobRaidId)) {
                 continue;
             }
@@ -872,43 +744,6 @@ public final class FactionRaidManager {
         return findCompatibleRecoveryContext(raids, origin, factionName, null);
     }
 
-    @Nullable
-    private static String readTagValue(Mob mob, String prefix) {
-        for (String tag : mob.entityTags()) {
-            if (tag.startsWith(prefix)) {
-                return tag.substring(prefix.length());
-            }
-        }
-        return null;
-    }
-
-    @Nullable
-    private static UUID parseUuid(@Nullable String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
-    }
-
-    private static void replaceTagValue(Mob mob, String prefix, @Nullable String value) {
-        List<String> stale = new ArrayList<>();
-        for (String tag : mob.entityTags()) {
-            if (tag.startsWith(prefix)) {
-                stale.add(tag);
-            }
-        }
-        for (String tag : stale) {
-            mob.removeTag(tag);
-        }
-        if (value != null && !value.isBlank()) {
-            mob.addTag(prefix + value);
-        }
-    }
-
     private static void playHorn(ServerLevel level, BlockPos origin, boolean celebration) {
         int x = level.getRandom().nextInt(-25, 25);
         int z = level.getRandom().nextInt(-25, 25);
@@ -926,12 +761,7 @@ public final class FactionRaidManager {
         private final Set<UUID> activeVehicleIds = new HashSet<>();
         private final Set<UUID> participantPlayerIds = new HashSet<>();
         private final List<BlockPos> rewardBarrelPositions = new ArrayList<>();
-        private final Map<UUID, Vec3> lastPositions = new HashMap<>();
-        private final Map<UUID, Integer> stationaryTicks = new HashMap<>();
-        private final Map<UUID, Float> lastYaws = new HashMap<>();
-        private final Map<UUID, Integer> spinTicks = new HashMap<>();
-        private final Map<UUID, Double> lastTargetDistanceSq = new HashMap<>();
-        private final Map<UUID, Integer> distanceStallTicks = new HashMap<>();
+        private final StuckMobTracker stuckMobs = new StuckMobTracker();
         private @Nullable UUID targetPlayerId;
         private @Nullable UUID anchorId;
         private @Nullable BlockPos currentBurstCenter;
@@ -969,7 +799,7 @@ public final class FactionRaidManager {
                 this.targetPlayerId = preferredTarget.getUUID();
                 this.participantPlayerIds.add(preferredTarget.getUUID());
             }
-            clearMobTracking(mob.getUUID());
+            this.stuckMobs.clear(mob.getUUID());
             applyRaidTags(mob);
         }
 
@@ -1013,19 +843,11 @@ public final class FactionRaidManager {
             return count;
         }
 
-        private void trackReplacement(Mob mob) {
-            if (this.activeMobIds.add(mob.getUUID())) {
-                this.spawnedThisWaveCount = Math.max(this.spawnedThisWaveCount, this.activeMobIds.size());
-            }
-            clearMobTracking(mob.getUUID());
-            applyRaidTags(mob);
-        }
-
         private void trackRecoveredMob(Mob mob) {
             if (this.activeMobIds.add(mob.getUUID())) {
                 this.spawnedThisWaveCount = Math.max(this.spawnedThisWaveCount, this.activeMobIds.size());
             }
-            clearMobTracking(mob.getUUID());
+            this.stuckMobs.clear(mob.getUUID());
             applyRaidTags(mob);
         }
 
@@ -1040,7 +862,7 @@ public final class FactionRaidManager {
                 return missing;
             });
             for (UUID mobId : removed) {
-                clearMobTracking(mobId);
+                this.stuckMobs.clear(mobId);
             }
             this.activeVehicleIds.removeIf(uuid -> {
                 Entity entity = level.getEntity(uuid);
@@ -1054,26 +876,17 @@ public final class FactionRaidManager {
 
         private void applyRaidTags(Mob mob) {
             mob.addTag(FactionSpawnHelper.RAID_TAG);
-            replaceTagValue(mob, RAID_ID_TAG_PREFIX, this.raidId.toString());
-            replaceTagValue(mob, RAID_ORIGIN_TAG_PREFIX, this.origin.getX() + "," + this.origin.getY() + "," + this.origin.getZ());
-            replaceTagValue(mob, RAID_FACTION_TAG_PREFIX, this.factionName);
-            replaceTagValue(mob, RAID_TOTAL_WAVES_TAG_PREFIX, Integer.toString(this.totalWaves));
-            replaceTagValue(mob, RAID_CURRENT_WAVE_TAG_PREFIX, Integer.toString(Math.max(1, this.currentWave)));
-            replaceTagValue(mob, RAID_TARGET_TAG_PREFIX, this.targetPlayerId != null ? this.targetPlayerId.toString() : null);
-            replaceTagValue(mob, RAID_FORCE_GUNS_TAG_PREFIX, Boolean.toString(this.forceGuns));
+            MobTagValues.replace(mob, RAID_ID_TAG_PREFIX, this.raidId.toString());
+            MobTagValues.replace(mob, RAID_ORIGIN_TAG_PREFIX, this.origin.getX() + "," + this.origin.getY() + "," + this.origin.getZ());
+            MobTagValues.replace(mob, RAID_FACTION_TAG_PREFIX, this.factionName);
+            MobTagValues.replace(mob, RAID_TOTAL_WAVES_TAG_PREFIX, Integer.toString(this.totalWaves));
+            MobTagValues.replace(mob, RAID_CURRENT_WAVE_TAG_PREFIX, Integer.toString(Math.max(1, this.currentWave)));
+            MobTagValues.replace(mob, RAID_TARGET_TAG_PREFIX, this.targetPlayerId != null ? this.targetPlayerId.toString() : null);
+            MobTagValues.replace(mob, RAID_FORCE_GUNS_TAG_PREFIX, Boolean.toString(this.forceGuns));
         }
 
         private int burstSize(RandomSource random) {
             return random.nextInt(RAID_BURST_SIZE_MAX - RAID_BURST_SIZE_MIN + 1) + RAID_BURST_SIZE_MIN;
-        }
-
-        private void clearMobTracking(UUID mobId) {
-            this.lastPositions.remove(mobId);
-            this.stationaryTicks.remove(mobId);
-            this.lastYaws.remove(mobId);
-            this.spinTicks.remove(mobId);
-            this.lastTargetDistanceSq.remove(mobId);
-            this.distanceStallTicks.remove(mobId);
         }
     }
 }

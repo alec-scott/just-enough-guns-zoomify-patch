@@ -713,26 +713,15 @@ public final class Config {
         return GUNNER_TERRAIN_PLACEMENT_ENABLED.get();
     }
 
-    public static String gunnerTerrainSupportBlock() {
-        return normalizeGunnerTerrainSupportBlockId(GUNNER_TERRAIN_SUPPORT_BLOCK.get(), false);
-    }
-
     public static BlockState gunnerTerrainSupportBlockState() {
         return resolveGunnerTerrainSupportBlock().defaultBlockState();
     }
 
     public static String normalizeGunnerTerrainSupportBlockId(String rawValue) {
-        return normalizeGunnerTerrainSupportBlockId(rawValue, true);
-    }
-
-    private static String normalizeGunnerTerrainSupportBlockId(String rawValue, boolean failOnInvalid) {
         Identifier id = parseBlockId(rawValue);
         Block block = id == null ? null : findBlock(id);
         if (block == null || block == Blocks.AIR) {
-            if (failOnInvalid) {
-                throw new IllegalArgumentException("Unknown or invalid block id: " + rawValue);
-            }
-            return DEFAULT_GUNNER_TERRAIN_SUPPORT_BLOCK;
+            throw new IllegalArgumentException("Unknown or invalid block id: " + rawValue);
         }
         return BuiltInRegistries.BLOCK.getKey(block).toString();
     }
@@ -762,11 +751,6 @@ public final class Config {
 
     public static int gunnerTerrainBreakMaxTier() {
         return Mth.clamp(GUNNER_TERRAIN_BREAK_MAX_TIER.get(), 0, 3);
-    }
-
-    public static void setBulletBlockDestructionEnabled(boolean enabled) {
-        setConfigValue("combat.bulletBlockDestruction", enabled);
-        saveServerConfig();
     }
 
     public static int gunnerAccuracyStartDay() {
@@ -847,8 +831,14 @@ public final class Config {
     private static int scaledTier(Level level, String gunnerType, String initialKey, String maxKey, String growthKey, int min, int max) {
         double initial = resolveGunnerGrowthValue(gunnerType, initialKey, min);
         double cap = resolveGunnerGrowthValue(gunnerType, maxKey, max);
-        double growth = resolveGunnerGrowthValue(gunnerType, growthKey, 0.0D);
-        double scaled = initial + currentGunnerDay(level) * Math.max(0.0D, growth);
+        double growth = Math.max(0.0D, resolveGunnerGrowthValue(gunnerType, growthKey, 0.0D));
+        long day = currentGunnerDay(level);
+        double scaled;
+        if (growth > 0.0D && day >= gunnerProgressionMaxDay()) {
+            scaled = cap;
+        } else {
+            scaled = initial + day * growth;
+        }
         return Mth.clamp((int) Math.floor(Math.min(cap, scaled)), min, max);
     }
 

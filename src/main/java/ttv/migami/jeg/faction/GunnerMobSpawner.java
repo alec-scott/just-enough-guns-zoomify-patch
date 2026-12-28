@@ -1,8 +1,6 @@
 package ttv.migami.jeg.faction;
 
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -31,13 +29,8 @@ import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -46,7 +39,6 @@ import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.ai.AIType;
 import ttv.migami.jeg.entity.ai.GunAttackGoal;
 import ttv.migami.jeg.entity.monster.phantom.AbstractTerrorPhantom;
-import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.item.GunItem;
 import ttv.migami.jeg.gun.GunStats;
 import ttv.migami.jeg.faction.GunnerArmorEquiper;
@@ -58,15 +50,11 @@ import ttv.migami.jeg.mixin.MobAccessor;
 import ttv.migami.jeg.vehicle.ai.EnemyVehicleController;
 import ttv.migami.jeg.vehicle.ai.EnemyVehicleSpawner;
 
-import java.util.UUID;
-
 public class GunnerMobSpawner {
-    public static final UUID GUN_FOLLOW_RANGE_MODIFIER_UUID = UUID.randomUUID();
     public static final Identifier GUN_FOLLOW_RANGE_MODIFIER_ID = Reference.id("gun_follow_range_modifier");
     private static final Identifier PARCHED_ID = Identifier.parse("minecraft:parched");
     private static final String GUNNER_SPAWN_CHECKED_TAG = "jeg_gunner_spawn_checked";
 
-    @SubscribeEvent
     public static void onLivingEquipmentChange(LivingEquipmentChangeEvent event) {
         if (!(event.getEntity() instanceof PathfinderMob mob)) {
             return;
@@ -84,12 +72,13 @@ public class GunnerMobSpawner {
         }
     }
 
-    @SubscribeEvent
     public static void onLivingUpdate(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof PathfinderMob mob)) {
-            return;
+        if (event.getEntity() instanceof PathfinderMob mob) {
+            tickGunner(mob);
         }
+    }
 
+    public static void tickGunner(PathfinderMob mob) {
         GunnerFriendlyFireEvents.clearIgnoredVehicleStrikeTarget(mob);
 
         if (!GunMobValues.enabled) {
@@ -106,9 +95,8 @@ public class GunnerMobSpawner {
 
         ItemStack heldItem = mob.getMainHandItem();
 
-        // Alternative approach for piglin zombification immunity - since PiglinAi.rideInBoat() doesn't exist
+        // normalizeGunnerMob makes piglins immune to zombification; this keeps them from burning for their first minute.
         if (mob.entityTags().contains("MobGunner") && mob instanceof AbstractPiglin abstractPiglin && abstractPiglin.level().dimension() == Level.OVERWORLD) {
-            // Give piglin fire resistance to prevent zombification in overworld
             abstractPiglin.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 20 * 60, 0, false, true));
         }
 
@@ -143,12 +131,10 @@ public class GunnerMobSpawner {
                     // Remove Drowned water-seeking restrictions to allow land combat
                     enableDrownedGunnerCombat(mob);
 
-                    // Add target-finding goal first (priority 1)
                     if (!hasTargetGoal(mob)) {
                         getTargetSelector(mob).addGoal(1, new NearestAttackableTargetGoal<>(mob, Player.class, true));
                     }
 
-                    // Then add gun attack goal (priority 2)
                     getGoalSelector(mob).addGoal(2, new GunAttackGoal<>(mob, stopRange, 1.2F, aiType, aiLevel));
                     mob.addTag("GunAttackAssigned");
                 }
@@ -178,7 +164,6 @@ public class GunnerMobSpawner {
         }
     }
 
-    @SubscribeEvent
     public static void onEntityJoinWorld(EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof RaidEntity raidEntity) {
             FactionRaidHooks.recoverRaidAnchor(raidEntity);
@@ -239,7 +224,7 @@ public class GunnerMobSpawner {
 
     private static Faction getFactionForMob(PathfinderMob mob) {
         Identifier entityTypeId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        return entityTypeId != null ? GunnerManager.getInstance().getFactionForMob(entityTypeId) : null;
+        return GunnerManager.getInstance().getFactionForMob(entityTypeId);
     }
 
     private static double resolveNaturalGunnerChance(PathfinderMob mob) {
@@ -316,7 +301,9 @@ public class GunnerMobSpawner {
         AIType aiType = AIType.values()[mob.getRandom().nextInt(AIType.values().length)];
         boolean isCloseRange = mob.getRandom().nextBoolean();
         int stopRange = isCloseRange ? 7 : 20;
-        int aiDifficulty = mob.getRandom().nextInt(4) + 1;
+        Faction faction = getFactionForMob(mob);
+        int aiDifficulty = faction == null ? mob.getRandom().nextInt(4) + 1
+                : faction.getAiLevel() + (mob.entityTags().contains("EliteGunner") ? 1 : 0);
 
         getGoalSelector(mob).addGoal(2, new GunAttackGoal<>(mob, stopRange, 1.2F, aiType, aiDifficulty));
         mob.addTag("GunAttackAssigned");
@@ -355,14 +342,12 @@ public class GunnerMobSpawner {
     private static void applyEliteAttributes(PathfinderMob mob) {
         mob.addTag("EliteGunner");
         mob.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
-        // Replace turtle helmet with bulletproof armor using GunnerArmorEquiper
         GunnerArmorEquiper.equipGunnerArmor(mob.getRandom(), GunnerArmorEquiper.GunnerArmorContext.elite(mob));
-        // Using alternative effect since DAMAGE_BOOST doesn't exist in 1.21.10
-        mob.addEffect(new MobEffectInstance(MobEffects.REGENERATION, -1, 1, false, true));
+        mob.addEffect(new MobEffectInstance(MobEffects.STRENGTH, -1, 1, false, true));
         mob.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, -1, 0, false, false));
     }
 
-    private static ItemStack createModifiedGun(PathfinderMob mob, Item gun) {
+    public static ItemStack createModifiedGun(PathfinderMob mob, Item gun) {
         ItemStack gunStack = new ItemStack(gun);
         if (gun instanceof GunItem gunItem) {
             GunStats stats = gunItem.getStats();

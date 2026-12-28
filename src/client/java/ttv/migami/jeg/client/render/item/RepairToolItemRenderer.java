@@ -36,32 +36,15 @@ public final class RepairToolItemRenderer extends GeoItemRenderer<RepairToolItem
     }
 
     @Override
-    public GeoRenderState createRenderState(RepairToolItem animatable, GeoItemRenderer.RenderData context) {
-        GeoRenderState state = super.createRenderState(animatable, context);
-        captureItemRenderContext(context, state);
-        return state;
-    }
-
-    @Override
     public void captureDefaultRenderState(RepairToolItem animatable, GeoItemRenderer.RenderData context, GeoRenderState renderState, float partialTick) {
         super.captureDefaultRenderState(animatable, context, renderState, partialTick);
-        captureItemRenderContext(context, renderState);
+        renderState.addGeckolibData(DataTickets.ITEM_RENDER_PERSPECTIVE, resolveStableContext(context.renderPerspective(), context.itemStack()));
+        renderState.addGeckolibData(ITEM_STACK, context.itemStack());
     }
 
     @Override
     public RenderType getRenderType(GeoRenderState renderState, Identifier texture) {
         return RenderTypes.entityTranslucent(texture);
-    }
-
-    private static void captureItemRenderContext(GeoItemRenderer.RenderData context, GeoRenderState renderState) {
-        ItemDisplayContext perspective = resolveStableContext(
-                context != null ? context.renderPerspective() : ItemDisplayContext.NONE,
-                context != null ? context.itemStack() : ItemStack.EMPTY
-        );
-        renderState.addGeckolibData(DataTickets.ITEM_RENDER_PERSPECTIVE, perspective);
-        if (context != null) {
-            renderState.addGeckolibData(ITEM_STACK, context.itemStack());
-        }
     }
 
     private static ItemDisplayContext resolveStableContext(GeoRenderState renderState) {
@@ -79,7 +62,7 @@ public final class RepairToolItemRenderer extends GeoItemRenderer<RepairToolItem
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || !mc.options.getCameraType().isFirstPerson()) {
+        if (mc.player == null || !mc.options.getCameraType().isFirstPerson()) {
             return ItemDisplayContext.NONE;
         }
 
@@ -99,7 +82,7 @@ public final class RepairToolItemRenderer extends GeoItemRenderer<RepairToolItem
         if (renderStack == heldStack) {
             return true;
         }
-        if (renderStack == null || renderStack.isEmpty() || heldStack == null || heldStack.isEmpty()) {
+        if (renderStack == null || renderStack.isEmpty() || heldStack.isEmpty()) {
             return false;
         }
         return ItemStack.isSameItemSameComponents(renderStack, heldStack)
@@ -209,13 +192,8 @@ public final class RepairToolItemRenderer extends GeoItemRenderer<RepairToolItem
                     int light,
                     ArmSide side
             ) {
-                PartState state = PartState.capture(part);
-                try {
-                    prepareArmPart(part, side);
-                    part.render(poseStack, buffer, light, OverlayTexture.NO_OVERLAY);
-                } finally {
-                    state.restore(part);
-                }
+                prepareArmPart(part, side);
+                part.render(poseStack, buffer, light, OverlayTexture.NO_OVERLAY);
             }
 
             private static void prepareArmPart(ModelPart part, ArmSide side) {
@@ -230,45 +208,6 @@ public final class RepairToolItemRenderer extends GeoItemRenderer<RepairToolItem
                 part.xScale = ARM_WIDTH_SCALE;
                 part.yScale = ARM_HEIGHT_SCALE;
                 part.zScale = ARM_DEPTH_SCALE;
-            }
-
-            private record PartState(
-                    float x,
-                    float y,
-                    float z,
-                    float xRot,
-                    float yRot,
-                    float zRot,
-                    float xScale,
-                    float yScale,
-                    float zScale,
-                    boolean visible
-            ) {
-                private static PartState capture(ModelPart part) {
-                    return new PartState(
-                            part.x,
-                            part.y,
-                            part.z,
-                            part.xRot,
-                            part.yRot,
-                            part.zRot,
-                            part.xScale,
-                            part.yScale,
-                            part.zScale,
-                            part.visible
-                    );
-                }
-
-                private void restore(ModelPart part) {
-                    part.setPos(x, y, z);
-                    part.xRot = xRot;
-                    part.yRot = yRot;
-                    part.zRot = zRot;
-                    part.xScale = xScale;
-                    part.yScale = yScale;
-                    part.zScale = zScale;
-                    part.visible = visible;
-                }
             }
         }
     }

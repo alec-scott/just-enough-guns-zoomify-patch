@@ -5,6 +5,6 @@ import ttv.migami.jeg.vehicle.entity.RetiredVehicleEntity;
 
 public final class LaserTowerRenderer extends AbstractVehicleGeoRenderer<RetiredVehicleEntity> {
     public LaserTowerRenderer(EntityRendererProvider.Context context) {
-        super(context, new LaserTowerGeoModel());
+        super(context, new VehicleGeoModel());
     }
 }

@@ -131,7 +131,7 @@ final class SpeedboatCockpitLayer<T extends VehicleEntity> extends GeoRenderLaye
         float fuel = boat.maxVehicleEnergy() <= 0 ? 0.0F : boat.vehicleEnergy() / (float) boat.maxVehicleEnergy();
         float trim = Mth.clamp(boat.boatBowRise(partialTick) / 8.0F, -1.0F, 1.0F);
         float heading = Mth.wrapDegrees(Mth.rotLerp(partialTick, boat.yRotO, boat.getYRot()) + 180.0F);
-        float hull = boat.maxVehicleHealth() <= 0 ? 1.0F : boat.vehicleHealth() / (float) boat.maxVehicleHealth();
+        float hull = boat.maxVehicleHealth() <= 0 ? 1.0F : boat.vehicleHealth() / boat.maxVehicleHealth();
         boolean blink = ((int) (seconds * 2.0F) & 1) == 0;
         boolean night = AircraftLights.nightSwitch(partialTick) > 0.5F;
         int[] lamps = {

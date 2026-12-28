@@ -86,10 +86,6 @@ public final class VehicleDataManager {
         return Map.copyOf(byString);
     }
 
-    public static VehicleData testVehicle() {
-        return get(DefaultVehicleData.TEST_WHEEL.id());
-    }
-
     public static Map<Identifier, VehicleData> all() {
         return Map.copyOf(data);
     }

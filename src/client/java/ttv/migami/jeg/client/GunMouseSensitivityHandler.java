@@ -26,11 +26,6 @@ public final class GunMouseSensitivityHandler {
         return Mth.clamp((adjustedBase - SENSITIVITY_OFFSET) / SENSITIVITY_SCALE, 0.0D, 1.0D);
     }
 
-    public static double adjustFinalMouseSensitivity(double sensitivity) {
-        float ads = boltActionAdsProgress();
-        return ads > 0.0F ? sensitivity * sensitivityFactor(ads) : sensitivity;
-    }
-
     private static double sensitivityFactor(float ads) {
         return Mth.lerp(ads, 1.0F, BOLT_ACTION_ADS_SENSITIVITY);
     }

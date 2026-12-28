@@ -5,7 +5,7 @@ import ttv.migami.jeg.vehicle.entity.ConfiguredVehicleEntity;
 
 public final class A10Renderer extends AbstractVehicleGeoRenderer<ConfiguredVehicleEntity> {
     public A10Renderer(EntityRendererProvider.Context context) {
-        super(context, new A10GeoModel());
+        super(context, new VehicleGeoModel());
         this.withRenderLayer(new A10CockpitLayer<>(this));
     }
 }

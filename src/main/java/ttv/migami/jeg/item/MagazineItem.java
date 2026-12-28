@@ -75,10 +75,6 @@ public final class MagazineItem extends Item {
             return compatibleAmmo.contains(ammoId);
         }
 
-        public MagazineType baseType() {
-            return baseType;
-        }
-
         public boolean isVariantOf(MagazineType type) {
             return baseType == type;
         }
@@ -142,10 +138,6 @@ public final class MagazineItem extends Item {
 
     public boolean canShowUnloadPrompt(ItemStack magazineStack, ItemStack offhandStack) {
         return getUnloadState(magazineStack, offhandStack).promptAllowed();
-    }
-
-    public int getOffhandReceivableAmmo(ItemStack magazineStack, ItemStack offhandStack) {
-        return getUnloadState(magazineStack, offhandStack).receivableCount();
     }
 
     public UnloadResult tryUnloadToOffhand(Level level, Player player, ItemStack magazineStack) {
@@ -266,17 +258,11 @@ public final class MagazineItem extends Item {
     }
 
     private void playSound(Level level, Player player, Identifier soundId) {
-        SoundEvent sound = resolveSound(soundId);
+        SoundEvent sound = ModSounds.find(soundId);
         if (sound == null) {
             return;
         }
         level.playSound(null, player.getX(), player.getY(), player.getZ(), sound, SoundSource.PLAYERS, 1.0F, 1.0F);
-    }
-
-    @Nullable
-    private SoundEvent resolveSound(Identifier soundId) {
-        var holder = ModSounds.ALL.get(soundId);
-        return holder != null ? holder.get() : null;
     }
 
     @Override

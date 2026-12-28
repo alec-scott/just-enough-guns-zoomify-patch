@@ -1,5 +1,6 @@
 package ttv.migami.jeg.vehicle.projectile;
 
+import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.vehicle.util.PillagerPlayerDamage;
 import ttv.migami.jeg.network.MissileBlastPayload;
 import net.minecraft.util.random.WeightedList;
@@ -7,11 +8,9 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.core.Holder;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.Identifier;
@@ -39,7 +38,6 @@ import net.minecraft.world.level.block.BaseFireBlock;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.WarheadBlockDamage;
 import ttv.migami.jeg.init.ModEntities;
-import ttv.migami.jeg.init.ModParticleTypes;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 import ttv.migami.jeg.vehicle.util.VehicleMissileProfile;
 
@@ -590,8 +588,8 @@ public final class VehicleMissileEntity extends Entity implements PillagerPlayer
             }
         }
         double spread = INCENDIARY_RADIUS * 0.6D;
-        sendLongDistanceParticles(level, ParticleTypes.FLAME, this.getX(), this.getY() + 0.5D, this.getZ(), 220, spread, 0.8D, spread, 0.08D);
-        sendLongDistanceParticles(level, ParticleTypes.LAVA, this.getX(), this.getY() + 0.5D, this.getZ(), 40, spread * 0.6D, 0.5D, spread * 0.6D, 0.0D);
+        BulletEntity.sendLongDistanceParticles(level, ParticleTypes.FLAME, this.getX(), this.getY() + 0.5D, this.getZ(), 220, spread, 0.8D, spread, 0.08D);
+        BulletEntity.sendLongDistanceParticles(level, ParticleTypes.LAVA, this.getX(), this.getY() + 0.5D, this.getZ(), 40, spread * 0.6D, 0.5D, spread * 0.6D, 0.0D);
         level.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 6.0F, 0.6F);
     }
 
@@ -613,23 +611,6 @@ public final class VehicleMissileEntity extends Entity implements PillagerPlayer
                     && ServerPlayNetworking.canSend(player, MissileBlastPayload.TYPE)) {
                 ServerPlayNetworking.send(player, blast);
             }
-        }
-    }
-
-    private static <T extends ParticleOptions> void sendLongDistanceParticles(
-            ServerLevel serverLevel,
-            T particle,
-            double x,
-            double y,
-            double z,
-            int count,
-            double xOffset,
-            double yOffset,
-            double zOffset,
-            double speed
-    ) {
-        for (ServerPlayer player : serverLevel.players()) {
-            serverLevel.sendParticles(player, particle, true, false, x, y, z, count, xOffset, yOffset, zOffset, speed);
         }
     }
 

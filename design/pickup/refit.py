@@ -31,6 +31,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 sys.path.insert(0, str(HERE.parent / "ground-vehicles"))
 import refit_lib as L  # noqa: E402
+from refit_lib import data_bounds, json_rows, to_data  # noqa: E402
 import render_geo as R  # noqa: E402
 import detail_texture as D  # noqa: E402
 
@@ -141,15 +142,6 @@ def repaint_decals(texture):
     return tex
 
 
-def to_data(point_px):
-    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
-
-
-def data_bounds(lo_px, hi_px):
-    a, b = to_data(lo_px), to_data(hi_px)
-    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
-
-
 TOW_RAISE = 8.0  # px: the TOW on a pedestal, half a block up
 BED_FLOOR = 9.74  # px: the bed floor (the chassis top, 0.801 x 0.76 blocks in SBW's model)
 
@@ -197,14 +189,6 @@ def make_lod(geo, level, identifier):
         else:
             b["cubes"] = [c for c in cubes if max(c["size"]) >= limit]
     return out
-
-
-def json_rows(obb):
-    rows = []
-    for row in obb:
-        keys = ["part", "x", "y", "z", "half_width", "half_height", "half_depth"] + (["follows"] if "follows" in row else [])
-        rows.append("    {" + ", ".join(f'"{k}": {json.dumps(row[k] if isinstance(row[k], str) else float(row[k]))}' for k in keys) + "}")
-    return rows
 
 
 def front_centre(quads, names):

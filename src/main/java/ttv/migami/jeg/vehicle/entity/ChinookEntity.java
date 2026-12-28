@@ -665,7 +665,7 @@ public final class ChinookEntity extends VehicleEntity implements CabinVehicle {
         Vec3 local = CabinMath.toLocal(this.localToWorld(1.0F), this.position().add(hitLocation));
         if (player.getVehicle() == null && atCrewDoorFromOutside(local)) {
             if (player instanceof ServerPlayer serverPlayer && hand == net.minecraft.world.InteractionHand.MAIN_HAND) {
-                this.toggleCrewDoor((ServerLevel) serverPlayer.level());
+                this.toggleCrewDoor(serverPlayer.level());
             }
             return net.minecraft.world.InteractionResult.SUCCESS;
         }

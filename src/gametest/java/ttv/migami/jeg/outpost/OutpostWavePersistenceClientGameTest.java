@@ -5,10 +5,8 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -18,7 +16,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.block.Blocks;
 import ttv.migami.jeg.outpost.OutpostRepairData.Job;
 import ttv.migami.jeg.outpost.OutpostSites.Site;
 

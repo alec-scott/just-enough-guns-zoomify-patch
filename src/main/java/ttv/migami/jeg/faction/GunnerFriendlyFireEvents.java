@@ -10,15 +10,12 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import ttv.migami.jeg.Reference;
 import ttv.migami.jeg.entity.BulletEntity;
 import ttv.migami.jeg.init.ModDamageTypes;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
-@EventBusSubscriber(modid = Reference.MOD_ID)
 public final class GunnerFriendlyFireEvents {
     private static final String ROCKET_LAUNCHER_ID = Reference.id("rocket_launcher").toString();
     private static final int VEHICLE_STRIKE_AGGRO_IGNORE_TICKS = 200;
@@ -26,7 +23,6 @@ public final class GunnerFriendlyFireEvents {
 
     private GunnerFriendlyFireEvents() {}
 
-    @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (shouldCancelFriendlyRocketDamage(event.getEntity(), event.getSource())) {
             event.setCanceled(true);

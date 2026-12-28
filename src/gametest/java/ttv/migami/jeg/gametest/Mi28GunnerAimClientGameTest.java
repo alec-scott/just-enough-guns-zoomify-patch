@@ -126,7 +126,6 @@ public class Mi28GunnerAimClientGameTest implements FabricClientGameTest {
         synchronized (shots) {
             shots.clear();
         }
-        float[] hull = new float[2];
         context.getInput().holdKey(options -> options.keyAttack);
         for (int tick = 0; tick < VehicleEntity.ROTARY_GUN_SPOOL_TICKS + 12; tick++) {
             this.pose(context, server, hullPitch);

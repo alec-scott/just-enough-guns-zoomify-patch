@@ -59,10 +59,6 @@ public final class VehicleAssemblyRecipeManager {
         return new Loader();
     }
 
-    public static VehicleAssemblyRecipe testWheelRecipe() {
-        return recipes.get(TEST_WHEEL_RECIPE);
-    }
-
     public static VehicleAssemblyRecipe get(Identifier id) {
         VehicleAssemblyRecipe recipe = recipes.get(id);
         return recipe != null && isEnabledAssemblyVehicle(recipe) ? recipe : null;

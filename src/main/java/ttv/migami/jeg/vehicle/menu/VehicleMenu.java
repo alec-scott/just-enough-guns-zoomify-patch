@@ -50,7 +50,6 @@ public final class VehicleMenu extends AbstractContainerMenu {
     }
 
     public static final int MAX_VEHICLE_SLOT_COUNT = 102;
-    private static final int DEFAULT_VEHICLE_SLOT_COUNT = 9;
     private static final int SLOT_SIZE = 18;
     private static final int VEHICLE_SLOT_X = 16;
     private static final int VEHICLE_SLOT_Y = 18;
@@ -91,10 +90,6 @@ public final class VehicleMenu extends AbstractContainerMenu {
     /** Menu button: a base defence's automatic mode on or off (the HPJ-11, the sentry; the user's review, 2026-11-18). */
     public static final int BUTTON_TOGGLE_AUTO = 1001;
 
-    public VehicleMenu(int containerId, Inventory playerInventory) {
-        this(containerId, playerInventory, DEFAULT_VEHICLE_SLOT_COUNT);
-    }
-
     public VehicleMenu(int containerId, Inventory playerInventory, int vehicleSlotCount) {
         this(containerId, playerInventory, new SimpleContainer(vehicleSlotCount), vehicleSlotCount);
     }
@@ -102,10 +97,6 @@ public final class VehicleMenu extends AbstractContainerMenu {
     public VehicleMenu(int containerId, Inventory playerInventory, OpeningData data) {
         this(containerId, playerInventory, new SimpleContainer(data.slots()), data.slots(), null, data.toolStart(), data.toolCount());
         this.vehicleId = data.vehicleId();
-    }
-
-    public VehicleMenu(int containerId, Inventory playerInventory, Container vehicleInventory) {
-        this(containerId, playerInventory, vehicleInventory, Math.min(vehicleInventory.getContainerSize(), MAX_VEHICLE_SLOT_COUNT));
     }
 
     public VehicleMenu(int containerId, Inventory playerInventory, Container vehicleInventory, int vehicleSlotCount) {
@@ -168,10 +159,6 @@ public final class VehicleMenu extends AbstractContainerMenu {
 
     public boolean toolBaySelected() {
         return this.toolBaySelected && this.toolCount() > 0;
-    }
-
-    public int vehicleRows() {
-        return this.vehicleRows;
     }
 
     public int vehicleColumns() {
@@ -280,5 +267,4 @@ public final class VehicleMenu extends AbstractContainerMenu {
         }
         return 9;
     }
-
 }

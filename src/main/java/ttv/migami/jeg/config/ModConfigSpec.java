@@ -23,10 +23,15 @@ public class ModConfigSpec {
             if (Files.exists(path)) {
                 config.load();
             }
+            // A later invalid key must not leave earlier settings partially applied.
+            List<Runnable> updates = new ArrayList<>(values.size());
             for (Value<?> value : values) {
-                value.loadFrom(config);
+                updates.add(value.prepareLoad(config));
             }
             config.save();
+            updates.forEach(Runnable::run);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Failed to load config file " + path.toAbsolutePath() + ": " + e.getMessage(), e);
         } finally {
             config.close();
         }
@@ -38,11 +43,17 @@ public class ModConfigSpec {
         try {
             if (Files.exists(path)) {
                 config.load();
+                // A user may have edited the file since startup.
+                for (Value<?> value : values) {
+                    value.readFrom(config);
+                }
             }
             for (Value<?> value : values) {
                 value.saveTo(config);
             }
             config.save();
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Failed to save config file " + path.toAbsolutePath() + ": " + e.getMessage(), e);
         } finally {
             config.close();
         }
@@ -141,15 +152,22 @@ public class ModConfigSpec {
 
         protected abstract T normalize(Object value);
 
-        private void loadFrom(CommentedFileConfig config) {
+        private T readFrom(CommentedFileConfig config) {
             Object raw = config.get(path);
             if (raw == null) {
-                value = defaultValue;
-                config.set(path, defaultValue);
-                return;
+                return defaultValue;
             }
-            value = normalize(raw);
-            config.set(path, value);
+            try {
+                return normalize(raw);
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Invalid value for '" + path + "': " + e.getMessage(), e);
+            }
+        }
+
+        private Runnable prepareLoad(CommentedFileConfig config) {
+            T next = readFrom(config);
+            config.set(path, next);
+            return () -> value = next;
         }
 
         private void saveTo(CommentedFileConfig config) {
@@ -171,6 +189,9 @@ public class ModConfigSpec {
         @Override
         protected Double normalize(Object value) {
             double number = value instanceof Number numeric ? numeric.doubleValue() : Double.parseDouble(String.valueOf(value));
+            if (!Double.isFinite(number)) {
+                throw new IllegalArgumentException("Expected a finite number");
+            }
             if (number < min) {
                 return min;
             }
@@ -192,7 +213,9 @@ public class ModConfigSpec {
             if (value instanceof Boolean bool) {
                 return bool;
             }
-            return Boolean.parseBoolean(String.valueOf(value));
+            if ("true".equalsIgnoreCase(String.valueOf(value))) return true;
+            if ("false".equalsIgnoreCase(String.valueOf(value))) return false;
+            throw new IllegalArgumentException("Expected true or false");
         }
     }
 
@@ -204,7 +227,8 @@ public class ModConfigSpec {
 
         @Override
         protected String normalize(Object value) {
-            return String.valueOf(value);
+            if (value instanceof String text) return text;
+            throw new IllegalArgumentException("Expected a string");
         }
     }
 
@@ -221,14 +245,18 @@ public class ModConfigSpec {
 
         @Override
         protected Integer normalize(Object value) {
-            int number = value instanceof Number numeric ? numeric.intValue() : Integer.parseInt(String.valueOf(value));
+            double number = value instanceof Number numeric ? numeric.doubleValue() : Integer.parseInt(String.valueOf(value));
+            if (!Double.isFinite(number) || number != Math.rint(number)
+                    || number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("Expected a 32-bit integer");
+            }
             if (number < min) {
                 return min;
             }
             if (number > max) {
                 return max;
             }
-            return number;
+            return (int) number;
         }
     }
 }

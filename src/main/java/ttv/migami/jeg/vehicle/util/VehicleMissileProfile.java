@@ -207,7 +207,7 @@ public record VehicleMissileProfile(
         SURFACE_VEHICLE {
             @Override
             boolean canLock(Entity target) {
-                return target instanceof VehicleEntity vehicle && isSurfaceVehicle(vehicle);
+                return target instanceof VehicleEntity vehicle && isGroundVehicle(vehicle);
             }
         },
         GROUND_ENTITY {
@@ -243,11 +243,6 @@ public record VehicleMissileProfile(
         return target instanceof AbstractTerrorPhantom
                 || target instanceof EnderDragon
                 || target instanceof WitherBoss;
-    }
-
-    private static boolean isSurfaceVehicle(VehicleEntity vehicle) {
-        VehicleType type = vehicle.vehicleData().defaults().vehicleType();
-        return type == VehicleType.LAND || type == VehicleType.BOAT || type == VehicleType.ARTILLERY;
     }
 
     private static boolean isGroundVehicle(VehicleEntity vehicle) {

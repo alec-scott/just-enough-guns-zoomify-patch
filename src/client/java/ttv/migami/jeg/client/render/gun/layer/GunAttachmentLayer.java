@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -147,7 +146,7 @@ public final class GunAttachmentLayer extends GeoRenderLayer<AnimatedGunItem, Ge
             if (!GunAttachments.canAttachStack(this.gunStack, type, attachmentStack)) {
                 return;
             }
-            if (type == AttachmentType.BARREL && isBayonetStack(attachmentStack)) {
+            if (type == AttachmentType.BARREL && GunAttachments.isBayonet(attachmentStack)) {
                 return;
             }
 
@@ -303,15 +302,7 @@ public final class GunAttachmentLayer extends GeoRenderLayer<AnimatedGunItem, Ge
         if (vanilla != null) {
             return vanilla;
         }
-        return isBayonetStack(stack) ? "modded_sword" : null;
-    }
-
-    private static boolean isBayonetStack(ItemStack stack) {
-        if (stack.is(ItemTags.SWORDS)) {
-            return true;
-        }
-        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id != null && id.getPath().endsWith("_sword");
+        return GunAttachments.isBayonet(stack) ? "modded_sword" : null;
     }
 
     private static Identifier texture(Identifier attachmentId, ItemStack gunStack) {
@@ -333,7 +324,7 @@ public final class GunAttachmentLayer extends GeoRenderLayer<AnimatedGunItem, Ge
 
     private static Identifier bayonetTexture(ItemStack attachmentStack, String attachmentName, ItemStack gunStack) {
         Identifier attachmentId = BuiltInRegistries.ITEM.getKey(attachmentStack.getItem());
-        if ("modded_sword".equals(attachmentName) && attachmentId != null) {
+        if ("modded_sword".equals(attachmentName)) {
             return Identifier.fromNamespaceAndPath(attachmentId.getNamespace(), "textures/item/" + attachmentId.getPath() + ".png");
         }
 

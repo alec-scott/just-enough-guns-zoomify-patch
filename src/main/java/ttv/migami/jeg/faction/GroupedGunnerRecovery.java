@@ -5,11 +5,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -18,7 +16,6 @@ public final class GroupedGunnerRecovery {
     private static final int MOB_COOLDOWN_TICKS = 160;
     private static final int GROUP_COOLDOWN_TICKS = 60;
     private static final int MAX_TELEPORTS_PER_MOB = 2;
-    private static final int MAX_BATCH_SIZE = 3;
     private static final Map<String, Long> GROUP_COOLDOWNS = new HashMap<>();
     private static final Map<UUID, Long> MOB_COOLDOWNS = new HashMap<>();
     private static final Map<UUID, Integer> MOB_TELEPORT_COUNTS = new HashMap<>();
@@ -90,29 +87,6 @@ public final class GroupedGunnerRecovery {
         mob.setAggressive(true);
         markRecovered(groupKey, mob.getUUID(), now);
         return true;
-    }
-
-    public static int countEligibleGroundMobs(ServerLevel level, List<? extends Mob> mobs, @Nullable Player preferredTarget, double minDistanceSq) {
-        int count = 0;
-        for (Mob mob : mobs) {
-            if (!(mob instanceof PathfinderMob pathfinderMob)) {
-                continue;
-            }
-            if (preferredTarget == null || preferredTarget.hasLineOfSight(mob)) {
-                continue;
-            }
-            if (mob.distanceToSqr(preferredTarget) <= minDistanceSq) {
-                continue;
-            }
-            if (!pathfinderMob.getNavigation().isDone() && mob.hasLineOfSight(preferredTarget)) {
-                continue;
-            }
-            count++;
-            if (count >= MAX_BATCH_SIZE) {
-                return count;
-            }
-        }
-        return count;
     }
 
     private static void teleportGroundMob(PathfinderMob mob, ServerPlayer preferredTarget, BlockPos recoveryPos) {

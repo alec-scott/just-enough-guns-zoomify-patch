@@ -25,7 +25,6 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlac
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ttv.migami.jeg.mixin.OutpostRepairTemplateAccessor;
-import ttv.migami.jeg.outpost.OutpostSites.Site;
 
 /**
  * Saved (v1) and redesigned (v2) regional yards side by side, regular and rotated: installed template + decor

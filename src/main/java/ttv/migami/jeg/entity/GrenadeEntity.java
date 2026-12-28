@@ -12,12 +12,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ttv.migami.jeg.vehicle.util.PillagerPlayerDamage;
+import ttv.migami.jeg.Config;
 import ttv.migami.jeg.Reference;
+import ttv.migami.jeg.event.MedalAwards;
 import ttv.migami.jeg.init.ModEntities;
 import ttv.migami.jeg.init.ModItems;
-import ttv.migami.jeg.init.ModParticleTypes;
 
-public class GrenadeEntity extends TimedThrowableItemProjectile implements PillagerPlayerDamage.Carrier {
+public class GrenadeEntity extends TimedThrowableItemProjectile implements PillagerPlayerDamage.Carrier, MedalAwards.Shot {
     public void setAttack(PillagerPlayerDamage attack) {
         this.attack = attack;
     }
@@ -27,6 +28,32 @@ public class GrenadeEntity extends TimedThrowableItemProjectile implements Pilla
     @Override
     public PillagerPlayerDamage attack() {
         return this.attack;
+    }
+
+    private boolean medalsEnabled;
+    private boolean lastRound;
+    private boolean silenced;
+
+    @Override
+    public void setMedals(boolean enabled, boolean lastRound, boolean silenced) {
+        this.medalsEnabled = enabled;
+        this.lastRound = lastRound;
+        this.silenced = silenced;
+    }
+
+    @Override
+    public boolean shouldSendMedals() {
+        return this.medalsEnabled && !Config.hideMedals();
+    }
+
+    @Override
+    public boolean firedAsLastRound() {
+        return this.lastRound;
+    }
+
+    @Override
+    public boolean firedSilenced() {
+        return this.silenced;
     }
 
     private static final double DAMAGE_RADIUS_MULTIPLIER = 2.0D;
@@ -39,6 +66,9 @@ public class GrenadeEntity extends TimedThrowableItemProjectile implements Pilla
         super.addAdditionalSaveData(output);
         attack.save(output);
         output.putFloat("ExplosionPower", explosionPower);
+        output.putBoolean("MedalsEnabled", medalsEnabled);
+        output.putBoolean("JustEnoughAmmoMedal", lastRound);
+        output.putBoolean("Silenced", silenced);
     }
 
     @Override
@@ -46,6 +76,9 @@ public class GrenadeEntity extends TimedThrowableItemProjectile implements Pilla
         super.readAdditionalSaveData(input);
         attack = PillagerPlayerDamage.load(level(), input);
         explosionPower = input.getFloatOr("ExplosionPower", explosionPower);
+        medalsEnabled = input.getBooleanOr("MedalsEnabled", false);
+        lastRound = input.getBooleanOr("JustEnoughAmmoMedal", false);
+        silenced = input.getBooleanOr("Silenced", false);
     }
 
     private float explosionPower = 3.0F;
@@ -96,10 +129,6 @@ public class GrenadeEntity extends TimedThrowableItemProjectile implements Pilla
     @Override
     protected Item getDefaultItem() {
         return ModItems.AMMO.get(Reference.id("grenade")).get();
-    }
-
-    public void setExplosionPower(float power) {
-        this.explosionPower = power;
     }
 
     @Override

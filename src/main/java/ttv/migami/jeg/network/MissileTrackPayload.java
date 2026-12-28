@@ -9,9 +9,9 @@ import ttv.migami.jeg.Reference;
 /**
  * Where a missile is this tick, for a player too far off to be sent the entity itself (beyond the server's view
  * distance): the client draws its motor glow and smoke trail from these. {@code entityId} is the missile's own id, so a
- * missile flying into or out of entity range carries on as the same trail.
+ * missile flying into or out of entity range carries on as the same trail. {@code lowSmoke} is a missile whose motor burns
+ * briefly with little smoke (the TOW), see MissileTrailRenderer.
  */
-/** {@code lowSmoke}: a missile whose motor burns briefly with little smoke (the TOW), see MissileTrailRenderer. */
 public record MissileTrackPayload(int entityId, Vec3 position, Vec3 motion, boolean heavy, int age, boolean lowSmoke) implements CustomPacketPayload {
     public static final Type<MissileTrackPayload> TYPE = new Type<>(Reference.id("missile_track"));
 

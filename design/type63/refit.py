@@ -23,6 +23,7 @@ from PIL import Image
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "superbwarfare-port"))
 import refit_lib as L  # noqa: E402
+from refit_lib import data_bounds, to_data  # noqa: E402
 import render_geo as R  # noqa: E402
 
 ID = "type63"
@@ -67,15 +68,6 @@ def rename_map(geo):
 
 def pose(elevation):
     return {"barrel": (-elevation, 0, 0)}
-
-
-def to_data(point_px):
-    return [round(float(point_px[0]) / 16, 4), round(float(point_px[1]) / 16, 4), round(-float(point_px[2]) / 16, 4) + 0.0]
-
-
-def data_bounds(lo_px, hi_px):
-    a, b = to_data(lo_px), to_data(hi_px)
-    return [[min(x, y) for x, y in zip(a, b)], [max(x, y) for x, y in zip(a, b)]]
 
 
 def refit(raw, identifier):

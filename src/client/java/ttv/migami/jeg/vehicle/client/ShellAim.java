@@ -1,8 +1,6 @@
 package ttv.migami.jeg.vehicle.client;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.SectionPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
