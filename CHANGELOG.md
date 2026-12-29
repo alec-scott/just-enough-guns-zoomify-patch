@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.2+mc26.1.2.yftm.40 - 2026-12-29
+
+### Changed
+- Upgraded Pillager outposts now move captive Allays from intact vanilla cages into a new cage beside the yard road. The Allays keep their identities and health.
+- More natural slopes, streams and shorelines qualify for ordinary outpost upgrades. Automatic upgrades try again after the area clears.
+- Loose drops and XP in the way of an ordinary upgrade are moved to safe spots outside the yard.
+- Regional outposts wake earlier on the server as JEG aircraft approach. Crewed guns still need a hostile target within range and a clear firing path.
+
+### Known limits
+- Back up worlds with landscaped outposts before upgrading. Player work that looks natural can be mistaken for terrain and overwritten. See [the upgrade guide](docs/outpost-upgrade.md).
+- Upgrade checks can pause the server for several seconds.
+- How far away outposts and their crews appear on screen has not been verified in the game client.
+
 ## 1.7.2+mc26.1.2.yftm.39 - 2026-12-24
 
 ### Added
