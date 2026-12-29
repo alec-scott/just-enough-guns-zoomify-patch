@@ -137,7 +137,22 @@ public final class OutpostDefences {
 
     /** Each camp scan with a player near: extra sentries fire under orders, and each Mk42's gunner works its gun. */
     static void tick(ServerLevel level, Site site) {
+        tick(level, site, false);
+    }
+
+    static void tickFlak(ServerLevel level, Site site) {
+        tick(level, site, true);
+    }
+
+    private static void tick(ServerLevel level, Site site, boolean flakOnly) {
         for (Mount mount : mounts(site)) {
+            if (flakOnly) {
+                if (mount.kind != Kind.FLAK || !level.isPositionEntityTicking(mount.pos(site))
+                        || !level.isPositionEntityTicking(mount.post(site))) continue;
+                if (!site.assets.containsKey(mount.key) && OutpostGuards.canSpawn(level))
+                    OutpostVehicles.placeAt(level, site, false, mount.key, ModEntities.FLAK.get(), mount.pos(site),
+                            mount.yaw + mount.rotation(site).ordinal() * 90F);
+            }
             var id = site.assets.get(mount.key);
             if (id == null || site.lostAssets.containsKey(id)) continue;
             var entity = level.getEntity(id);
@@ -432,7 +447,7 @@ public final class OutpostDefences {
         if (!data.getStringOr(GUNNER_ID, "").isEmpty() || gun.isVehicle() || !OutpostGuards.canSpawn(level)
                 || !OutpostRepair.operational(level, site) || !level.isPositionEntityTicking(gun.blockPosition())) return;
         long after = data.getLongOr(CREW_AFTER, 0L);
-        if (now < after) return;
+        if (now < after || after != 0 && !site.staffed) return;
         if (after != 0 && OutpostReplacements.engaged(level, site, now)) {
             data.putLong(CREW_AFTER, now + OutpostReplacements.QUIET);
             return;

@@ -36,6 +36,8 @@
   ],
   "client": [
     "IllagerUniformMixin",
+    "OutpostCrewDistanceMixin",
+    "FlightTerrainPriorityMixin",
     "Ac130SoundBufferMixin",
     "AbstractClientPlayerMixin",
     "ArmedEntityRenderStateMixin",

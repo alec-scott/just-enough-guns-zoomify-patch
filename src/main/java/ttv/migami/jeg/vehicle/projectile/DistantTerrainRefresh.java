@@ -40,6 +40,8 @@ public final class DistantTerrainRefresh {
     private static long lastHurry = -MIN_GAP_TICKS;
     private static boolean unavailable;
     private static Method requestService;
+    private static Method settingsConfig;
+    private static Method dirtyBroadcastIntervalTicks;
     private static Method dirtyTracker;
     private static Method pendingCount;
     private static Field broadcaster;
@@ -49,6 +51,11 @@ public final class DistantTerrainRefresh {
 
     /** Call on the server when a blast has broken blocks. */
     public static void afterBlast() {
+        afterTerrainChange();
+    }
+
+    /** Let the normal distant-terrain service pick up newly built yards as soon as their chunks save. */
+    public static void afterTerrainChange() {
         if (enabled && !unavailable) {
             ticksLeft = WINDOW_TICKS;
         }
@@ -73,16 +80,20 @@ public final class DistantTerrainRefresh {
                 // Not serving distant terrain (yet): nothing to hurry.
                 return;
             }
+            // LSS still invalidates timestamps when pushes are disabled. Leave that timer alone.
+            if ((Integer) dirtyBroadcastIntervalTicks.invoke(settingsConfig.invoke(service)) <= 0) {
+                return;
+            }
             if ((Integer) pendingCount.invoke(dirtyTracker.invoke(service)) > 0) {
                 // Its timer counts up to the interval and then pushes; this makes the next count the last.
                 counter.setInt(broadcaster.get(service), Integer.MAX_VALUE - 1);
                 hurried++;
                 lastHurry = now;
             }
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             unavailable = true;
             ticksLeft = 0;
-            LOGGER.warn("Could not hurry Voxy Server Side's terrain updates after a blast; distant damage will show on its usual timer", e);
+            LOGGER.warn("Could not hurry Voxy Server Side's terrain updates, using its usual timer", e);
         }
     }
 
@@ -94,6 +105,8 @@ public final class DistantTerrainRefresh {
         }
         Method service = Class.forName("dev.vox.lss.networking.server.LSSServerNetworking").getMethod("getRequestService");
         Class<?> serviceClass = service.getReturnType();
+        settingsConfig = serviceClass.getMethod("settingsConfig");
+        dirtyBroadcastIntervalTicks = settingsConfig.getReturnType().getMethod("dirtyBroadcastIntervalTicks");
         dirtyTracker = serviceClass.getMethod("getDirtyTracker");
         pendingCount = dirtyTracker.getReturnType().getMethod("pendingCount");
         broadcaster = serviceClass.getDeclaredField("dirtyBroadcaster");

@@ -45,6 +45,7 @@ final class OutpostRelocation {
     private static final int[] HEIGHT_OFFSETS = {0, 1, -1, 2, -2, 3, 4};
     private static final int MOB_RADIUS = 12;
     private static final int MOB_LIMIT = 8192;
+    private static final int THROWN_ITEM_GRACE = 1200;
 
     private record Move(Entity entity, UUID uuid, Vec3 from, AABB source, Vec3 to, AABB destination,
                         Vec3 velocity, double fallDistance, ItemStack stack, int xp) {}
@@ -112,12 +113,14 @@ final class OutpostRelocation {
         if (entity instanceof ExperienceOrb orb) return orb.getClass() == ExperienceOrb.class && orb.getValue() > 0;
         if (entity instanceof ItemEntity item && item.getClass() == ItemEntity.class) {
             if (item.getItem().isEmpty() || item.getItem().has(DataComponents.CUSTOM_NAME)) return false;
-            // Pickup ownership and unresolved throwers aren't exposed by getOwner().
+            // Owner restricts pickup. Thrower is provenance and can persist until despawn.
+            // Give fresh throws a minute, then move the very same entity with its metadata.
             var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
             item.saveWithoutId(output);
             var data = output.buildResult();
-            return !data.contains("Owner") && !data.contains("Thrower")
-                    && data.getShortOr("PickupDelay", (short) 0) != Short.MAX_VALUE && item.getAge() >= 0;
+            int delay = data.getShortOr("PickupDelay", (short) 0);
+            return !data.contains("Owner") && delay != Short.MAX_VALUE && item.getAge() >= 0
+                    && (!data.contains("Thrower") || item.getAge() >= THROWN_ITEM_GRACE && delay == 0);
         }
         return false;
     }
@@ -173,7 +176,7 @@ final class OutpostRelocation {
                 && level.getEntities(entity, clear, e -> !(e instanceof Mob)).isEmpty();
     }
 
-    static void protectMobs(ServerLevel level, AABB area, Map<BlockPos, BlockState> edits) {
+    static void protectMobs(ServerLevel level, AABB area, Map<BlockPos, BlockState> edits, OutpostAllayCage cage) {
         if (edits.isEmpty()) return;
         var helper = new OutpostRelocation(level, area);
         try {
@@ -182,12 +185,12 @@ final class OutpostRelocation {
             for (var mob : level.getEntitiesOfClass(Mob.class, area.inflate(1))) {
                 if (++scanned > MOB_LIMIT) break;
                 try {
-                    if (helper.threatened(mob, edits)) trapped.add(mob);
+                    if (!cage.contains(mob) && helper.threatened(mob, edits)) trapped.add(mob);
                 } catch (RuntimeException ignored) {
                     // Optional modded mob behavior cannot veto the validated upgrade.
                 }
             }
-            if (!trapped.isEmpty()) helper.protect(trapped, edits);
+            if (!trapped.isEmpty()) helper.protect(trapped, edits, cage);
         } catch (RuntimeException ignored) {
             // Rescue is best effort even if the entity query fails.
         }
@@ -199,7 +202,7 @@ final class OutpostRelocation {
                 && ready(box) && intersectsSolid(box, edits, false) && Leashable.leashableLeashedTo(mob).isEmpty();
     }
 
-    private void protect(ArrayDeque<Mob> trapped, Map<BlockPos, BlockState> edits) {
+    private void protect(ArrayDeque<Mob> trapped, Map<BlockPos, BlockState> edits, OutpostAllayCage cage) {
         int remaining = MOB_LIMIT;
         for (int radius = 0; radius <= MOB_RADIUS; radius++) {
             for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
@@ -211,7 +214,7 @@ final class OutpostRelocation {
                         var mob = trapped.removeFirst();
                         try {
                             var to = Vec3.atBottomCenterOf(mob.blockPosition().offset(dx, dy, dz));
-                            if (!land(mob, to, edits)) trapped.addLast(mob);
+                            if (!land(mob, to, edits, cage)) trapped.addLast(mob);
                         } catch (RuntimeException ignored) {
                             // Do not retry a failed modded move or abandon the other mobs.
                         }
@@ -222,9 +225,9 @@ final class OutpostRelocation {
         }
     }
 
-    private boolean land(Mob mob, Vec3 to, Map<BlockPos, BlockState> edits) {
+    private boolean land(Mob mob, Vec3 to, Map<BlockPos, BlockState> edits, OutpostAllayCage cage) {
         var dest = mob.getBoundingBox().move(to.subtract(mob.position()));
-        if (!clearLanding(mob, dest, dest, edits)) return false;
+        if (cage.reserved(dest) || !clearLanding(mob, dest, dest, edits)) return false;
         mob.setPos(to);
         mob.setDeltaMovement(Vec3.ZERO);
         mob.resetFallDistance();
@@ -247,6 +250,10 @@ final class OutpostRelocation {
                 if (part.move(pos).intersects(box)) return true;
         }
         return false;
+    }
+
+    boolean hasMoves() {
+        return !moves.isEmpty();
     }
 
     String summary() {

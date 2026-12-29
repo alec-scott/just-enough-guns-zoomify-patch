@@ -19,6 +19,9 @@ import java.util.Map;
 import java.util.Set;
 
 final class OutpostVegetation {
+    private static final int FALL_START = 3;
+    private static final int MIN_FALL_LENGTH = 6;
+    private static final int MAX_FALL_LENGTH = 8;
     private static final Map<Block, Block> CROWNS = Map.of(
             Blocks.ACACIA_LOG, Blocks.ACACIA_LEAVES, Blocks.OAK_LOG, Blocks.OAK_LEAVES,
             Blocks.BIRCH_LOG, Blocks.BIRCH_LEAVES, Blocks.SPRUCE_LOG, Blocks.SPRUCE_LEAVES,
@@ -74,13 +77,111 @@ final class OutpostVegetation {
     private boolean tree(BlockPos pos, BlockState state) {
         var log = state.getBlock();
         if (read(pos) != state) return false;
+        if (log == Blocks.DARK_OAK_LOG && fallenOak(pos, state)) return true;
         if (!vertical(state) && !shortLimb(pos, state)) return false;
         // Vanilla jungle bushes use oak foliage on a single jungle stem.
         if (log == Blocks.JUNGLE_LOG && vertical(state) && SOIL.contains(read(pos.below()).getBlock())
                 && crown(pos, Blocks.OAK_LEAVES, 5)) return true;
         if (log == Blocks.ACACIA_LOG && vertical(state) && erodedShrub(pos)) return true;
         // Require the queried log itself to lie between a root and a crown.
-        return reaches(pos, log, -1) && reaches(pos, log, 1);
+        if (!reaches(pos, log, -1)) return false;
+        if (reaches(pos, log, 1)) return true;
+        return log == Blocks.SPRUCE_LOG && pointedSpruce(pos, state)
+                || log == Blocks.BIRCH_LOG && birchTwig(pos, state);
+    }
+
+    private boolean fallenOak(BlockPos pos, BlockState state) {
+        for (var dir : Direction.Plane.HORIZONTAL) {
+            if (vertical(state)) {
+                if (fallenFrom(pos, dir)) return true;
+            } else if (dir.getAxis() == state.getValue(RotatedPillarBlock.AXIS)) {
+                var end = pos;
+                for (int i = 1; i < MAX_FALL_LENGTH && read(end.relative(dir)) == state; i++) end = end.relative(dir);
+                if (fallenFrom(end.relative(dir, FALL_START), dir.getOpposite())) return true;
+            }
+        }
+        return false;
+    }
+
+    // Validate the whole fall from either end. A supported beam or a lone
+    // stump must never qualify from the shape of just one segment.
+    private boolean fallenFrom(BlockPos stump, Direction dir) {
+        var root = read(stump);
+        if (!root.is(Blocks.DARK_OAK_LOG) || !vertical(root) || !read(stump.below()).is(Blocks.DIRT)
+                || !read(stump.above()).isAir() || !read(stump.relative(dir.getOpposite())).isAir()) return false;
+        var side = dir.getClockWise();
+        boolean mushroom = false, gravel = false;
+        for (int i = 0; i <= FALL_START + MAX_FALL_LENGTH; i++) {
+            var p = stump.relative(dir, i);
+            var block = read(p);
+            if (i >= FALL_START && block.isAir()) return i - FALL_START >= MIN_FALL_LENGTH && mushroom && gravel;
+            if (!openSide(p.relative(side)) || !openSide(p.relative(side.getOpposite()))) return false;
+            if (i == 0) continue;
+            if (i < FALL_START) {
+                if (!block.isAir() || !read(p.below()).is(Blocks.GRASS_BLOCK)) return false;
+                continue;
+            }
+            if (!block.is(Blocks.DARK_OAK_LOG) || block.getValue(RotatedPillarBlock.AXIS) != dir.getAxis())
+                return false;
+            var bed = read(p.below()).getBlock();
+            if (bed != Blocks.DIRT && bed != Blocks.GRAVEL && bed != Blocks.COBBLESTONE) return false;
+            if (!read(p.below(2)).is(bed) || !read(p.below(3)).is(bed)) return false;
+            if (bed == Blocks.GRAVEL) gravel = true;
+            var cap = read(p.above());
+            if (cap.is(Blocks.BROWN_MUSHROOM)) mushroom = true;
+            else if (!cap.isAir()) return false;
+        }
+        return false;
+    }
+
+    private boolean openSide(BlockPos pos) {
+        var state = read(pos);
+        return state.isAir() || state.is(Blocks.ROSE_BUSH);
+    }
+
+    // A pointed spruce can have a bare final log. Keep both whorls and the
+    // dirt root on this exact column so a nearby post cannot borrow them.
+    private boolean pointedSpruce(BlockPos pos, BlockState trunk) {
+        var base = pos;
+        while (read(base.below()) == trunk) base = base.below();
+        if (!read(base.below()).is(Blocks.DIRT)) return false;
+        var tip = pos;
+        while (read(tip.above()) == trunk) tip = tip.above();
+        int height = tip.getY() - base.getY() + 1;
+        if (height < 8 || height > 34 || !spruceLeaf(tip.above()) || besideTallerSpruce(tip)) return false;
+        for (var dir : Direction.Plane.HORIZONTAL) {
+            if (!spruceLeaf(tip.below().relative(dir)) || !spruceLeaf(tip.below(3).relative(dir))) return false;
+        }
+        return true;
+    }
+
+    private boolean spruceLeaf(BlockPos pos) {
+        var leaf = read(pos);
+        return leaf.is(Blocks.SPRUCE_LEAVES) && naturalLeaf(leaf) && leaf.getValue(LeavesBlock.DISTANCE) == 1;
+    }
+
+    // The lower skirt of a spruce can cap an unrelated post. A giant
+    // spruce's other three columns end just one block below its leader.
+    private boolean besideTallerSpruce(BlockPos pos) {
+        for (var dir : Direction.Plane.HORIZONTAL) {
+            var side = pos.relative(dir);
+            if (read(side).is(Blocks.SPRUCE_LOG) && read(side.above()).is(Blocks.SPRUCE_LOG)
+                    && read(side.above(2)).is(Blocks.SPRUCE_LOG)) return true;
+        }
+        return false;
+    }
+
+    private boolean birchTwig(BlockPos pos, BlockState log) {
+        if (!read(pos.below()).isAir() || !crown(pos, Blocks.BIRCH_LEAVES, 4)) return false;
+        BlockPos trunk = null;
+        for (var dir : Direction.Plane.HORIZONTAL) {
+            var side = pos.relative(dir);
+            if (read(side).isAir()) continue;
+            if (trunk != null || read(side) != log || read(side.above()) != log || read(side.below()) != log)
+                return false;
+            trunk = side;
+        }
+        return trunk != null && reaches(trunk, Blocks.BIRCH_LOG, -1) && reaches(trunk, Blocks.BIRCH_LOG, 1);
     }
 
     private boolean shortLimb(BlockPos pos, BlockState state) {
@@ -174,7 +275,8 @@ final class OutpostVegetation {
             if (spansOpening(pos)) continue;
             if (!vertical(state) && (!branches || !shortLimb(pos, state))) continue;
             if (step < 0 && vertical(state) && SOIL.contains(read(pos.below()).getBlock())) return true;
-            if (step > 0 && crown(pos, CROWNS.get(log), 5)) return true;
+            if (step > 0 && crown(pos, CROWNS.get(log), 5)
+                    && (log != Blocks.SPRUCE_LOG || !besideTallerSpruce(pos))) return true;
             for (int dy = branches ? 0 : 1; dy <= 1; dy++) {
                 for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
                     var next = pos.offset(dx, dy * step, dz);

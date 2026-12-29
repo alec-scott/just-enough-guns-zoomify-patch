@@ -76,7 +76,7 @@ final class OutpostVehicles {
         BlockPos east = raisedLookout(level, site, 58) ? site.at(58, 13, 9) : site.at(60, 12, 2);
         // A loaded roof can defend itself before the entire garrison has loaded.
         if (level.players().stream().noneMatch(p -> p.isAlive() && !p.isSpectator()
-                && (west.closerThan(p.blockPosition(), FLAK_RANGE + 3)
+                && (OutpostTickets.approaching(site, p) || west.closerThan(p.blockPosition(), FLAK_RANGE + 3)
                 || east.closerThan(p.blockPosition(), FLAK_RANGE + 3)))) return;
         deployGuns(level, site, false);
     }

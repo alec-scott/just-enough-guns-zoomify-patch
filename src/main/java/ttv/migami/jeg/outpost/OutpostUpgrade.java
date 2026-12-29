@@ -230,6 +230,16 @@ public final class OutpostUpgrade {
         var source = level.getChunkSource();
         var available = source.getChunkFuture(cp.x(), cp.z(), ChunkStatus.STRUCTURE_STARTS, false).getNow(null);
         if (available != null && available.isSuccess()) return available.orElse(null).getStartForStructure(structure);
+        var tag = savedStart(level, cp, structure);
+        if (tag == null || tag.isEmpty()) return null;
+        var start = StructureStart.loadStaticStart(StructurePieceSerializationContext.fromLevel(level), tag.copy(), level.getSeed());
+        return start != null && start.isValid() && start.getStructure() == structure && cp.equals(start.getChunkPos()) ? start : null;
+    }
+
+    // Read the saved fields before any piece constructor can default missing values.
+    // Share the same bounded, nonblocking scan even for a start already in memory.
+    static CompoundTag savedStart(ServerLevel level, ChunkPos cp, Structure structure) {
+        var source = level.getChunkSource();
         // References can extend past the player's full chunks. Read only the saved starts, without a generation ticket.
         var reads = state(level).reads;
         long now = level.getGameTime();
@@ -248,10 +258,7 @@ public final class OutpostUpgrade {
         var starts = read.starts.getNow(null);
         if (starts == null) return null;
         var id = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(structure);
-        var tag = starts.getCompoundOrEmpty(String.valueOf(id));
-        if (tag.isEmpty()) return null;
-        var start = StructureStart.loadStaticStart(StructurePieceSerializationContext.fromLevel(level), tag.copy(), level.getSeed());
-        return start != null && start.isValid() && start.getStructure() == structure && cp.equals(start.getChunkPos()) ? start : null;
+        return starts.getCompoundOrEmpty(String.valueOf(id));
     }
 
     private final Map<BlockPos, String> lastResult = new HashMap<>();

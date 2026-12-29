@@ -373,8 +373,8 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         record Fixture(BlockPos tower, ChunkPos cp, BlockPos source, BlockPos destination, BlockPos origin) {}
         record Loot(String table, long seed) {}
 
-        private static final List<String> FAILURES = new ArrayList<>();
-        private static String current = "";
+        static final List<String> FAILURES = new ArrayList<>();
+        static String current = "";
         private static final String TABLE = "minecraft:chests/pillager_outpost";
 
         static void expect(boolean ok, String message) {
@@ -483,7 +483,8 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         }
 
         /** Preview must not change anything, apply must convert once, and a repeat must not add loot. */
-        static void upgraded(ServerLevel level, Fixture f, Loot original) {
+        static void upgraded(ServerLevel level, Fixture f, Loot original, net.minecraft.world.entity.Entity... moved) {
+            var from = java.util.Arrays.stream(moved).map(net.minecraft.world.entity.Entity::position).toList();
             long before = snapshot(level, f);
             int sites = OutpostSites.get(level).all.size();
             int dropped = items(level, f);
@@ -492,6 +493,8 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             expect(snapshot(level, f) == before && OutpostSites.get(level).all.size() == sites && !journal(level, f)
                     && items(level, f) == dropped, "preview mutated the world");
             expect(OutpostUpgrade.evaluate(level, f.cp, false).equals(preview), "preview not repeatable");
+            for (int k = 0; k < moved.length; k++)
+                expect(moved[k].isAlive() && moved[k].position().equals(from.get(k)), "preview moved " + moved[k]);
             var applied = OutpostUpgrade.evaluate(level, f.cp, true);
             expect(applied.code() == OutpostUpgrade.Code.UPGRADED, "apply " + applied);
             if (applied.code() != OutpostUpgrade.Code.UPGRADED) return;
@@ -508,7 +511,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             }
             expect(chests(level, f) == 1 && items(level, f) == dropped, "chest count " + chests(level, f) + " items " + items(level, f));
             expect(journal(level, f) && OutpostSites.get(level).all.size() == sites + 1, "journal or registration missing");
-            if (journal(level, f)) expect(!readJournal(level, f).contains("forceMoves"), "ordinary upgrade journaled entity moves");
+            if (journal(level, f)) journaledMoves(level, f, from, moved);
             String destination = destination(level, f);
             long after = snapshot(level, f);
             var again = OutpostUpgrade.evaluate(level, f.cp, true);
@@ -637,7 +640,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             }
         }
 
-        private static final List<BlockPos> CANNON_SLOTS = List.of(new BlockPos(7, 14, 1), new BlockPos(7, 14, 13),
+        static final List<BlockPos> CANNON_SLOTS = List.of(new BlockPos(7, 14, 1), new BlockPos(7, 14, 13),
                 new BlockPos(1, 14, 7), new BlockPos(13, 14, 7));
 
         private enum PlateCase { STOCK, WRONG_ROTATION, OFFSET, MISSING_JUNCTION, SHIFTED_JUNCTION, UNRELATED, TIED }
@@ -741,7 +744,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         }
 
         /** Runs the pack mod's own placer on the fixture tower. False when Sails and Airships is not installed. */
-        private static boolean generateCannons(ServerLevel level, Fixture f) {
+        static boolean generateCannons(ServerLevel level, Fixture f) {
             if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("magicdrive")) {
                 org.slf4j.LoggerFactory.getLogger("jeg-gametest").warn("UPGRADE SKIPPED {}: Sails and Airships not installed", current);
                 return false;
@@ -760,7 +763,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             return true;
         }
 
-        private static java.util.Map<BlockPos, net.minecraft.nbt.CompoundTag> cannonData(ServerLevel level, Fixture f) {
+        static java.util.Map<BlockPos, net.minecraft.nbt.CompoundTag> cannonData(ServerLevel level, Fixture f) {
             var data = new java.util.HashMap<BlockPos, net.minecraft.nbt.CompoundTag>();
             for (var slot : CANNON_SLOTS) {
                 var pos = f.tower.offset(slot);
@@ -769,7 +772,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             return data;
         }
 
-        private static net.minecraft.nbt.CompoundTag readJournal(ServerLevel level, Fixture f) {
+        static net.minecraft.nbt.CompoundTag readJournal(ServerLevel level, Fixture f) {
             try {
                 return net.minecraft.nbt.NbtIo.readCompressed(level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
                         .resolve("jeg-outpost-upgrades").resolve("v" + OutpostUpgrade.VERSION + "-" + f.origin.asLong() + ".nbt"),
@@ -779,7 +782,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             }
         }
 
-        private static void cannonsConverted(ServerLevel level, Fixture f, java.util.Map<BlockPos, net.minecraft.nbt.CompoundTag> original) {
+        static void cannonsConverted(ServerLevel level, Fixture f, java.util.Map<BlockPos, net.minecraft.nbt.CompoundTag> original) {
             if (!journal(level, f)) return;
             var saved = new java.util.HashMap<BlockPos, net.minecraft.nbt.CompoundTag>();
             for (var tag : readJournal(level, f).getListOrEmpty("changes")) {
@@ -814,7 +817,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         }
 
         /** Alters one generated cannon, expects both paths to refuse it intact, then restores it. */
-        private static void alteredCannon(ServerLevel level, Fixture f, String why, String property,
+        static void alteredCannon(ServerLevel level, Fixture f, String why, String property,
                                           java.util.function.Consumer<net.minecraft.nbt.CompoundTag> edit) {
             var pos = f.tower.offset(CANNON_SLOTS.getFirst());
             var state = level.getBlockState(pos);
@@ -829,7 +832,7 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
             level.setBlockEntity(net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pos, state, tag, level.registryAccess()));
         }
 
-        private static <T extends net.minecraft.world.entity.Mob> T still(ServerLevel level, net.minecraft.world.entity.EntityType<T> type, BlockPos pos) {
+        static <T extends net.minecraft.world.entity.Mob> T still(ServerLevel level, net.minecraft.world.entity.EntityType<T> type, BlockPos pos) {
             var mob = type.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             mob.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos));
             mob.setNoAi(true);
@@ -1029,9 +1032,13 @@ public final class OutpostUpgradeClientGameTest implements FabricClientGameTest 
         }
 
         private static void scenario(ServerLevel level, int index, String name, boolean intentional, Rotation rotation, Body body) {
+            scenario(level, towerAt(index), name, intentional, rotation, body);
+        }
+
+        static void scenario(ServerLevel level, BlockPos tower, String name, boolean intentional, Rotation rotation, Body body) {
             current = name;
             try {
-                var fixture = place(level, towerAt(index), intentional, rotation);
+                var fixture = place(level, tower, intentional, rotation);
                 // Natural spawns during the entity-load wait would defer the site as occupied. Disposable world only.
                 for (var e : level.getEntities((net.minecraft.world.entity.Entity) null,
                         net.minecraft.world.phys.AABB.encapsulatingFullBlocks(fixture.tower.offset(-48, -8, -48), fixture.tower.offset(64, 48, 64)),

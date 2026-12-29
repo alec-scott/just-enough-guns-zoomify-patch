@@ -80,7 +80,7 @@ final class OutpostTowerCannon {
                 && junction.getSourceX() == connector.getX() && junction.getSourceZ() == connector.getZ();
     }
 
-    static boolean isPristine(ServerLevel level, BlockPos pos, BlockState state, Direction outward, BoundingBox bounds) {
+    static boolean isIdleGenerated(ServerLevel level, BlockPos pos, BlockState state, Direction outward, BoundingBox bounds) {
         var loaded = state.getBlock().getStateDefinition().getProperty("loaded");
         if (!(loaded instanceof BooleanProperty property) || !state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
                 || state != state.getBlock().defaultBlockState()
@@ -97,9 +97,13 @@ final class OutpostTowerCannon {
                 || inventory.getContainerSize() != 2 || !inventory.isEmpty()) return false;
 
         // Sails and Airships 1.0.5 saves integer bounds from the tallest structure piece, not the cannon's position.
+        // The stock garrison fires autonomously. An old shot alone is not evidence of player use.
+        var saved = entity.saveWithoutMetadata(level.registryAccess());
+        long lastFire = saved.getLongOr("LastFireTime", -1);
+        if (lastFire != Long.MIN_VALUE && (lastFire < 0 || lastFire > level.getGameTime() - 1200)) return false;
         var expected = new CompoundTag();
         expected.put("Items", new ListTag());
-        expected.putLong("LastFireTime", Long.MIN_VALUE);
+        expected.putLong("LastFireTime", lastFire);
         expected.putBoolean("Powered", false);
         expected.putBoolean("Outpost", true);
         expected.putBoolean("HasOpBox", true);
@@ -110,6 +114,6 @@ final class OutpostTowerCannon {
         expected.putInt("OpMaxY", bounds.maxY() + 2);
         expected.putInt("OpMaxZ", bounds.maxZ() + 25);
         expected.put("components", new CompoundTag());
-        return expected.equals(entity.saveWithoutMetadata(level.registryAccess()));
+        return expected.equals(saved);
     }
 }

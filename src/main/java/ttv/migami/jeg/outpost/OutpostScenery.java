@@ -5,7 +5,7 @@ import java.util.Comparator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
@@ -60,7 +60,7 @@ final class OutpostScenery {
     private static boolean intersectsOccupant(ServerLevel level, BlockPos pos, BlockState state) {
         var collision = state.getCollisionShape(level, pos);
         if (collision.isEmpty()) return false;
-        var occupants = level.getEntitiesOfClass(LivingEntity.class, collision.bounds().move(pos), LivingEntity::isAlive);
+        var occupants = level.getEntitiesOfClass(Entity.class, collision.bounds().move(pos), Entity::isAlive);
         if (occupants.isEmpty()) return false;
         for (var part : collision.toAabbs()) {
             var blockBox = part.move(pos);

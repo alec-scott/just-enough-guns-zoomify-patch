@@ -329,6 +329,10 @@ final class OutpostGuards {
                 }
             }
             lamp(level, site, active);
+            // Roof crews can be ready before the ground roster or its patrol radius.
+            if (site.variant > 0 && (!nearby || !site.staffed) && level.getDifficulty() != Difficulty.PEACEFUL
+                    && level.players().stream().anyMatch(p -> OutpostTickets.approaching(site, p))
+                    && OutpostRepair.operational(level, site)) OutpostDefences.tickFlak(level, site);
             if (!nearby || level.getDifficulty() == Difficulty.PEACEFUL) {
                 OutpostPatrol.pause(level, site);
                 for (var id : site.homes.keySet()) {

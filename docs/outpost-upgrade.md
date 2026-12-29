@@ -1,6 +1,6 @@
 # Upgrading existing Pillager outposts
 
-Enable the jeg:outposts data pack in the Overworld. Back up the world before migrating. On approach within 112 blocks the server checks one loaded candidate per second. It retries after 30 seconds and backs off to five minutes for persistent obstructions. Every footprint chunk and its entities must be loaded. References to other structures can require a second check while the server reads saved start metadata. Newly generated vanilla outposts bearing the saved jeg:intentional_vanilla marker stay vanilla. The upgrade never rerolls the generation chance.
+Enable the jeg:outposts data pack in the Overworld. Back up the world before migrating. When a player comes within 112 blocks of a site center, the server can queue an automatic check. It handles up to one candidate per second at normal speed. Most delays start at 30 seconds. Repeated terrain obstructions can extend the wait to five minutes. Every footprint chunk and its entities must be loaded. References to other structures can require a second check while the server reads saved start metadata. Newly generated vanilla outposts bearing the saved jeg:intentional_vanilla marker stay vanilla. The upgrade never rerolls the generation chance.
 
 Gamemasters (permission level 2) can use these commands from within 112 blocks of the site center.
 
@@ -8,37 +8,62 @@ Gamemasters (permission level 2) can use these commands from within 112 blocks o
 - `/jeg outpost upgrade` runs the same checks and applies an eligible conversion.
 - `/jeg outpost rebuild` remains the separate repair command. Upgrading does not clear defeat or outstanding repairs.
 
-If preview says `Deferred: occupied at X, Y, Z`, check above and beside those coordinates. Collect loose drops and experience, move vehicles clear and step outside the planned yard. Each preview reports the first obstruction it finds. A deferred preview leaves the site unchanged.
+Vanilla tower upgrades automatically move ordinary loose drops and XP orbs that would obstruct construction to separate safe spots outside the yard. This also works during automatic visits. Preview reports planned moves without performing them. A thrown item must be at least 1,200 ticks old (one minute at normal speed) and available for pickup. It keeps its thrower, age and contents. Named or owned items, vehicles and other protected occupants still block unsafe edits. If preview says `Deferred: occupied at X, Y, Z`, check above and beside those coordinates. Each preview reports the first obstruction it finds.
 
-Mobs never block an upgrade through occupancy. This includes hostile mobs, guards, allays, pets, named or leashed animals and modded mobs. Bystanders stay in place. On apply, every upgrade path tries to move mobs threatened by new solid blocks to safety just before placement. It checks the mob's surroundings first, then continues out to 12 blocks from the mob, looking for loaded, dry, supported ground with room for the whole mob and no other entity in the way. Trapped mobs take turns, and each upgrade stops after 8,192 landing checks in total.
+### Captive Allays
 
-This rescue is best effort. A mob can stay inside a new block and suffocate if every spot is taken or the checks run out. Ridden, riding and leashed mobs, mobs holding a leash, and very large mobs are left where they are. The upgrade still proceeds. Rescued mobs are not listed in the journal. Move valuable animals clear beforehand. The rescue never moves players: a player inside the yard of a vanilla site defers the upgrade, including a forced one. Active combat and repair records still prevent conversion.
+When JEG finds captive Allays inside intact vanilla outpost cages, it builds a roofed pen with iron bars and a dark oak door beside the yard road. Open the door to release them. Normal and forced conversions move the same Allays and preserve their identities. Preview reports the number of captives. The upgrade does not spawn new Allays or add an empty cage to a yard without captives. Existing upgraded yards remain unchanged.
+
+JEG checks the saved Allay cage and the blocks still standing. The two-by-two interior needs a solid floor, a dark oak fence roof and three intact layers of dark oak fencing with log corners. JEG skips Allays outside the enclosure or in a breached cage. It also skips named, bonded, dancing or leashed Allays and those carrying items or holding a lead. Move pets clear beforehand. If another mob or a protected object occupies the proposed enclosure, including the walls and roof, conversion waits. A pen can hold up to twelve captives. The journal records their IDs and positions in `allayMoves`. Registration recovery verifies the recorded group and checks that every captive is still in the pen. It never repeats the move.
+
+### Other mobs
+
+Once occupancy checks pass, every upgrade path tries to move mobs threatened by new solid blocks to safety just before placement. It checks the mob's surroundings first, then continues out to 12 blocks from the mob, looking for loaded, dry, supported ground with room for the whole mob and no other entity in the way. Trapped mobs take turns, and each upgrade stops after 8,192 landing checks in total.
+
+This rescue is best effort. A mob can stay inside a new block and suffocate if every spot is taken or the checks run out. Ridden, riding and leashed mobs, mobs holding a leash, and very large mobs are left where they are. The upgrade still proceeds. Rescued mobs are not listed in the journal. Move valuable animals clear beforehand. The rescue never moves players. A non-spectator inside a vanilla yard blocks even a forced upgrade. Active combat and repair records still prevent conversion.
+
+### Site and terrain checks
 
 Automatic visits, standard local commands, queued upgrades and world sweeps use the same conversion checks. A saved, unmarked Pillager outpost start must still identify the watchtower, even if the whole tower is gone. Missing auxiliary blocks, fire damage and blast holes can qualify. Surviving pieces must match the expected materials and fixed block states. The regional selector chooses the new yard. The original structure start remains in place for discovery. Normal JEG systems use the new site record.
 
 Preview does not roll loot. At the original chest position, a closed, unmodified single chest with the vanilla outpost loot table and no stored items transfers its table and seed once. Apply removes the source before installing the destination. A missing chest or a plain, fully emptied chest leaves the new chest empty. Remaining items, a viewer, a custom name, a lock, another loot table or other modified storage data block conversion.
 
-Review the footprint before approaching with upgrades enabled. For vanilla towers, conversion looks for solid support within 16 blocks below the yard floor. It can fill dry gaps with dirt, level up to five blocks of natural terrain above the floor and clear vegetation inside the footprint. Mixed turf, rock layers and eroded crater edges must pass terrain checks. Underground ores can support fill and stay in place. Sand, red sand and gravel need stable backing within the same 16 blocks.
+Review the footprint before approaching with upgrades enabled. For vanilla towers, conversion checks up to 16 blocks below the yard floor for support. It can fill dry gaps with dirt and usually levels natural terrain up to five blocks above the floor. At six blocks above the floor, the ordinary soil rules allow only a grass block capping a supported hillside that passes the world generator checks. Mixed turf, rock layers and eroded crater edges must pass terrain checks. Buried ores can support fill. The floor can cut through coal or copper ore under dirt and grass in a natural rock layer.
 
-Ordinary upgrades also accept small dirt refills flush with the floor and bumps one block high made of dirt, grass blocks or coarse dirt. This allowance covers connected patches fitting within two by two blocks, with dirt immediately below the floor and dirt or grass at floor level. A grass cap over a dirt refill qualifies. Larger pads, pillars and terraces still face the full terrain checks. These rules apply to automatic visits, queues, standard commands and sweeps.
+Ordinary upgrades accept flush dirt over earth even across larger patches. They can fill a one-block hollow under an eroded earth lip next to an open crater. The two-by-two allowance still applies to one-block raised bumps on dirt. Larger raised pads, pillars and terraces face the full terrain checks. These rules apply to automatic visits, queues, standard commands and sweeps.
 
-The planner can clear dry, nonpersistent leaves and logs with evidence of a rooted tree and matching crown. Persistent leaves, waterlogged foliage, isolated posts, stacked horizontal logs and beams joining two uprights block placement. Steep drops, suspected construction, machinery, conflicting structures or occupied edits can also prevent conversion. Minecraft does not record who removed blocks. Matching replacement blocks, a matching plain empty chest and landscaping indistinguishable from natural ground can pass the checks. Keep the pack disabled until you have inspected such sites in a copy.
+For underground structures JEG checks individual pieces, so empty space between tunnels no longer disqualifies an entire yard. A Better Mineshafts entrance search area can also be ignored when its saved data shows no tunnel, its centre is outside the yard and its base lies below the foundation. Real overlapping pieces and unresolved references still block conversion.
+
+JEG can clear dry, nonpersistent leaves and recognizable natural trees, including short branches, pointed spruce crowns and some fallen dark oaks. Persistent or waterlogged leaves, isolated posts and beams between uprights can block placement.
+
+### Streambanks and lakes
+
+Ordinary upgrades can handle both kinds of shoreline without force.
+
+- In Terralith's forested and temperate highlands, JEG can fill up to three blocks of still water over gravel or clay on a supported, mixed streambank. It can also clear a tapering stone outcrop up to seven blocks above the floor.
+- At a natural lake, look for open, still water at yard floor level or one block below. JEG checks for nearby water in the world generator and a natural bed within the 16-block foundation depth. It can replace hanging sand or gravel, seal the water with dirt just below the floor and leave deeper water underneath.
+- Flowing water, water reaching the bottom of the scan and built-up banks can block the lake check. A rectangular surface of two or more blocks counts as a pool if it fits entirely inside the yard. A straight edge where the lake continues outside the yard can qualify.
+
+If preview reports `occupied water`, a mob overlaps a water block that would change. `occupied by swimmer` means a new block would collide with an aquatic mob or a mob in water. Ordinary and forced conversions both stop before building. A fish in untouched water clear of the new blocks can stay. Let the mob swim clear or move it to suitable water, then run `/jeg outpost upgrade preview` again from outside the yard. A site blocked by occupancy becomes eligible for another automatic check after 600 ticks (30 seconds at normal speed). Local preview or status resets that wait to 1,200 ticks while the site stays loaded.
+
+Steep drops, suspected construction, machinery, conflicting structures or occupied edits can also prevent conversion. Minecraft does not record who removed blocks. Matching replacement blocks and a matching plain empty chest can pass the checks. Stone added to an outcrop or a path that blends into a bank can look like natural ground. Neither `Ready` nor the block change count tells you whether the upgrade will overwrite your landscaping. Inspect built sites in a copy of the world before enabling automatic upgrades.
 
 ### Sails and Airships cannons
 
-Sails and Airships adds up to four cannons to the upper railing when a vanilla outpost generates. Ordinary and forced upgrades both replace a cannon only when it is still exactly as generated:
+Sails and Airships adds up to four cannons to the upper railing when a vanilla outpost generates. Ordinary and forced upgrades check all these conditions before replacing one.
 
 - It sits in one of the four railing gaps, faces outward, has a dark oak fence on each side and a dark oak log below.
-- It carries the mod's outpost mark and the operator area of this tower.
-- It is empty, unloaded, unpowered and has never fired. It has no custom name or other added data.
+- It carries the mod's outpost mark. Its saved operator area matches the stock tower or its base plate.
+- It is empty, unloaded and unpowered. It has no custom name or other added data.
+- It has never fired or at least 1,200 game ticks have passed since its last shot.
 
 The journal keeps the full original block data of each replaced cannon. The new yard does not put the cannons back.
 
-Any other cannon defers the upgrade, and force does not override this. A cannon in a railing gap reports `Deferred: protected cannon at X, Y, Z`. Elsewhere in the yard it reports `protected terrain or construction` with its position. Nothing is changed in either case.
+A cannon that fails these checks blocks replacement even with force. In a railing gap it reports `Deferred: protected cannon at X, Y, Z`. Elsewhere, look for a terrain or obstruction warning at the cannon's position.
 
-A generated cannon that has fired stays protected, even after its cooldown and even if only pillagers used it. The mod stores the last shot the same way for players and pillagers, so the upgrade cannot tell them apart. Damaged railings also leave a cannon protected.
+Pillagers fire these cannons automatically. The mod records player and pillager shots the same way, so a player-fired cannon can also qualify after the cooldown. Damaged railings leave a cannon protected.
 
-If a cannon blocks an upgrade, go to the reported position and open the cannon with an empty hand. Check for gunpowder, cannonballs, redstone and nearby building, and ask players who use the area whether it is theirs. Leave the site as it is if ownership is unclear. If it is confirmed as unclaimed, back up the world, take out and keep any contents, then pick up that one cannon and run preview again. Each preview reports one obstruction, so repeat the inspection for the next cannon.
+After a recent shot, wait one minute at normal speed without further fire and preview again. If the cannon still blocks the upgrade, go to the reported position and open the cannon with an empty hand. Check for gunpowder, cannonballs, redstone and nearby building, and ask players who use the area whether it is theirs. Leave the site as it is if ownership is unclear. If it is confirmed as unclaimed, back up the world, take out and keep any contents, then pick up that one cannon and run preview again. Each preview reports one obstruction, so repeat the inspection for the next cannon.
 
 ## Forcing a single vanilla conversion
 
@@ -47,9 +72,9 @@ Force needs admin permission, level 3 or higher in Minecraft 26.1.2. Gamemasters
 - `/jeg outpost upgrade force preview` pauses automatic retries for this site for one minute. A ready plan reports the number of soil edits covered by force and the relocation totals. Preview writes no journal, changes no blocks and moves no entities.
 - `/jeg outpost upgrade force` selects the nearest candidate again, rechecks the plan and applies it immediately. Preview is optional. There is no automatic or whole-world force mode. Legacy JEG yards keep their ordinary rules.
 
-Force can clear raised or disconnected dirt, grass blocks, coarse dirt, rooted dirt and podzol from floor level through five blocks above it, including soil filling holes in the original tower. Higher up, only isolated plain dirt qualifies for this exception, within the planned clearance through block 25. The 16-block support limit still applies. Force keeps protections for construction materials, trees, fluids, unsupported falling blocks, storage, loot and any cannon that is not exactly as generated. It cannot override combat, intentional vanilla generation, repair records, conflicting journals, overlapping sites or missing chunks.
+Force can clear raised or disconnected dirt, grass blocks, coarse dirt, rooted dirt and podzol from floor level through five blocks above it, including soil filling holes in the original tower. Higher up, only isolated plain dirt qualifies for this exception, within the planned clearance through block 25. The 16-block support limit still applies. The same tree, shoreline, water occupancy, storage, loot and cannon checks apply. Force can still remove player landscaping. It cannot override combat, intentional vanilla generation, repair records, conflicting journals, overlapping sites or missing chunks.
 
-Only force can move obstructing loose drops and experience orbs to separate safe spots outside the yard. If any required move lacks a safe loaded destination, clear the obstruction and try again. If a move fails partway, the drops and orbs already moved go back to where they were and no blocks change. A message with `unconfirmed returns` above 0 means some could not go back. Check the positions under `forceMoves` in the journal before retrying. Players, vehicles and other protected occupants still block unsafe edits.
+Both modes use the same relocation rules. If any required move lacks a safe loaded destination, clear the obstruction and try again. If a move fails partway, the server attempts to return the drops and orbs already moved before any blocks change. A message with `unconfirmed returns` above 0 means some could not go back. Check the positions under `forceMoves` in the journal before retrying. The field retains its original name in both modes.
 
 ## Legacy upgrades
 

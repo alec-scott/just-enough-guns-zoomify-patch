@@ -13,6 +13,7 @@ import ttv.migami.jeg.vehicle.data.subdata.VehicleType;
 import ttv.migami.jeg.vehicle.entity.base.VehicleEntity;
 
 final class OutpostTickets {
+    private static final double AIR_WAKE = 288.0D;
     private static final TicketType NEARBY = new TicketType(30, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION);
 
     static void register() {
@@ -27,15 +28,21 @@ final class OutpostTickets {
             if (site.variant == 0) continue;
             var coastal = site.profile.batteryLayout().filter(CoastalBatteryLayout::enclosed).isPresent()
                     ? site.profile.batteryBounds() : java.util.Optional.<AABB>empty();
+            boolean wake = false;
             for (var player : level.players()) {
-                boolean core = nearby(site, player);
+                boolean core = nearby(site, player, coastal.isPresent());
                 boolean coast = coastal.isPresent() && player.isAlive() && !player.isSpectator()
                         && site.profile.batteryInRange(player.blockPosition(), OutpostDefences.MK42_RANGE);
-                if (!core && !coast) continue;
-                ticket(level, site.bounds());
-                coastal.ifPresent(bounds -> ticket(level, bounds));
-                break;
+                if (core || coast) {
+                    wake = true;
+                    coastal.ifPresent(bounds -> ticket(level, bounds));
+                    break;
+                }
+                wake = wake || approaching(site, player);
+                if (wake && coastal.isEmpty()) break;
             }
+            // Warm the server only. Even a cache invalidation would reveal a hidden yard to the crew.
+            if (wake) ticket(level, site.bounds());
         }
     }
 
@@ -49,17 +56,26 @@ final class OutpostTickets {
         level.getChunkSource().addTicketWithRadius(NEARBY, middle, 2 + (Math.max(dx, dz) + 1) / 2);
     }
 
-    private static boolean nearby(OutpostSites.Site site, ServerPlayer player) {
+    private static boolean nearby(OutpostSites.Site site, ServerPlayer player, boolean coastal) {
         if (!player.isAlive() || player.isSpectator()) return false;
         var pos = player.blockPosition();
         if (site.center.closerThan(pos, 80) || site.near(pos)) return true;
-        if (!(player.getRootVehicle() instanceof VehicleEntity ride) || ride.onGround() || ride.isInWater()
-                || !ride.isAlive() || ride.isWrecked()) return false;
-        var type = ride.vehicleData().defaults().vehicleType();
-        if (type != VehicleType.AIRCRAFT && type != VehicleType.HELICOPTER) return false;
+        // Keep the old flight thresholds for a separate coastal battery.
+        if (!coastal || !(player.getRootVehicle() instanceof VehicleEntity ride) || !airborne(ride)) return false;
         if (site.variant != Outposts.AIRFIELD) return site.center.closerThan(ride.blockPosition(), 152);
-        // The roof guns are near opposite edges. Start loading before either enters flak range.
         double reach = OutpostVehicles.FLAK_RANGE + 16;
         return site.bounds().distanceToSqr(ride.position()) <= reach * reach;
+    }
+
+    static boolean approaching(OutpostSites.Site site, ServerPlayer player) {
+        return player.isAlive() && !player.isSpectator() && player.getRootVehicle() instanceof VehicleEntity ride
+                && site.center.closerThan(ride.blockPosition(), AIR_WAKE + 96)
+                && airborne(ride) && site.bounds().distanceToSqr(ride.position()) <= AIR_WAKE * AIR_WAKE;
+    }
+
+    private static boolean airborne(VehicleEntity ride) {
+        if (ride.onGround() || ride.isInWater() || !ride.isAlive() || ride.isWrecked()) return false;
+        var type = ride.vehicleData().defaults().vehicleType();
+        return type == VehicleType.AIRCRAFT || type == VehicleType.HELICOPTER;
     }
 }

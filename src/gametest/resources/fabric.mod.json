@@ -25,6 +25,7 @@
       "ttv.migami.jeg.outpost.OutpostArchitectureClientGameTest",
       "ttv.migami.jeg.outpost.OutpostRebuildClientGameTest",
       "ttv.migami.jeg.outpost.OutpostUpgradeClientGameTest",
+      "ttv.migami.jeg.outpost.OutpostRescueClientGameTest",
       "ttv.migami.jeg.outpost.OutpostUpgradeAllClientGameTest",
       "ttv.migami.jeg.outpost.OutpostGenerationClientGameTest",
       "ttv.migami.jeg.outpost.OutpostRegionalClientGameTest",
